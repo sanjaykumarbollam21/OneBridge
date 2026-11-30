@@ -1,15 +1,16 @@
 import logging
-from typing import Optional
+
 import httpx
-from hub.voice.stt.base import STTProvider, pcm_to_wav_bytes
+
 from hub.config import settings
+from hub.voice.stt.base import STTProvider, pcm_to_wav_bytes
 
 logger = logging.getLogger(__name__)
 
 class GroqSTTProvider(STTProvider):
     name = "groq"
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "whisper-large-v3-turbo"):
+    def __init__(self, api_key: str | None = None, model: str = "whisper-large-v3-turbo"):
         self.api_key = api_key or settings.GROQ_API_KEY
         self.model = model
         self.url = "https://api.groq.com/openai/v1/audio/transcriptions"

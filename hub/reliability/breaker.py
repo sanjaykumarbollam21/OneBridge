@@ -1,7 +1,7 @@
-import time
 import logging
+import time
 from enum import Enum
-from typing import Dict, Optional, Callable, Any
+
 from hub.config import settings
 
 logger = logging.getLogger(__name__)
@@ -46,11 +46,7 @@ class CircuitBreaker:
                 return True
             return False
 
-        if self.state == CircuitState.HALF_OPEN:
-            # Allow trial request
-            return True
-
-        return False
+        return self.state == CircuitState.HALF_OPEN
 
     def record_success(self):
         """
@@ -85,7 +81,7 @@ class CircuitBreaker:
 
 class CircuitBreakerRegistry:
     def __init__(self):
-        self._breakers: Dict[str, CircuitBreaker] = {}
+        self._breakers: dict[str, CircuitBreaker] = {}
 
     def get_breaker(
         self,
@@ -101,7 +97,7 @@ class CircuitBreakerRegistry:
             )
         return self._breakers[name]
 
-    def all_states(self) -> Dict[str, str]:
+    def all_states(self) -> dict[str, str]:
         return {name: b.state.value for name, b in self._breakers.items()}
 
     def reset_all(self):

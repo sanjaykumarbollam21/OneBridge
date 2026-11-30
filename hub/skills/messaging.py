@@ -1,6 +1,7 @@
-from typing import Optional
 from pydantic import BaseModel, Field
+
 from hub.skills.base import Skill, skill_registry
+
 
 class MessageParams(BaseModel):
     recipient: str = Field(..., min_length=1, description="Recipient contact name or phone number")

@@ -1,34 +1,33 @@
 import asyncio
-import time
-import uuid
 import logging
-from typing import Dict, List, Optional, Tuple, Set
+import time
+
 from hub.config import settings
+from hub.handover.manager import handover_manager
+from hub.registry import registry
 from hub.wake.models import WakeClaim, WakeDecision
 from hub.wake.scoring import wake_scorer
-from hub.registry import registry
-from hub.handover.manager import handover_manager
 
 logger = logging.getLogger(__name__)
 
 class WakeArbiter:
     def __init__(self):
         # user_id -> List[WakeClaim] collected during current window
-        self._pending_claims: Dict[str, List[WakeClaim]] = {}
+        self._pending_claims: dict[str, list[WakeClaim]] = {}
         # user_id -> asyncio.Task running the window
-        self._window_tasks: Dict[str, asyncio.Task] = {}
+        self._window_tasks: dict[str, asyncio.Task] = {}
         # user_id -> last_decision_timestamp
-        self._cooldown_timestamps: Dict[str, float] = {}
+        self._cooldown_timestamps: dict[str, float] = {}
         # user_id -> (last_winner_device_id, timestamp)
-        self._recent_winners: Dict[str, Tuple[str, float]] = {}
+        self._recent_winners: dict[str, tuple[str, float]] = {}
         # user_id -> latest WakeDecision
-        self._recent_decisions: Dict[str, WakeDecision] = {}
+        self._recent_decisions: dict[str, WakeDecision] = {}
 
     def is_in_cooldown(self, user_id: str) -> bool:
         last = self._cooldown_timestamps.get(user_id, 0.0)
         return (time.time() - last) < settings.ARBITRATION_COOLDOWN_SECONDS
 
-    def get_recent_winner(self, user_id: str) -> Optional[str]:
+    def get_recent_winner(self, user_id: str) -> str | None:
         if user_id in self._recent_winners:
             dev_id, ts = self._recent_winners[user_id]
             if (time.time() - ts) <= settings.ARBITRATION_HYSTERESIS_SECONDS:
@@ -60,7 +59,7 @@ class WakeArbiter:
         finally:
             self._window_tasks.pop(user_id, None)
 
-    async def _resolve_claims(self, user_id: str) -> Optional[WakeDecision]:
+    async def _resolve_claims(self, user_id: str) -> WakeDecision | None:
         claims = self._pending_claims.pop(user_id, [])
         if not claims:
             return None
@@ -81,7 +80,7 @@ class WakeArbiter:
         last_winner_device_id = self.get_recent_winner(user_id)
 
         # Gather device platforms
-        device_platforms: Dict[str, str] = {}
+        device_platforms: dict[str, str] = {}
         for claim in claims:
             online_dev = await registry.get_device(claim.device_id)
             if online_dev:

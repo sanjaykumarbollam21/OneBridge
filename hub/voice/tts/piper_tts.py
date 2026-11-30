@@ -1,17 +1,15 @@
-import io
-import wave
-import subprocess
 import logging
-from typing import Optional
-from hub.voice.tts.base import TTSProvider
+import subprocess
+
 from hub.config import settings
+from hub.voice.tts.base import TTSProvider
 
 logger = logging.getLogger(__name__)
 
 class PiperTTSProvider(TTSProvider):
     name = "piper"
 
-    def __init__(self, model_path: Optional[str] = None):
+    def __init__(self, model_path: str | None = None):
         self.model_path = model_path or settings.PIPER_MODEL_PATH
 
     async def synthesize(self, text: str) -> bytes:

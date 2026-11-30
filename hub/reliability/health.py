@@ -1,12 +1,12 @@
-import time
 import logging
-from typing import Dict, List, Tuple
+import time
+
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
+
 from hub.db import SessionLocal
 from hub.registry import registry
 from hub.reliability.breaker import circuit_registry
-from hub.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -18,14 +18,14 @@ class MetricsCollector:
     """
     def __init__(self):
         # (skill, outcome) -> count
-        self._command_counts: Dict[Tuple[str, str], int] = {}
+        self._command_counts: dict[tuple[str, str], int] = {}
         # provider -> count
-        self._provider_failures: Dict[str, int] = {}
+        self._provider_failures: dict[str, int] = {}
         # outcome -> count
-        self._arbitration_counts: Dict[str, int] = {}
+        self._arbitration_counts: dict[str, int] = {}
         # Latency samples (capped to last 100)
-        self._stt_latencies: List[float] = []
-        self._llm_latencies: List[float] = []
+        self._stt_latencies: list[float] = []
+        self._llm_latencies: list[float] = []
         self.start_time = time.time()
 
     def record_command(self, skill: str, outcome: str):

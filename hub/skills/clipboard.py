@@ -1,10 +1,12 @@
-from typing import Optional
+
 from pydantic import BaseModel, Field
+
 from hub.skills.base import Skill, skill_registry
+
 
 class CopyToDeviceParams(BaseModel):
     text: str = Field(..., min_length=1, description="Clipboard text content to copy across")
-    target_device: Optional[str] = Field(None, description="Target device to receive clipboard content")
+    target_device: str | None = Field(None, description="Target device to receive clipboard content")
 
 class CopyToDeviceSkill(Skill):
     name = "copy_to_device"
@@ -16,7 +18,7 @@ class CopyToDeviceSkill(Skill):
     action = "copy_to_device"
 
 class PasteFromDeviceParams(BaseModel):
-    source_device: Optional[str] = Field(None, description="Source device to retrieve clipboard from")
+    source_device: str | None = Field(None, description="Source device to retrieve clipboard from")
 
 class PasteFromDeviceSkill(Skill):
     name = "paste_from_device"

@@ -1,17 +1,20 @@
 import re
-from typing import Optional, Dict, Any, Tuple
 from dataclasses import dataclass
+from typing import Any
+
 from rapidfuzz import fuzz
+
 from hub.skills.base import skill_registry
+
 
 @dataclass
 class RuleMatch:
     skill_name: str
-    params: Dict[str, Any]
-    explicit_target: Optional[str]
+    params: dict[str, Any]
+    explicit_target: str | None
     confidence: float
 
-def extract_explicit_target(text: str) -> Tuple[Optional[str], str]:
+def extract_explicit_target(text: str) -> tuple[str | None, str]:
     """
     Extract target phrase like 'on my laptop', 'on phone', etc.
     Returns (target, cleaned_text).
@@ -41,7 +44,7 @@ def extract_explicit_target(text: str) -> Tuple[Optional[str], str]:
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return target, cleaned
 
-def match_rules(text: str) -> Optional[RuleMatch]:
+def match_rules(text: str) -> RuleMatch | None:
     raw_text = text.strip()
     if not raw_text:
         return None

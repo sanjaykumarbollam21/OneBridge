@@ -1,11 +1,12 @@
 import pytest
 from starlette.testclient import TestClient
-from hub.main import app
+
 from hub.db import Base, engine
-from hub.config import settings
-from hub.personalization.routines import routine_manager
-from hub.personalization.learner import learner
 from hub.intent.resolver import intent_resolver
+from hub.main import app
+from hub.personalization.learner import learner
+from hub.personalization.routines import routine_manager
+
 
 @pytest.fixture(autouse=True)
 def setup_env():

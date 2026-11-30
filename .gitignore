@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 *.so
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 .venv/
@@ -62,3 +63,23 @@ Thumbs.db
 *.iml
 *.log
 **/GeneratedPluginRegistrant.java
+
+# Flutter web scaffold (auto-generated, not needed for Android-only app)
+beru_mobile/web/
+
+# Demo / scratch scripts (not part of production codebase)
+demo_*.py
+
+# Cache directories
+.ruff_cache/
+.pytest_cache/
+.dart_tool/
+
+# Electron build output
+beru_desktop/dist/
+
+# Demo / scratch scripts
+demo_*.py
+
+# Data & transfer chunks
+data/

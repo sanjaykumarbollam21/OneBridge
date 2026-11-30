@@ -1,5 +1,6 @@
 /// Mobile File Indexer for Beru (Android/Flutter).
 /// Scoped-storage file search returning up to 5 candidates with type hints and recency.
+library;
 
 import 'dart:io';
 

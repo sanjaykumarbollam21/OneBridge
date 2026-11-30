@@ -1,9 +1,10 @@
 import json
-import re
 import logging
-from typing import List, Dict, Any, Optional
-from hub.skills.base import skill_registry
+import re
+from typing import Any
+
 from hub.llm import llm_orchestrator
+from hub.skills.base import skill_registry
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ class LLMRouter:
     def __init__(self):
         pass
 
-    async def parse_intent(self, text: str) -> List[Dict[str, Any]]:
+    async def parse_intent(self, text: str) -> list[dict[str, Any]]:
         is_multi = is_multi_step_request(text)
         task_type = "planning" if is_multi else "intent"
 

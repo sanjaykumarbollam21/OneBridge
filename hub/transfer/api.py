@@ -1,20 +1,21 @@
+import logging
 import math
 import secrets
-import logging
 from datetime import timedelta
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, Header, status
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
+
 from hub.auth import get_current_device
-from hub.db import Device
 from hub.config import settings
+from hub.db import Device
 from hub.registry import registry
 from hub.transfer.models import (
+    TransferRecord,
     TransferStartRequest,
     TransferStartResponse,
     TransferStatusResponse,
-    TransferRecord,
-    utcnow
+    utcnow,
 )
 from hub.transfer.store import transfer_store
 
@@ -68,8 +69,8 @@ async def upload_chunk(
     transfer_id: str,
     chunk_index: int,
     request: Request,
-    x_upload_token: Optional[str] = Header(None, alias="X-Upload-Token"),
-    upload_token: Optional[str] = None
+    x_upload_token: str | None = Header(None, alias="X-Upload-Token"),
+    upload_token: str | None = None
 ):
     record = transfer_store.get_record(transfer_id)
     if not record:
@@ -118,7 +119,7 @@ async def upload_chunk(
         "status": "ok",
         "transfer_id": transfer_id,
         "chunk_index": chunk_index,
-        "received_chunks": sorted(list(record.received_chunks)),
+        "received_chunks": sorted(record.received_chunks),
         "is_complete": record.status == "ready"
     }
 

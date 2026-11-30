@@ -1,6 +1,6 @@
 import logging
-from typing import List, Optional
-from hub.voice.stt.base import STTProvider, MockSTTProvider
+
+from hub.voice.stt.base import MockSTTProvider, STTProvider
 from hub.voice.stt.groq_stt import GroqSTTProvider
 from hub.voice.stt.local_whisper import LocalWhisperSTTProvider
 
@@ -8,9 +8,9 @@ logger = logging.getLogger(__name__)
 
 class STTOrchestrator:
     def __init__(self):
-        self.mock_provider: Optional[MockSTTProvider] = None
+        self.mock_provider: MockSTTProvider | None = None
 
-    def get_providers(self) -> List[STTProvider]:
+    def get_providers(self) -> list[STTProvider]:
         if self.mock_provider is not None:
             return [self.mock_provider]
         return [GroqSTTProvider(), LocalWhisperSTTProvider()]
@@ -19,12 +19,13 @@ class STTOrchestrator:
         self,
         pcm_bytes: bytes,
         sample_rate: int = 16000,
-        custom_providers: Optional[List[STTProvider]] = None
+        custom_providers: list[STTProvider] | None = None
     ) -> str:
         providers = custom_providers or self.get_providers()
         last_error = None
 
         import time
+
         from hub.reliability.breaker import circuit_registry
         from hub.reliability.health import metrics_collector
 
@@ -53,10 +54,10 @@ class STTOrchestrator:
 stt_orchestrator = STTOrchestrator()
 
 __all__ = [
-    "STTProvider",
-    "MockSTTProvider",
     "GroqSTTProvider",
     "LocalWhisperSTTProvider",
+    "MockSTTProvider",
     "STTOrchestrator",
+    "STTProvider",
     "stt_orchestrator"
 ]

@@ -1,4 +1,5 @@
 /// Voice client streaming audio frames and receiving responses from Beru Hub (/voice)
+library;
 
 import 'dart:async';
 import 'dart:convert';

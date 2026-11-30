@@ -1,7 +1,8 @@
-import uuid
 import time
-from typing import Dict, List, Optional, Any
+import uuid
+
 from pydantic import BaseModel, Field
+
 
 class WakeClaim(BaseModel):
     claim_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -17,10 +18,10 @@ class WakeClaim(BaseModel):
 class WakeDecision(BaseModel):
     decision_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     user_id: str
-    winner_claim: Optional[WakeClaim] = None
-    winner_device_id: Optional[str] = None
-    runner_up_claim: Optional[WakeClaim] = None
-    all_claims: List[WakeClaim] = Field(default_factory=list)
-    scores: Dict[str, float] = Field(default_factory=dict)
+    winner_claim: WakeClaim | None = None
+    winner_device_id: str | None = None
+    runner_up_claim: WakeClaim | None = None
+    all_claims: list[WakeClaim] = Field(default_factory=list)
+    scores: dict[str, float] = Field(default_factory=dict)
     decided_at: float = Field(default_factory=time.time)
     reason: str = "score"

@@ -1,7 +1,8 @@
 import time
-import uuid
-from typing import Dict, Any, Optional
+from typing import Any
+
 from hub.config import settings
+
 
 class HandoverRecord:
     def __init__(
@@ -12,7 +13,7 @@ class HandoverRecord:
         to_device_id: str,
         context_type: str,  # conversation, link, plan, app
         summary: str,
-        state: Dict[str, Any],
+        state: dict[str, Any],
         timeout_sec: float = settings.HANDOVER_EXPIRE_SECONDS
     ):
         self.handover_id = handover_id
@@ -29,7 +30,7 @@ class HandoverRecord:
     def is_expired(self) -> bool:
         return time.time() > self.expires_at
 
-    def to_request_message(self) -> Dict[str, Any]:
+    def to_request_message(self) -> dict[str, Any]:
         return {
             "type": "handover_request",
             "handover_id": self.handover_id,
@@ -38,7 +39,7 @@ class HandoverRecord:
             "context_type": self.context_type
         }
 
-    def to_state_message(self) -> Dict[str, Any]:
+    def to_state_message(self) -> dict[str, Any]:
         return {
             "type": "handover_state",
             "handover_id": self.handover_id,

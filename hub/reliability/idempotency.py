@@ -1,12 +1,13 @@
-import time
 import logging
-from typing import Dict, Any, Optional
+import time
+from typing import Any
+
 from hub.config import settings
 
 logger = logging.getLogger(__name__)
 
 class IdempotencyRecord:
-    def __init__(self, command_id: str, timestamp: float, result: Optional[Any] = None, in_flight: bool = True):
+    def __init__(self, command_id: str, timestamp: float, result: Any | None = None, in_flight: bool = True):
         self.command_id = command_id
         self.timestamp = timestamp
         self.result = result
@@ -20,9 +21,9 @@ class IdempotencyStore:
     def __init__(self, ttl_seconds: float = settings.IDEMPOTENCY_TTL_SECONDS):
         self.ttl = ttl_seconds
         # command_id -> IdempotencyRecord
-        self._store: Dict[str, IdempotencyRecord] = {}
+        self._store: dict[str, IdempotencyRecord] = {}
 
-    def check_or_set(self, command_id: str) -> Tuple_Check:
+    def check_or_set(self, command_id: str) -> tuple[bool, Any | None]:
         """
         Atomically checks if command_id was already received.
         If not seen, registers it as in_flight and returns (is_duplicate=False, cached_result=None).
@@ -63,6 +64,6 @@ class IdempotencyStore:
             del self._store[cid]
 
 # Type helper for clarity
-Tuple_Check = tuple[bool, Optional[Any]]
+Tuple_Check = tuple[bool, Any | None]
 
 idempotency_store = IdempotencyStore()

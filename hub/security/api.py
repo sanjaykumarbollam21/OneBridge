@@ -1,12 +1,17 @@
 import logging
-from typing import List, Dict, Any
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from hub.db import get_db, Device
+
 from hub.auth import get_current_device
-from hub.security.tickets import ticket_manager
-from hub.security.revocation import revoke_device, rotate_device_token, list_user_devices
 from hub.config import settings
+from hub.db import Device, get_db
+from hub.security.revocation import (
+    list_user_devices,
+    revoke_device,
+    rotate_device_token,
+)
+from hub.security.tickets import ticket_manager
 
 logger = logging.getLogger(__name__)
 

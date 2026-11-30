@@ -1,9 +1,11 @@
 /// Mobile Clipboard Action Handler for Android / Flutter.
 /// Implements on-demand user-triggered share-sheet / Quick Settings tile actions
 /// and loop prevention.
+library;
 
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 
 typedef SendWsJson = void Function(Map<String, dynamic> json);
 
@@ -23,7 +25,7 @@ class MobileClipboardAction {
 
     final bytes = utf8.encode(text);
     if (bytes.length > 102400) {
-      print("Clipboard item exceeds 100 KB limit");
+      debugPrint("Clipboard item exceeds 100 KB limit");
       return;
     }
 
@@ -51,6 +53,6 @@ class MobileClipboardAction {
     _lastReceivedHash = hash;
 
     // Writes to system clipboard and shows non-blocking notice
-    print("Clipboard updated from ${data['from_device']}");
+    debugPrint("Clipboard updated from ${data['from_device']}");
   }
 }

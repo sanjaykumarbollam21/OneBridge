@@ -1,8 +1,10 @@
 import pytest
 from starlette.testclient import TestClient
-from hub.main import app
+
 from hub.db import Base, engine
+from hub.main import app
 from hub.skills import init_skills
+
 
 @pytest.fixture(autouse=True)
 def setup_db():
@@ -37,7 +39,7 @@ def test_e2e_complete_flow_with_tickets_and_hardening(client):
     })
     assert phone_res.status_code == 200
     phone = phone_res.json()
-    user_id = phone["user_id"]
+    user_id = phone["user_id"]  # noqa: F841  # kept for readability
     phone_token = phone["token"]
 
     # 2. Pair second device (PC)

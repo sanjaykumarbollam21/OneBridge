@@ -1,12 +1,13 @@
-import time
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
+
+from hub.db import Base, engine
 from hub.main import app
-from hub.db import Base, engine, SessionLocal, Device, PairingCode
-from hub.skills import init_skills
+from hub.security.ratelimit import pairing_lockout
 from hub.security.tickets import ticket_manager
-from hub.security.ratelimit import pairing_lockout, rate_limiter
+from hub.skills import init_skills
+
 
 @pytest.fixture(autouse=True)
 def setup_db():
@@ -80,7 +81,7 @@ def test_device_revocation_and_disconnect(client):
     Verify revoking a device immediately invalidates its token and cuts off live connections.
     """
     dev1 = register_device(client, name="Phone 1")
-    user_id = dev1["user_id"]
+    user_id = dev1["user_id"]  # noqa: F841  # kept for readability
     token1 = dev1["token"]
 
     # Pair second device (Laptop)

@@ -1,4 +1,5 @@
 /// Audio capture module for 16 kHz 16-bit mono PCM stream
+library;
 import 'dart:async';
 
 class AudioCapture {

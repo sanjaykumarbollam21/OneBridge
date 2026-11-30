@@ -1,10 +1,12 @@
 import pytest
 from starlette.testclient import TestClient
-from hub.main import app
-from hub.db import Base, engine
-from hub.config import settings
+
 from hub.clipboard.sync import clipboard_sync_manager
+from hub.config import settings
+from hub.db import Base, engine
+from hub.main import app
 from hub.skills import init_skills
+
 
 @pytest.fixture(autouse=True)
 def setup_env(monkeypatch):

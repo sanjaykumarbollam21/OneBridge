@@ -1,11 +1,12 @@
-import re
 import logging
-from typing import List, Dict, Any, Optional
+import re
 from dataclasses import dataclass, field
-from hub.skills.base import Skill, skill_registry
-from hub.intent.rules import match_rules, RuleMatch, extract_explicit_target
-from hub.intent.llm_router import llm_router, is_multi_step_request
+from typing import Any
+
 from hub.config import settings
+from hub.intent.llm_router import is_multi_step_request, llm_router
+from hub.intent.rules import RuleMatch, extract_explicit_target, match_rules
+from hub.skills.base import Skill, skill_registry
 
 logger = logging.getLogger(__name__)
 
@@ -22,21 +23,21 @@ PLATFORM_MAP = {
 @dataclass
 class ResolvedIntent:
     skill: Skill
-    params: Dict[str, Any]
+    params: dict[str, Any]
     target_platform: str
     target_device: str  # "windows", "android", "self", or device_id
     confidence: float
-    missing_slots: List[str] = field(default_factory=list)
+    missing_slots: list[str] = field(default_factory=list)
     requires_confirmation: bool = False
     confirmation_level: str = "none"
-    error: Optional[str] = None
+    error: str | None = None
 
 def resolve_target_platform(
-    explicit_target: Optional[str],
+    explicit_target: str | None,
     default_target: str,
     sender_platform: str,
-    user_id: Optional[str] = None,
-    skill_name: Optional[str] = None
+    user_id: str | None = None,
+    skill_name: str | None = None
 ) -> str:
     """
     Target resolution priority:
@@ -90,10 +91,10 @@ class IntentResolver:
         self,
         text: str,
         sender_platform: str = "android",
-        sender_device_id: Optional[str] = None,
-        context_intent: Optional[ResolvedIntent] = None,
-        user_id: Optional[str] = None
-    ) -> List[ResolvedIntent]:
+        sender_device_id: str | None = None,
+        context_intent: ResolvedIntent | None = None,
+        user_id: str | None = None
+    ) -> list[ResolvedIntent]:
         raw_text = text.strip()
         if not raw_text:
             return []
@@ -151,7 +152,7 @@ class IntentResolver:
         # Multi-step requests bypass single rule match
         if not is_multi_step_request(raw_text):
             # 1. Rules first
-            rule_match: Optional[RuleMatch] = match_rules(raw_text)
+            rule_match: RuleMatch | None = match_rules(raw_text)
             if rule_match and rule_match.confidence >= settings.INTENT_CONFIDENCE_THRESHOLD:
                 skill = skill_registry.get(rule_match.skill_name)
                 if skill:
@@ -248,7 +249,7 @@ class IntentResolver:
     def _build_resolved_intent(
         self,
         skill: Skill,
-        params: Dict[str, Any],
+        params: dict[str, Any],
         target_platform: str,
         target_device: str,
         confidence: float

@@ -1,13 +1,15 @@
 from datetime import datetime
-from typing import List, Dict, Any, Optional, Literal
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field
+
 
 # REST schemas
 class RegisterFirstDeviceRequest(BaseModel):
     device_name: str = Field(..., min_length=1)
     platform: str = Field(..., min_length=1)  # "android", "windows", etc.
-    capabilities: List[str] = Field(default_factory=list)
-    user_id: Optional[str] = None
+    capabilities: list[str] = Field(default_factory=list)
+    user_id: str | None = None
 
 class DeviceAuthResponse(BaseModel):
     user_id: str
@@ -18,19 +20,19 @@ class PairStartResponse(BaseModel):
     code: str
     expires_at: datetime
     qr_payload: str
-    qr_image: Optional[str] = None
+    qr_image: str | None = None
 
 class PairCompleteRequest(BaseModel):
     code: str = Field(..., min_length=1)
     device_name: str = Field(..., min_length=1)
     platform: str = Field(..., min_length=1)
-    capabilities: List[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
 
 class OnlineDeviceSchema(BaseModel):
     id: str
     name: str
     platform: str
-    capabilities: List[str]
+    capabilities: list[str]
 
 # WebSocket schemas
 class WSHeartbeatMessage(BaseModel):
@@ -41,31 +43,31 @@ class WSCommandMessage(BaseModel):
     id: str
     action: str
     target: str
-    params: Dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, Any] = Field(default_factory=dict)
 
 class WSResultMessage(BaseModel):
     type: Literal["result"] = "result"
     command_id: str
     status: Literal["ok", "error"]
-    data: Dict[str, Any] = Field(default_factory=dict)
+    data: dict[str, Any] = Field(default_factory=dict)
 
 class WSExecuteMessage(BaseModel):
     type: Literal["execute"] = "execute"
     command_id: str
     action: str
-    params: Dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, Any] = Field(default_factory=dict)
     from_device: str
 
 class WSCommandStatusMessage(BaseModel):
     type: Literal["command_status"] = "command_status"
     command_id: str
     status: Literal["delivered", "ok", "error", "offline"]
-    error: Optional[str] = None
-    data: Optional[Dict[str, Any]] = None
+    error: str | None = None
+    data: dict[str, Any] | None = None
 
 class WSDevicesMessage(BaseModel):
     type: Literal["devices"] = "devices"
-    online: List[OnlineDeviceSchema]
+    online: list[OnlineDeviceSchema]
 
 # Phase 2: Text Commands & Confirmation schemas
 class TextCommandRequest(BaseModel):
@@ -73,13 +75,13 @@ class TextCommandRequest(BaseModel):
 
 class TextCommandResponse(BaseModel):
     status: Literal["executed", "clarify", "confirm_required", "failed", "unknown"]
-    intent: Optional[Dict[str, Any]] = None
-    question: Optional[str] = None
-    missing_slots: Optional[List[str]] = None
-    confirmation_id: Optional[str] = None
-    prompt: Optional[str] = None
-    result: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
+    intent: dict[str, Any] | None = None
+    question: str | None = None
+    missing_slots: list[str] | None = None
+    confirmation_id: str | None = None
+    prompt: str | None = None
+    result: dict[str, Any] | None = None
+    error: str | None = None
 
 class ConfirmRequestPayload(BaseModel):
     confirmation_id: str = Field(..., min_length=1)
@@ -92,7 +94,7 @@ class WSConfirmRequestMessage(BaseModel):
     confirmation_id: str
     skill: str
     target: str
-    params: Dict[str, Any]
+    params: dict[str, Any]
     prompt: str
 
 class WSConfirmMessage(BaseModel):
@@ -106,5 +108,5 @@ class WSCancelMessage(BaseModel):
 class WSClarifyMessage(BaseModel):
     type: Literal["clarify"] = "clarify"
     question: str
-    missing_slots: List[str]
+    missing_slots: list[str]
 

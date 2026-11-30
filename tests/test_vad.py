@@ -1,7 +1,7 @@
-import pytest
-import struct
 import numpy as np
+
 from hub.voice.vad import VADDetector
+
 
 def generate_pcm_sine(freq=440.0, duration_sec=0.1, sample_rate=16000, amplitude=0.5) -> bytes:
     """Generate audible sine wave as 16kHz 16-bit mono PCM."""

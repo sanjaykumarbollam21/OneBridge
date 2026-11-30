@@ -1,10 +1,10 @@
+import logging
 import re
 import time
 import uuid
-import logging
-from typing import Optional, List, Dict, Any, Tuple
-from hub.voice.vad import VADDetector
+
 from hub.config import settings
+from hub.voice.vad import VADDetector
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ def strip_wake_phrase(text: str, assistant_name: str = settings.ASSISTANT_NAME) 
         cleaned = re.sub(p, "", cleaned, flags=re.IGNORECASE).strip()
     return cleaned
 
-def classify_spoken_confirmation(text: str) -> Optional[bool]:
+def classify_spoken_confirmation(text: str) -> bool | None:
     lower = text.strip().lower()
     yes_terms = {"yes", "yeah", "yep", "confirm", "go ahead", "sure", "ok", "okay", "do it", "please"}
     no_terms = {"no", "nope", "cancel", "stop", "nevermind", "never mind", "abort", "dont", "don't"}
@@ -39,7 +39,7 @@ class VoiceSession:
         self.mode: str = mode
         self.state: str = "idle"  # "listening", "thinking", "speaking", "waiting_for_voice_answer"
         self.vad = VADDetector()
-        self.pending_confirmation_id: Optional[str] = None
+        self.pending_confirmation_id: str | None = None
         self.waiting_for_confirmation: bool = False
         self.waiting_for_clarification: bool = False
         self.reprompt_count: int = 0
@@ -50,7 +50,7 @@ class VoiceSession:
         self.state = "listening"
         self.vad.reset()
 
-    def add_audio_frame(self, pcm_frame: bytes) -> Tuple[str, float]:
+    def add_audio_frame(self, pcm_frame: bytes) -> tuple[str, float]:
         return self.vad.process_frame(pcm_frame)
 
     def get_audio_bytes(self) -> bytes:
@@ -76,7 +76,7 @@ class VoiceSession:
 
 class VoiceSessionManager:
     def __init__(self):
-        self._sessions: Dict[str, VoiceSession] = {}
+        self._sessions: dict[str, VoiceSession] = {}
 
     def get_or_create(self, user_id: str, device_id: str, mode: str = "wake_word") -> VoiceSession:
         key = f"{user_id}:{device_id}"

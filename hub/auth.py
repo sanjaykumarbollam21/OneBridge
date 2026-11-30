@@ -1,11 +1,12 @@
-import secrets
 import hashlib
-from typing import Optional
+import secrets
+
 from fastapi import Depends, HTTPException, Security, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
-from hub.db import get_db, Device, utcnow
+
 from hub.config import settings
+from hub.db import Device, get_db, utcnow
 
 security = HTTPBearer(auto_error=False)
 
@@ -15,7 +16,7 @@ def generate_device_token() -> str:
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-def get_device_by_token(db: Session, token: str) -> Optional[Device]:
+def get_device_by_token(db: Session, token: str) -> Device | None:
     if not token:
         return None
     token_h = hash_token(token)
@@ -31,10 +32,10 @@ def get_device_by_token(db: Session, token: str) -> Optional[Device]:
     return device
 
 def get_current_device(
-    auth: Optional[HTTPAuthorizationCredentials] = Security(security),
+    auth: HTTPAuthorizationCredentials | None = Security(security),
     db: Session = Depends(get_db)
 ) -> Device:
-    token: Optional[str] = None
+    token: str | None = None
     if auth:
         token = auth.credentials
     

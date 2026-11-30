@@ -6,15 +6,52 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host "       BERU HUB - LAN RUNTIME LAUNCHER    " -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 
-# 1. Discover active IPv4 addresses
-$lanIps = Get-NetIPAddress -AddressFamily IPv4 |
-    Where-Object { $_.InterfaceAlias -notlike "*Loopback*" -and $_.IPAddress -notlike "169.254*" } |
-    Select-Object -ExpandProperty IPAddress
+# 1. Check if port 8000 is already occupied by a stale process
+try {
+    $existingConn = Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue
+    if ($existingConn) {
+        $busyPid = ($existingConn | Select-Object -First 1).OwningProcess
+        if ($busyPid -and $busyPid -ne $PID) {
+            Write-Host "[INFO] Port 8000 is occupied by PID $busyPid. Terminating stale process..." -ForegroundColor Yellow
+            Stop-Process -Id $busyPid -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+        }
+    }
+} catch {}
 
-$primaryIp = $lanIps | Select-Object -First 1
-if (-not $primaryIp) {
-    $primaryIp = "127.0.0.1"
-}
+# 2. Discover active physical LAN IPv4 addresses (prioritizing Wi-Fi/Ethernet over VMware/Virtual)
+$lanIps = @()
+try {
+    $dnsIps = [System.Net.Dns]::GetHostAddresses([System.Net.Dns]::GetHostName()) |
+        Where-Object { 
+            $_.AddressFamily -eq 'InterNetwork' -and 
+            $_.IPAddressToString -notlike '127.*' -and 
+            $_.IPAddressToString -notlike '169.254.*' -and
+            $_.IPAddressToString -notlike '192.168.236.*' -and
+            $_.IPAddressToString -notlike '192.168.245.*'
+        } | ForEach-Object { $_.IPAddressToString }
+    if ($dnsIps) {
+        $lanIps += $dnsIps
+    }
+} catch {}
+
+try {
+    $netIps = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { 
+            $_.InterfaceAlias -notmatch "Loopback|vEthernet|WSL|Tailscale|Virtual|VMware" -and
+            $_.IPAddress -notlike "127.*" -and
+            $_.IPAddress -notlike "169.254.*" -and
+            $_.IPAddress -notlike "192.168.236.*" -and
+            $_.IPAddress -notlike "192.168.245.*"
+        } | Select-Object -ExpandProperty IPAddress
+    if ($netIps) {
+        $lanIps += $netIps
+    }
+} catch {}
+
+$lanIps = $lanIps | Select-Object -Unique
+
+$primaryIp = if ($lanIps) { $lanIps[0] } else { "127.0.0.1" }
 
 Write-Host ""
 Write-Host "Active LAN IP Address(es) detected:" -ForegroundColor Green
@@ -25,7 +62,7 @@ foreach ($ip in $lanIps) {
 Write-Host ""
 Write-Host "Configure your Phone & PC Beru apps with:" -ForegroundColor White
 Write-Host "  Hub URL: http://$($primaryIp):8000" -ForegroundColor Cyan -NoNewline
-Write-Host " (or your specific Wi-Fi LAN IP above)" -ForegroundColor Gray
+Write-Host " (primary Wi-Fi address)" -ForegroundColor Gray
 
 Write-Host ""
 Write-Host "--------------------------------------------------------" -ForegroundColor DarkGray

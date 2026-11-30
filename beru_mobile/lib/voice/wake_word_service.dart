@@ -1,6 +1,7 @@
 /// On-device wake word detection service for Beru Mobile.
 /// Enforces the principle: "Wake word runs on-device only. The phrase is 'Hey Beru'.
 /// No audio leaves the phone until the wake word fires."
+library;
 
 import 'dart:async';
 import 'audio_capture.dart';

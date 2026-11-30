@@ -1,20 +1,20 @@
 import json
 import logging
-from typing import Optional
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, status
-from hub.db import SessionLocal, Device, utcnow
-from hub.auth import get_device_by_token
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
+
 from hub.config import settings
+from hub.confirm import confirmation_gate
+from hub.db import Device, SessionLocal
+from hub.dialog import dialog_manager
+from hub.router import command_router
 from hub.voice.session import (
-    voice_session_manager,
+    classify_spoken_confirmation,
     strip_wake_phrase,
-    classify_spoken_confirmation
+    voice_session_manager,
 )
 from hub.voice.stt import stt_orchestrator
 from hub.voice.tts import tts_orchestrator
-from hub.dialog import dialog_manager
-from hub.confirm import confirmation_gate
-from hub.router import command_router
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +25,9 @@ router = APIRouter(tags=["voice"])
 @router.websocket("/voice")
 async def voice_websocket_endpoint(
     websocket: WebSocket,
-    ticket: Optional[str] = Query(None),
-    token: Optional[str] = Query(None),
-    protocol_version: Optional[str] = Query(None)
+    ticket: str | None = Query(None),
+    token: str | None = Query(None),
+    protocol_version: str | None = Query(None)
 ):
     if protocol_version and protocol_version not in settings.SUPPORTED_PROTOCOL_VERSIONS:
         await websocket.close(

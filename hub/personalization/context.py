@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, List, Optional, Any
+
 from hub.config import settings
 from hub.personalization.store import preference_store
 
@@ -15,7 +15,7 @@ class ContextBuilder:
         prompt_lower = prompt.lower()
         prompt_words = set(prompt_lower.split())
 
-        relevant_lines: List[str] = []
+        relevant_lines: list[str] = []
 
         # 1. Device aliases matching words in prompt
         aliases = preference_store.get_preference(user_id, "device_aliases", {})

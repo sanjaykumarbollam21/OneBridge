@@ -1,11 +1,13 @@
-from typing import Optional
+
 from pydantic import BaseModel, Field
+
 from hub.skills.base import Skill, skill_registry
+
 
 # --- set_alarm ---
 class AlarmParams(BaseModel):
     time: str = Field(..., description="Time for alarm, e.g. 6 am or 07:30")
-    label: Optional[str] = Field(None, description="Optional alarm label")
+    label: str | None = Field(None, description="Optional alarm label")
 
 class SetAlarmSkill(Skill):
     name = "set_alarm"
@@ -19,7 +21,7 @@ class SetAlarmSkill(Skill):
 # --- set_reminder ---
 class ReminderParams(BaseModel):
     title: str = Field(..., description="Reminder title or task to remember")
-    time: Optional[str] = Field(None, description="Time or date for reminder")
+    time: str | None = Field(None, description="Time or date for reminder")
 
 class SetReminderSkill(Skill):
     name = "set_reminder"

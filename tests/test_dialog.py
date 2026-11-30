@@ -1,14 +1,17 @@
-import pytest
 import time
+
+import pytest
 from starlette.testclient import TestClient
-from hub.main import app
-from hub.db import Base, engine
-from hub.skills import init_skills
-from hub.dialog import dialog_manager
+
 from hub.confirm import confirmation_gate
-from hub.llm import llm_orchestrator, MockLLMProvider, LLMProvider
+from hub.db import Base, engine
+from hub.dialog import dialog_manager
+from hub.llm import LLMProvider, llm_orchestrator
+from hub.main import app
 from hub.router import command_router
+from hub.skills import init_skills
 from hub.skills.base import skill_registry
+
 
 @pytest.fixture(autouse=True)
 def setup_all():
@@ -168,7 +171,7 @@ async def test_two_step_plan_stops_on_failure():
 
 def test_api_text_command_flow(client):
     phone = register_user_and_phone(client)
-    pc = pair_pc(client, phone["token"])
+    pc = pair_pc(client, phone["token"])  # noqa: F841  # needed to have a paired device
 
     headers = {"Authorization": f"Bearer {phone['token']}"}
 

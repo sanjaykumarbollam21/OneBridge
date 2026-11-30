@@ -1,14 +1,24 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Generator
-from sqlalchemy import create_engine, Column, String, DateTime, Boolean, JSON, ForeignKey
-from sqlalchemy.orm import declarative_base, sessionmaker, relationship, Session
+from collections.abc import Generator
+from datetime import UTC, datetime
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    String,
+    create_engine,
+)
+from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
+
 from hub.config import settings
 
 Base = declarative_base()
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 class User(Base):
     __tablename__ = "users"
@@ -98,10 +108,11 @@ connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith(
 engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-def run_migrations(db_url: str = None):
+def run_migrations(db_url: str | None = None):
     import os
-    from alembic.config import Config
+
     from alembic import command
+    from alembic.config import Config
     
     ini_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
     if os.path.exists(ini_path):

@@ -1,9 +1,10 @@
 import logging
-from typing import List, Dict, Any, Optional
-from datetime import timedelta
+from typing import Any
+
 from sqlalchemy.orm import Session
-from hub.db import Device, utcnow
+
 from hub.auth import generate_device_token, hash_token
+from hub.db import Device, utcnow
 from hub.registry import registry
 from hub.security.audit import audit_logger
 
@@ -40,7 +41,7 @@ async def revoke_device(db: Session, user_id: str, device_id: str) -> bool:
     logger.info(f"Device {device_id} for user {user_id} revoked and disconnected.")
     return True
 
-def rotate_device_token(db: Session, user_id: str, device_id: str) -> Optional[str]:
+def rotate_device_token(db: Session, user_id: str, device_id: str) -> str | None:
     """
     Rotates a device's authentication token.
     Returns the new raw token to provide to the client.
@@ -67,7 +68,7 @@ def rotate_device_token(db: Session, user_id: str, device_id: str) -> Optional[s
     logger.info(f"Rotated token for device {device_id}")
     return new_raw_token
 
-def list_user_devices(db: Session, user_id: str) -> List[Dict[str, Any]]:
+def list_user_devices(db: Session, user_id: str) -> list[dict[str, Any]]:
     """
     Lists all devices for a user, including revocation and last seen status.
     """

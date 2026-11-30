@@ -1,11 +1,14 @@
 import time
+
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from hub.main import app
-from hub.db import Base, engine
+
 from hub.config import settings
+from hub.db import Base, engine
+from hub.main import app
 from hub.registry import registry
+
 
 @pytest.fixture(autouse=True)
 def setup_db():
@@ -64,9 +67,8 @@ def test_invalid_ticket_rejected(client):
 
 def test_missing_ticket_rejected(client):
     """Verify connections without ticket are rejected."""
-    with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect("/ws"):
-            pass
+    with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect("/ws"):
+        pass
     assert exc.value.code == 1008
 
 def test_device_list_broadcast(client):

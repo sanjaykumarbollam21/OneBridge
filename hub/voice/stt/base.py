@@ -1,7 +1,7 @@
 import io
 import wave
 from abc import ABC, abstractmethod
-from typing import Optional, List
+
 
 def pcm_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000, num_channels: int = 1, sampwidth: int = 2) -> bytes:
     """Convert raw PCM audio bytes to a complete WAV file in memory."""
@@ -19,13 +19,12 @@ class STTProvider(ABC):
     @abstractmethod
     async def transcribe(self, pcm_bytes: bytes, sample_rate: int = 16000) -> str:
         """Transcribe raw PCM audio to text."""
-        pass
 
 class MockSTTProvider(STTProvider):
     name = "mock_stt"
 
     def __init__(self, default_transcript: str = "lock my pc"):
-        self.transcripts: List[str] = [default_transcript]
+        self.transcripts: list[str] = [default_transcript]
         self.call_count: int = 0
 
     def set_transcript(self, transcript: str):

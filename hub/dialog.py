@@ -1,10 +1,11 @@
-import time
-import re
 import logging
-from typing import Dict, List, Optional, Any
+import re
+import time
 from dataclasses import dataclass, field
-from hub.intent.resolver import ResolvedIntent, intent_resolver
+from typing import Any
+
 from hub.config import settings
+from hub.intent.resolver import ResolvedIntent, intent_resolver
 
 logger = logging.getLogger(__name__)
 
@@ -20,21 +21,21 @@ SLOT_QUESTIONS = {
 @dataclass
 class DialogTurnResult:
     type: str  # "ready", "clarify", "confirm_request", "error", "unknown"
-    intent: Optional[ResolvedIntent] = None
-    plan: List[ResolvedIntent] = field(default_factory=list)
-    question: Optional[str] = None
-    missing_slots: List[str] = field(default_factory=list)
-    error: Optional[str] = None
-    message: Optional[str] = None
+    intent: ResolvedIntent | None = None
+    plan: list[ResolvedIntent] = field(default_factory=list)
+    question: str | None = None
+    missing_slots: list[str] = field(default_factory=list)
+    error: str | None = None
+    message: str | None = None
 
 @dataclass
 class UserDialogState:
     user_id: str
-    turns: List[Dict[str, Any]] = field(default_factory=list)
-    pending_intent: Optional[ResolvedIntent] = None
-    pending_plan: List[ResolvedIntent] = field(default_factory=list)
+    turns: list[dict[str, Any]] = field(default_factory=list)
+    pending_intent: ResolvedIntent | None = None
+    pending_plan: list[ResolvedIntent] = field(default_factory=list)
     pending_since: float = 0.0
-    last_resolved_intent: Optional[ResolvedIntent] = None
+    last_resolved_intent: ResolvedIntent | None = None
 
     def add_turn(self, role: str, text: str):
         self.turns.append({
@@ -58,7 +59,7 @@ class UserDialogState:
 
 class DialogManager:
     def __init__(self):
-        self._states: Dict[str, UserDialogState] = {}
+        self._states: dict[str, UserDialogState] = {}
 
     def get_state(self, user_id: str) -> UserDialogState:
         if user_id not in self._states:
@@ -84,7 +85,7 @@ class DialogManager:
         user_id: str,
         text: str,
         sender_platform: str = "android",
-        sender_device_id: Optional[str] = None
+        sender_device_id: str | None = None
     ) -> DialogTurnResult:
         state = self.get_state(user_id)
         state.add_turn("user", text)

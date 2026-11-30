@@ -1,5 +1,8 @@
 /// Mobile Session Handover Client for Beru.
 /// Handles handover_request notifications, acceptance, and context resumption.
+library;
+
+import 'package:flutter/foundation.dart';
 
 typedef SendWsJson = void Function(Map<String, dynamic> json);
 
@@ -18,7 +21,7 @@ class MobileHandoverClient {
     final summary = data["summary"] ?? "Continue session on phone";
     final contextType = data["context_type"] ?? "conversation";
 
-    print("[Handover] Request $handoverId received: $summary ($contextType)");
+    debugPrint("[Handover] Request $handoverId received: $summary ($contextType)");
     // In production: shows heads-up notification with 'Accept' and 'Decline' actions
   }
 
@@ -35,16 +38,16 @@ class MobileHandoverClient {
     final contextType = data["context_type"];
     final state = data["state"] as Map<String, dynamic>? ?? {};
 
-    print("[Handover] Resuming task: $contextType with state: $state");
+    debugPrint("[Handover] Resuming task: $contextType with state: $state");
 
     if (contextType == "link") {
       final url = state["url"] as String?;
       if (url != null) {
         // In production: launchUrl(Uri.parse(url))
-        print("Opening link in mobile browser: $url");
+        debugPrint("Opening link in mobile browser: $url");
       }
     } else if (contextType == "conversation") {
-      print("Restored chat turns: ${state['turns']?.length ?? 0}");
+      debugPrint("Restored chat turns: ${state['turns']?.length ?? 0}");
     }
   }
 }

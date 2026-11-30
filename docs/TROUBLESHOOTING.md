@@ -73,3 +73,11 @@ If cloud AI providers (Groq, Gemini) become unreachable or trip circuit breakers
 If an IP enters the wrong pairing code 5 times in succession:
 - The Hub locks pairing attempts from that IP for 10 minutes.
 - To reset immediately, an administrator can restart the Hub or wait for the 10-minute lockout cooldown to expire.
+
+---
+
+## 6. Android Boot and Device Restart Recovery
+
+- **Android 15 (API 35) Restrictions:** Android 15 prohibits `BOOT_COMPLETED` broadcast receivers from launching foreground services of types `dataSync`, `camera`, `mediaPlayback`, `phoneCall`, `mediaProjection`, or `microphone`. However, `specialUse` foreground services remain permitted to launch on boot (per Android 15 behavior changes documentation).
+- **Beru Boot Flow:** Upon receiving `BOOT_COMPLETED`, Beru's `BootReceiver` attempts to start the foreground service automatically via `ContextCompat.startForegroundService`.
+- **Graceful Fallback:** If the OS denies background foreground service launch or throws `ForegroundServiceStartNotAllowedException`, `BootReceiver` catches the exception and immediately posts a high-priority *"Tap to resume Beru listening"* notification to allow the user to restore connection with a single tap.

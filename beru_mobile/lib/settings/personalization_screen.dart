@@ -7,13 +7,13 @@ class PersonalizationScreen extends StatefulWidget {
   final String deviceToken;
 
   const PersonalizationScreen({
-    Key? key,
+    super.key,
     required this.hubBaseUrl,
     required this.deviceToken,
-  }) : super(key: key);
+  });
 
   @override
-  _PersonalizationScreenState createState() => _PersonalizationScreenState();
+  State<PersonalizationScreen> createState() => _PersonalizationScreenState();
 }
 
 class _PersonalizationScreenState extends State<PersonalizationScreen> {

@@ -1,15 +1,17 @@
 import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
+
 from hub.auth import get_current_device
+from hub.confirm import confirmation_gate
 from hub.db import Device
 from hub.dialog import dialog_manager
-from hub.confirm import confirmation_gate
 from hub.router import command_router
 from hub.schemas import (
+    CancelRequestPayload,
+    ConfirmRequestPayload,
     TextCommandRequest,
     TextCommandResponse,
-    ConfirmRequestPayload,
-    CancelRequestPayload
 )
 
 logger = logging.getLogger(__name__)
@@ -159,7 +161,7 @@ async def cancel_command(
     payload: CancelRequestPayload,
     current_device: Device = Depends(get_current_device)
 ):
-    ok, record, msg = confirmation_gate.cancel(
+    ok, _record, msg = confirmation_gate.cancel(
         confirmation_id=payload.confirmation_id,
         user_id=current_device.user_id
     )

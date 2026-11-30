@@ -1,12 +1,14 @@
 import pytest
 from starlette.testclient import TestClient
-from hub.main import app
-from hub.db import Base, engine
+
 from hub.config import settings
-from hub.personalization.store import preference_store
-from hub.personalization.learner import learner
-from hub.personalization.context import context_builder
+from hub.db import Base, engine
 from hub.intent.resolver import intent_resolver
+from hub.main import app
+from hub.personalization.context import context_builder
+from hub.personalization.learner import learner
+from hub.personalization.store import preference_store
+
 
 @pytest.fixture(autouse=True)
 def setup_env():
@@ -112,7 +114,7 @@ def test_remembered_facts_crud():
 
     # Add facts
     id1 = preference_store.add_fact(user_id, "My gym card is in the blue bag")
-    id2 = preference_store.add_fact(user_id, "WiFi password is SuperSecret123")
+    id2 = preference_store.add_fact(user_id, "WiFi password is SuperSecret123")  # noqa: F841  # second fact for search isolation
 
     # Search facts
     results = preference_store.search_facts(user_id, "gym card")

@@ -1,10 +1,10 @@
-from typing import Optional
-from hub.voice.tts.base import TTSProvider, MockTTSProvider
+from hub.voice.tts.base import MockTTSProvider, TTSProvider
 from hub.voice.tts.piper_tts import PiperTTSProvider
+
 
 class TTSOrchestrator:
     def __init__(self):
-        self.mock_provider: Optional[MockTTSProvider] = None
+        self.mock_provider: MockTTSProvider | None = None
 
     def get_provider(self) -> TTSProvider:
         if self.mock_provider is not None:
@@ -18,9 +18,9 @@ class TTSOrchestrator:
 tts_orchestrator = TTSOrchestrator()
 
 __all__ = [
-    "TTSProvider",
     "MockTTSProvider",
     "PiperTTSProvider",
     "TTSOrchestrator",
+    "TTSProvider",
     "tts_orchestrator"
 ]

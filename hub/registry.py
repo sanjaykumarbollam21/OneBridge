@@ -1,9 +1,11 @@
-import time
 import asyncio
-from typing import Dict, List, Optional, Any
+import time
 from dataclasses import dataclass
+
 from starlette.websockets import WebSocket, WebSocketState
+
 from hub.config import settings
+
 
 @dataclass
 class OnlineDevice:
@@ -11,16 +13,16 @@ class OnlineDevice:
     user_id: str
     name: str
     platform: str
-    capabilities: List[str]
+    capabilities: list[str]
     websocket: WebSocket
     last_heartbeat: float
 
 class DeviceRegistry:
     def __init__(self):
         # device_id -> OnlineDevice
-        self._devices: Dict[str, OnlineDevice] = {}
+        self._devices: dict[str, OnlineDevice] = {}
         # user_id -> set of device_ids
-        self._user_devices: Dict[str, set[str]] = {}
+        self._user_devices: dict[str, set[str]] = {}
         self._lock = asyncio.Lock()
 
     async def register(
@@ -29,7 +31,7 @@ class DeviceRegistry:
         user_id: str,
         name: str,
         platform: str,
-        capabilities: List[str],
+        capabilities: list[str],
         websocket: WebSocket
     ) -> OnlineDevice:
         async with self._lock:
@@ -60,7 +62,7 @@ class DeviceRegistry:
         await self.broadcast_devices(user_id)
         return entry
 
-    async def unregister(self, device_id: str) -> Optional[OnlineDevice]:
+    async def unregister(self, device_id: str) -> OnlineDevice | None:
         entry = None
         user_id = None
         async with self._lock:
@@ -81,11 +83,11 @@ class DeviceRegistry:
             if device_id in self._devices:
                 self._devices[device_id].last_heartbeat = time.time()
 
-    async def get_device(self, device_id: str) -> Optional[OnlineDevice]:
+    async def get_device(self, device_id: str) -> OnlineDevice | None:
         async with self._lock:
             return self._devices.get(device_id)
 
-    async def get_user_devices(self, user_id: str) -> List[OnlineDevice]:
+    async def get_user_devices(self, user_id: str) -> list[OnlineDevice]:
         async with self._lock:
             device_ids = self._user_devices.get(user_id, set())
             return [self._devices[d_id] for d_id in device_ids if d_id in self._devices]
@@ -95,7 +97,7 @@ class DeviceRegistry:
         user_id: str,
         sender_device_id: str,
         target: str
-    ) -> Optional[OnlineDevice]:
+    ) -> OnlineDevice | None:
         async with self._lock:
             target_norm = target.strip().lower()
             if target_norm == "self":

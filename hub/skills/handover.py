@@ -1,10 +1,12 @@
-from typing import Optional
+
 from pydantic import BaseModel, Field
+
 from hub.skills.base import Skill, skill_registry
 
+
 class ContinueOnDeviceParams(BaseModel):
-    target_device: Optional[str] = Field(None, description="Target device to continue task on (e.g. laptop, phone)")
-    context_type: Optional[str] = Field("conversation", description="Context type: conversation, link, plan, or app")
+    target_device: str | None = Field(None, description="Target device to continue task on (e.g. laptop, phone)")
+    context_type: str | None = Field("conversation", description="Context type: conversation, link, plan, or app")
 
 class ContinueOnDeviceSkill(Skill):
     name = "continue_on_device"

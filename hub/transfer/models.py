@@ -1,10 +1,10 @@
-import uuid
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List
+from datetime import UTC, datetime
+
 from pydantic import BaseModel, Field
 
+
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 class TransferStartRequest(BaseModel):
     from_device: str = Field(..., min_length=1)
@@ -12,7 +12,7 @@ class TransferStartRequest(BaseModel):
     name: str = Field(..., min_length=1)
     size: int = Field(..., gt=0)
     sha256: str = Field(..., min_length=64, max_length=64)
-    mime: Optional[str] = "application/octet-stream"
+    mime: str | None = "application/octet-stream"
 
 class TransferStartResponse(BaseModel):
     transfer_id: str
@@ -25,7 +25,7 @@ class TransferStatusResponse(BaseModel):
     transfer_id: str
     status: str  # pending, uploading, ready, delivered, failed, expired
     total_chunks: int
-    received_chunks: List[int]
+    received_chunks: list[int]
     is_complete: bool
     file_name: str
     file_size: int
@@ -61,7 +61,7 @@ class TransferRecord:
         self.status = "pending"
         self.created_at = utcnow()
         self.expires_at = expires_at
-        self.delivered_at: Optional[datetime] = None
+        self.delivered_at: datetime | None = None
         self.received_chunks: set[int] = set()
 
     def is_expired(self) -> bool:
@@ -72,7 +72,7 @@ class TransferRecord:
             transfer_id=self.transfer_id,
             status=self.status,
             total_chunks=self.total_chunks,
-            received_chunks=sorted(list(self.received_chunks)),
+            received_chunks=sorted(self.received_chunks),
             is_complete=(len(self.received_chunks) == self.total_chunks and self.status in ("ready", "delivered")),
             file_name=self.file_name,
             file_size=self.file_size,

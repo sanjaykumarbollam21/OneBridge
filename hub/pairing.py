@@ -1,23 +1,25 @@
-import io
 import base64
+import io
 import secrets
 import string
 import uuid
 from datetime import timedelta
+
 import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from hub.db import get_db, utcnow, User, Device, PairingCode
+
+from hub.auth import generate_device_token, get_current_device, hash_token
 from hub.config import settings
-from hub.auth import generate_device_token, hash_token, get_current_device
-from hub.security.ratelimit import rate_limiter, pairing_lockout
-from hub.security.audit import audit_logger
+from hub.db import Device, PairingCode, User, get_db, utcnow
 from hub.schemas import (
-    RegisterFirstDeviceRequest,
     DeviceAuthResponse,
-    PairStartResponse,
     PairCompleteRequest,
+    PairStartResponse,
+    RegisterFirstDeviceRequest,
 )
+from hub.security.audit import audit_logger
+from hub.security.ratelimit import pairing_lockout, rate_limiter
 
 router = APIRouter(tags=["pairing"])
 

@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, Optional, Tuple, Any
+
 from hub.config import settings
 from hub.wake.models import WakeClaim
 
@@ -58,12 +58,12 @@ class WakeScorer:
     def select_winner(
         self,
         claims: list[WakeClaim],
-        device_platforms: Dict[str, str],
-        active_device_id: Optional[str] = None,
-        last_winner_device_id: Optional[str] = None,
-        preferred_device_id: Optional[str] = None,
-        disabled_device_ids: Optional[list[str]] = None
-    ) -> Tuple[Optional[WakeClaim], Optional[WakeClaim], Dict[str, float]]:
+        device_platforms: dict[str, str],
+        active_device_id: str | None = None,
+        last_winner_device_id: str | None = None,
+        preferred_device_id: str | None = None,
+        disabled_device_ids: list[str] | None = None
+    ) -> tuple[WakeClaim | None, WakeClaim | None, dict[str, float]]:
         """
         Score all claims and select (winner, runner_up, score_map).
         Applies tie-breaking rules:
@@ -72,8 +72,8 @@ class WakeScorer:
           3. Phone platform preference
         """
         disabled_set = set(disabled_device_ids or [])
-        scores: Dict[str, float] = {}
-        valid_candidates: list[Tuple[WakeClaim, float]] = []
+        scores: dict[str, float] = {}
+        valid_candidates: list[tuple[WakeClaim, float]] = []
 
         for claim in claims:
             score = self.calculate_score(
@@ -94,7 +94,7 @@ class WakeScorer:
         # 1. Score (descending)
         # 2. Signal level (descending)
         # 3. Platform is phone / android (descending boolean)
-        def sort_key(item: Tuple[WakeClaim, float]):
+        def sort_key(item: tuple[WakeClaim, float]):
             c, s = item
             plat = device_platforms.get(c.device_id, "").lower()
             is_phone = 1 if ("android" in plat or "phone" in plat or "mobile" in plat) else 0

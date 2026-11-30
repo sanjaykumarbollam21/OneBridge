@@ -1,21 +1,21 @@
-import time
-import uuid
 import logging
-from typing import Dict, Optional, Tuple, Any
+import uuid
+from typing import Any
+
+from hub.dialog import dialog_manager
 from hub.handover.session import HandoverRecord
 from hub.registry import registry
-from hub.dialog import dialog_manager
 
 logger = logging.getLogger(__name__)
 
 class HandoverManager:
     def __init__(self):
         # handover_id -> HandoverRecord
-        self._records: Dict[str, HandoverRecord] = {}
+        self._records: dict[str, HandoverRecord] = {}
         # user_id -> active_device_id
-        self._active_devices: Dict[str, str] = {}
+        self._active_devices: dict[str, str] = {}
 
-    def get_active_device(self, user_id: str) -> Optional[str]:
+    def get_active_device(self, user_id: str) -> str | None:
         return self._active_devices.get(user_id)
 
     def set_active_device(self, user_id: str, device_id: str):
@@ -28,14 +28,14 @@ class HandoverManager:
         from_device_id: str,
         to_device_id: str,
         context_type: str = "conversation",
-        custom_state: Optional[Dict[str, Any]] = None,
-        summary: Optional[str] = None
+        custom_state: dict[str, Any] | None = None,
+        summary: str | None = None
     ) -> HandoverRecord:
         handover_id = f"ho-{uuid.uuid4().hex[:8]}"
 
         # Snapshot current session state
         dialog_state = dialog_manager.get_state(user_id)
-        snapshot_state: Dict[str, Any] = {
+        snapshot_state: dict[str, Any] = {
             "turns": list(dialog_state.turns),
             "pending_missing_slots": list(dialog_state.pending_intent.missing_slots) if dialog_state.pending_intent else []
         }
@@ -88,7 +88,7 @@ class HandoverManager:
         handover_id: str,
         user_id: str,
         accepting_device_id: str
-    ) -> Tuple[bool, str, Optional[HandoverRecord]]:
+    ) -> tuple[bool, str, HandoverRecord | None]:
         record = self._records.get(handover_id)
         if not record:
             return False, "Handover record not found", None
@@ -126,7 +126,7 @@ class HandoverManager:
 
         return True, "Handover accepted", record
 
-    def decline_handover(self, handover_id: str, user_id: str) -> Tuple[bool, str]:
+    def decline_handover(self, handover_id: str, user_id: str) -> tuple[bool, str]:
         record = self._records.get(handover_id)
         if not record:
             return False, "Handover record not found"

@@ -1,25 +1,27 @@
 import json
 import logging
-from typing import List, Dict, Any, Optional, Union, Type
+from typing import Any
+
 import httpx
 from pydantic import BaseModel
-from hub.llm.provider import LLMProvider
+
 from hub.config import settings
+from hub.llm.provider import LLMProvider
 
 logger = logging.getLogger(__name__)
 
 class GeminiProvider(LLMProvider):
     name = "gemini"
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-1.5-flash"):
+    def __init__(self, api_key: str | None = None, model: str = "gemini-1.5-flash"):
         self.api_key = api_key or settings.GEMINI_API_KEY
         self.model = model
 
     async def complete(
         self,
-        messages: List[Dict[str, str]],
-        schema: Optional[Union[Type[BaseModel], Dict[str, Any]]] = None
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        messages: list[dict[str, str]],
+        schema: type[BaseModel] | dict[str, Any] | None = None
+    ) -> str | dict[str, Any] | list[dict[str, Any]]:
         if not self.api_key:
             raise ValueError("Gemini API key not configured")
 
@@ -38,11 +40,11 @@ class GeminiProvider(LLMProvider):
             else:
                 contents.append({"role": "user", "parts": [{"text": content}]})
 
-        body: Dict[str, Any] = {"contents": contents}
+        body: dict[str, Any] = {"contents": contents}
         if system_instruction:
             body["systemInstruction"] = system_instruction
 
-        gen_config: Dict[str, Any] = {"temperature": 0.1}
+        gen_config: dict[str, Any] = {"temperature": 0.1}
         if schema is not None:
             gen_config["responseMimeType"] = "application/json"
         body["generationConfig"] = gen_config

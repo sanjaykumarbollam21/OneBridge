@@ -1,17 +1,18 @@
 import asyncio
-import uuid
 import logging
-from typing import Dict, Any, Optional
-from hub.registry import registry, OnlineDevice
-from hub.schemas import WSCommandMessage, WSResultMessage
+import uuid
+from typing import Any
+
 from hub.config import settings
+from hub.registry import OnlineDevice, registry
+from hub.schemas import WSCommandMessage, WSResultMessage
 
 logger = logging.getLogger(__name__)
 
 class CommandRouter:
     def __init__(self):
         # command_id -> asyncio.Future[WSResultMessage]
-        self._pending_commands: Dict[str, asyncio.Future] = {}
+        self._pending_commands: dict[str, asyncio.Future] = {}
         self._lock = asyncio.Lock()
 
     async def handle_command(
@@ -106,7 +107,7 @@ class CommandRouter:
                 "data": result.data
             }
             await sender.websocket.send_json(response_msg)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             timeout_msg = {
                 "type": "command_status",
                 "command_id": command.id,
@@ -144,10 +145,10 @@ class CommandRouter:
         sender_device_id: str,
         target: str,
         action: str,
-        params: Dict[str, Any],
-        command_id: Optional[str] = None,
+        params: dict[str, Any],
+        command_id: str | None = None,
         timeout: float = settings.COMMAND_TIMEOUT_SECONDS
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         cmd_id = command_id or f"cmd-{uuid.uuid4().hex[:8]}"
 
         # 1. Resolve target
@@ -203,7 +204,7 @@ class CommandRouter:
                 "status": result.status,
                 "data": result.data
             }
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return {
                 "command_id": cmd_id,
                 "status": "error",
@@ -225,7 +226,7 @@ class CommandRouter:
         sender_device_id: str,
         plan: list,
         start_step: int = 0
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         results = []
         for i in range(start_step, len(plan)):
             intent = plan[i]

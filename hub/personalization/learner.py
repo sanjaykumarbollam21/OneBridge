@@ -1,9 +1,9 @@
 import hashlib
 import json
 import logging
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, Any
-from hub.db import SessionLocal, CommandCorrection, SkillSequenceLog, utcnow
+from datetime import timedelta
+
+from hub.db import CommandCorrection, SessionLocal, SkillSequenceLog, utcnow
 from hub.personalization.store import preference_store
 
 logger = logging.getLogger(__name__)
@@ -21,9 +21,9 @@ class PersonalizationLearner:
         self,
         user_id: str,
         skill: str,
-        intended_target: Optional[str],
+        intended_target: str | None,
         corrected_target: str
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Record a target device correction.
         If the same correction occurred 3 times for this skill and is not suppressed,
@@ -102,7 +102,7 @@ class PersonalizationLearner:
             db.commit()
         logger.info(f"Suppressed suggestion for {skill} -> {corrected_target} for 30 days for user {user_id}")
 
-    def record_skill_sequence(self, user_id: str, sequence: List[str], date_str: Optional[str] = None) -> Optional[str]:
+    def record_skill_sequence(self, user_id: str, sequence: list[str], date_str: str | None = None) -> str | None:
         """
         Record sequence of 2+ skills executed within 5 minutes.
         If the exact sequence occurred on 3 separate days, return a routine suggestion once.

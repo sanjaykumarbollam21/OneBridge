@@ -1,14 +1,16 @@
-import pytest
 import numpy as np
+import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from hub.main import app
-from hub.db import Base, engine
+
 from hub.config import settings
+from hub.db import Base, engine
+from hub.main import app
 from hub.skills import init_skills
-from hub.voice.session import classify_spoken_confirmation, voice_session_manager
-from hub.voice.stt import stt_orchestrator, MockSTTProvider
-from hub.voice.tts import tts_orchestrator, MockTTSProvider
+from hub.voice.session import classify_spoken_confirmation
+from hub.voice.stt import MockSTTProvider, stt_orchestrator
+from hub.voice.tts import MockTTSProvider, tts_orchestrator
+
 
 def generate_pcm_sine(freq=440.0, duration_sec=0.1, sample_rate=16000, amplitude=0.5) -> bytes:
     t = np.linspace(0, duration_sec, int(sample_rate * duration_sec), endpoint=False)
@@ -79,13 +81,13 @@ def get_ticket(client, device_token: str) -> str:
 def test_voice_ws_raw_token_rejected(client):
     phone, _ = register_user_phone_and_pc(client)
     with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect(f"/voice?token={phone['token']}") as ws:
+        with client.websocket_connect(f"/voice?token={phone['token']}") as ws:  # noqa: F841
             pass
     assert exc.value.code == 1008
 
 def test_voice_ws_invalid_ticket_rejected(client):
     with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect("/voice?ticket=invalid_ticket") as ws:
+        with client.websocket_connect("/voice?ticket=invalid_ticket") as ws:  # noqa: F841
             pass
     assert exc.value.code == 1008
 

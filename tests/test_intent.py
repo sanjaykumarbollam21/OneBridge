@@ -1,8 +1,10 @@
 import pytest
-from hub.skills import init_skills
-from hub.intent.rules import match_rules
+
 from hub.intent.resolver import intent_resolver, resolve_target_platform
-from hub.llm import llm_orchestrator, MockLLMProvider
+from hub.intent.rules import match_rules
+from hub.llm import MockLLMProvider, llm_orchestrator
+from hub.skills import init_skills
+
 
 @pytest.fixture(autouse=True)
 def setup_env():

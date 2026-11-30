@@ -1,10 +1,12 @@
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from hub.main import app
-from hub.db import Base, engine, SessionLocal, Device
+
 from hub.config import settings
+from hub.db import Base, Device, SessionLocal, engine
+from hub.main import app
 from hub.security.tickets import ticket_manager
+
 
 @pytest.fixture(autouse=True)
 def setup_db():

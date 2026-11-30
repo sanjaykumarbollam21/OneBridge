@@ -1,21 +1,23 @@
-import os
-import shutil
 import hashlib
 import logging
-from typing import Dict, Optional, Generator, Tuple
+import os
+import shutil
+from collections.abc import Generator
+
 from cryptography.fernet import Fernet
+
 from hub.config import settings
 from hub.transfer.models import TransferRecord, utcnow
 
 logger = logging.getLogger(__name__)
 
 class TransferStore:
-    def __init__(self, storage_dir: Optional[str] = None):
+    def __init__(self, storage_dir: str | None = None):
         self.storage_dir = storage_dir or settings.TRANSFER_STORAGE_DIR
         os.makedirs(self.storage_dir, exist_ok=True)
 
         # In-memory transfer records
-        self._records: Dict[str, TransferRecord] = {}
+        self._records: dict[str, TransferRecord] = {}
 
         # Encryption at rest
         if settings.TRANSFER_ENCRYPTION_KEY:
@@ -31,7 +33,7 @@ class TransferStore:
         transfer_path = self._get_transfer_dir(record.transfer_id)
         os.makedirs(transfer_path, exist_ok=True)
 
-    def get_record(self, transfer_id: str) -> Optional[TransferRecord]:
+    def get_record(self, transfer_id: str) -> TransferRecord | None:
         rec = self._records.get(transfer_id)
         if rec and rec.is_expired():
             rec.status = "expired"
@@ -64,7 +66,7 @@ class TransferStore:
         record.status = "uploading"
         return len(record.received_chunks)
 
-    def assemble_and_verify(self, record: TransferRecord) -> Tuple[bool, str]:
+    def assemble_and_verify(self, record: TransferRecord) -> tuple[bool, str]:
         transfer_dir = self._get_transfer_dir(record.transfer_id)
         hasher = hashlib.sha256()
         total_size = 0
@@ -100,7 +102,7 @@ class TransferStore:
         self,
         record: TransferRecord,
         start_byte: int = 0,
-        length: Optional[int] = None
+        length: int | None = None
     ) -> Generator[bytes, None, None]:
         transfer_dir = self._get_transfer_dir(record.transfer_id)
         current_offset = 0

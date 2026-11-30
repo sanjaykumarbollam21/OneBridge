@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional, Union, Type
+from typing import Any
+
 from pydantic import BaseModel
+
 
 class LLMProvider(ABC):
     name: str
@@ -8,14 +10,13 @@ class LLMProvider(ABC):
     @abstractmethod
     async def complete(
         self,
-        messages: List[Dict[str, str]],
-        schema: Optional[Union[Type[BaseModel], Dict[str, Any]]] = None
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        messages: list[dict[str, str]],
+        schema: type[BaseModel] | dict[str, Any] | None = None
+    ) -> str | dict[str, Any] | list[dict[str, Any]]:
         """
         Execute completion with the given messages.
         If schema is provided, return structured dict or list.
         """
-        pass
 
 class MockLLMProvider(LLMProvider):
     """
@@ -23,18 +24,18 @@ class MockLLMProvider(LLMProvider):
     """
     name = "mock"
 
-    def __init__(self, responses: Optional[List[Any]] = None):
-        self.responses: List[Any] = responses or []
-        self.call_history: List[Dict[str, Any]] = []
+    def __init__(self, responses: list[Any] | None = None):
+        self.responses: list[Any] = responses or []
+        self.call_history: list[dict[str, Any]] = []
 
     def set_response(self, response: Any):
         self.responses = [response]
 
     async def complete(
         self,
-        messages: List[Dict[str, str]],
-        schema: Optional[Union[Type[BaseModel], Dict[str, Any]]] = None
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        messages: list[dict[str, str]],
+        schema: type[BaseModel] | dict[str, Any] | None = None
+    ) -> str | dict[str, Any] | list[dict[str, Any]]:
         self.call_history.append({"messages": messages, "schema": schema})
         if self.responses:
             res = self.responses.pop(0)

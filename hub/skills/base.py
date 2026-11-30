@@ -1,4 +1,5 @@
-from typing import Literal, List, Dict, Type, Any, Optional, get_origin
+from typing import Any, Literal
+
 from pydantic import BaseModel, ValidationError
 
 ConfirmationLevel = Literal["none", "soft", "hard"]
@@ -7,8 +8,8 @@ DefaultTarget = Literal["self", "phone", "pc"]
 class Skill:
     name: str
     description: str
-    parameters: Type[BaseModel]
-    supported_platforms: List[str]  # e.g. ["android", "windows"]
+    parameters: type[BaseModel]
+    supported_platforms: list[str]  # e.g. ["android", "windows"]
     default_target: DefaultTarget = "self"
     confirmation: ConfirmationLevel = "none"
     action: str = ""  # Device action to trigger, defaults to name if empty
@@ -16,14 +17,14 @@ class Skill:
     def get_action_name(self) -> str:
         return self.action or self.name
 
-    def get_required_fields(self) -> List[str]:
+    def get_required_fields(self) -> list[str]:
         required = []
         for field_name, field_info in self.parameters.model_fields.items():
             if field_info.is_required():
                 required.append(field_name)
         return required
 
-    def get_missing_fields(self, data: Dict[str, Any]) -> List[str]:
+    def get_missing_fields(self, data: dict[str, Any]) -> list[str]:
         missing = []
         for req in self.get_required_fields():
             val = data.get(req)
@@ -31,14 +32,14 @@ class Skill:
                 missing.append(req)
         return missing
 
-    def validate_params(self, data: Dict[str, Any]) -> tuple[bool, Optional[BaseModel], Optional[str]]:
+    def validate_params(self, data: dict[str, Any]) -> tuple[bool, BaseModel | None, str | None]:
         try:
             instance = self.parameters(**data)
             return True, instance, None
         except ValidationError as e:
             return False, None, str(e)
 
-    def to_llm_spec(self) -> Dict[str, Any]:
+    def to_llm_spec(self) -> dict[str, Any]:
         props = {}
         required = []
         for name, field in self.parameters.model_fields.items():
@@ -64,18 +65,18 @@ class Skill:
 
 class SkillRegistry:
     def __init__(self):
-        self._skills: Dict[str, Skill] = {}
+        self._skills: dict[str, Skill] = {}
 
     def register(self, skill: Skill):
         self._skills[skill.name] = skill
 
-    def get(self, name: str) -> Optional[Skill]:
+    def get(self, name: str) -> Skill | None:
         return self._skills.get(name)
 
-    def list_all(self) -> List[Skill]:
+    def list_all(self) -> list[Skill]:
         return list(self._skills.values())
 
-    def to_llm_specs(self) -> List[Dict[str, Any]]:
+    def to_llm_specs(self) -> list[dict[str, Any]]:
         return [skill.to_llm_spec() for skill in self._skills.values()]
 
 skill_registry = SkillRegistry()

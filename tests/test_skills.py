@@ -1,6 +1,8 @@
 import pytest
-from hub.skills.base import skill_registry
+
 from hub.skills import init_skills
+from hub.skills.base import skill_registry
+
 
 @pytest.fixture(autouse=True)
 def ensure_skills_initialized():

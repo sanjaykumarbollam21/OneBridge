@@ -1,26 +1,28 @@
 import json
 import logging
-from typing import List, Dict, Any, Optional, Union, Type
+from typing import Any
+
 import httpx
 from pydantic import BaseModel
-from hub.llm.provider import LLMProvider
+
 from hub.config import settings
+from hub.llm.provider import LLMProvider
 
 logger = logging.getLogger(__name__)
 
 class GroqProvider(LLMProvider):
     name = "groq"
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "llama-3.3-70b-versatile"):
+    def __init__(self, api_key: str | None = None, model: str = "llama-3.3-70b-versatile"):
         self.api_key = api_key or settings.GROQ_API_KEY
         self.model = model
         self.base_url = "https://api.groq.com/openai/v1/chat/completions"
 
     async def complete(
         self,
-        messages: List[Dict[str, str]],
-        schema: Optional[Union[Type[BaseModel], Dict[str, Any]]] = None
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        messages: list[dict[str, str]],
+        schema: type[BaseModel] | dict[str, Any] | None = None
+    ) -> str | dict[str, Any] | list[dict[str, Any]]:
         if not self.api_key:
             raise ValueError("Groq API key not configured")
 
@@ -29,7 +31,7 @@ class GroqProvider(LLMProvider):
             "Content-Type": "application/json"
         }
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": 0.1

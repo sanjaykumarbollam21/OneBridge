@@ -1,18 +1,20 @@
 import logging
-from typing import List, Dict, Any, Optional, Union, Type
+from typing import Any
+
 from pydantic import BaseModel
-from hub.llm.provider import LLMProvider, MockLLMProvider
-from hub.llm.groq import GroqProvider
+
 from hub.llm.gemini import GeminiProvider
+from hub.llm.groq import GroqProvider
 from hub.llm.ollama import OllamaProvider
+from hub.llm.provider import LLMProvider, MockLLMProvider
 
 logger = logging.getLogger(__name__)
 
 class LLMOrchestrator:
     def __init__(self):
-        self.mock_provider: Optional[MockLLMProvider] = None
+        self.mock_provider: MockLLMProvider | None = None
 
-    def get_providers_for_task(self, task_type: str = "intent") -> List[LLMProvider]:
+    def get_providers_for_task(self, task_type: str = "intent") -> list[LLMProvider]:
         if self.mock_provider is not None:
             return [self.mock_provider]
 
@@ -25,15 +27,16 @@ class LLMOrchestrator:
 
     async def complete_with_fallback(
         self,
-        messages: List[Dict[str, str]],
-        schema: Optional[Union[Type[BaseModel], Dict[str, Any]]] = None,
+        messages: list[dict[str, str]],
+        schema: type[BaseModel] | dict[str, Any] | None = None,
         task_type: str = "intent",
-        custom_providers: Optional[List[LLMProvider]] = None
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        custom_providers: list[LLMProvider] | None = None
+    ) -> str | dict[str, Any] | list[dict[str, Any]]:
         providers = custom_providers or self.get_providers_for_task(task_type)
         last_error = None
 
         import time
+
         from hub.reliability.breaker import circuit_registry
         from hub.reliability.health import metrics_collector
 
@@ -61,11 +64,11 @@ class LLMOrchestrator:
 llm_orchestrator = LLMOrchestrator()
 
 __all__ = [
+    "GeminiProvider",
+    "GroqProvider",
+    "LLMOrchestrator",
     "LLMProvider",
     "MockLLMProvider",
-    "GroqProvider",
-    "GeminiProvider",
     "OllamaProvider",
-    "LLMOrchestrator",
     "llm_orchestrator"
 ]

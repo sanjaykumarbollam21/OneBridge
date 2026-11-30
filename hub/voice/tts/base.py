@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Optional
+
 
 class TTSProvider(ABC):
     name: str
@@ -7,7 +7,6 @@ class TTSProvider(ABC):
     @abstractmethod
     async def synthesize(self, text: str) -> bytes:
         """Synthesize text to 16kHz 16-bit PCM or WAV audio bytes."""
-        pass
 
 class MockTTSProvider(TTSProvider):
     name = "mock_tts"

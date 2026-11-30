@@ -1,9 +1,10 @@
 import time
 import uuid
-from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, field
-from hub.intent.resolver import ResolvedIntent
+
 from hub.config import settings
+from hub.intent.resolver import ResolvedIntent
+
 
 @dataclass
 class PendingConfirmation:
@@ -11,7 +12,7 @@ class PendingConfirmation:
     user_id: str
     sender_device_id: str
     intent: ResolvedIntent
-    remaining_plan: List[ResolvedIntent] = field(default_factory=list)
+    remaining_plan: list[ResolvedIntent] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
     expires_at: float = 0.0
     status: str = "pending"  # "pending", "confirmed", "cancelled", "expired"
@@ -33,14 +34,14 @@ def generate_prompt_for_intent(intent: ResolvedIntent) -> str:
 class ConfirmationGate:
     def __init__(self):
         # confirmation_id -> PendingConfirmation
-        self._pending: Dict[str, PendingConfirmation] = {}
+        self._pending: dict[str, PendingConfirmation] = {}
 
     def create_confirmation(
         self,
         user_id: str,
         sender_device_id: str,
         intent: ResolvedIntent,
-        remaining_plan: Optional[List[ResolvedIntent]] = None,
+        remaining_plan: list[ResolvedIntent] | None = None,
         timeout: float = settings.CONFIRMATION_TIMEOUT_SECONDS
     ) -> PendingConfirmation:
         conf_id = f"conf-{uuid.uuid4().hex[:8]}"
@@ -61,7 +62,7 @@ class ConfirmationGate:
         self._pending[conf_id] = record
         return record
 
-    def get(self, confirmation_id: str) -> Optional[PendingConfirmation]:
+    def get(self, confirmation_id: str) -> PendingConfirmation | None:
         record = self._pending.get(confirmation_id)
         if not record:
             return None
@@ -69,7 +70,7 @@ class ConfirmationGate:
             record.status = "expired"
         return record
 
-    def confirm(self, confirmation_id: str, user_id: str) -> Tuple[bool, Optional[PendingConfirmation], str]:
+    def confirm(self, confirmation_id: str, user_id: str) -> tuple[bool, PendingConfirmation | None, str]:
         record = self.get(confirmation_id)
         if not record:
             return False, None, "Confirmation request not found"
@@ -84,7 +85,7 @@ class ConfirmationGate:
         record.status = "confirmed"
         return True, record, "Confirmed"
 
-    def cancel(self, confirmation_id: str, user_id: str) -> Tuple[bool, Optional[PendingConfirmation], str]:
+    def cancel(self, confirmation_id: str, user_id: str) -> tuple[bool, PendingConfirmation | None, str]:
         record = self.get(confirmation_id)
         if not record:
             return False, None, "Confirmation request not found"

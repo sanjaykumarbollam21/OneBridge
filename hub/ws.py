@@ -1,38 +1,37 @@
 import asyncio
 import logging
-from typing import Optional
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, status
-from sqlalchemy.orm import Session
-from hub.db import SessionLocal, utcnow, Device
-from hub.auth import get_device_by_token
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
+
+from hub.clipboard.sync import clipboard_sync_manager
+from hub.confirm import confirmation_gate
+from hub.db import Device, SessionLocal, utcnow
+from hub.dialog import dialog_manager
+from hub.handover.manager import handover_manager
 from hub.registry import registry
 from hub.router import command_router
-from hub.dialog import dialog_manager
-from hub.confirm import confirmation_gate
-from hub.clipboard.sync import clipboard_sync_manager
-from hub.transfer.store import transfer_store
-from hub.handover.manager import handover_manager
-from hub.wake.models import WakeClaim
-from hub.wake.arbiter import wake_arbiter
 from hub.schemas import WSCommandMessage, WSResultMessage
+from hub.transfer.store import transfer_store
+from hub.wake.arbiter import wake_arbiter
+from hub.wake.models import WakeClaim
 
 logger = logging.getLogger(__name__)
 
 import json
+
 from hub.config import settings
-from hub.security.tickets import ticket_manager
-from hub.security.ratelimit import rate_limiter
 from hub.reliability.idempotency import idempotency_store
-from hub.reliability.health import metrics_collector
+from hub.security.ratelimit import rate_limiter
+from hub.security.tickets import ticket_manager
 
 router = APIRouter(tags=["websocket"])
 
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
-    ticket: Optional[str] = Query(None),
-    token: Optional[str] = Query(None),
-    protocol_version: Optional[str] = Query(None)
+    ticket: str | None = Query(None),
+    token: str | None = Query(None),
+    protocol_version: str | None = Query(None)
 ):
     # Check protocol version
     if protocol_version and protocol_version not in settings.SUPPORTED_PROTOCOL_VERSIONS:
@@ -147,8 +146,8 @@ async def websocket_endpoint(
                             await websocket.send_json(prev_res)
                         continue
 
-                    # Handle command in a background task so incoming results/heartbeats aren't blocked
-                    asyncio_task = asyncio.create_task(
+                    # Store task reference to prevent garbage collection
+                    asyncio_task = asyncio.create_task(  # noqa: F841
                         command_router.handle_command(online_device, cmd)
                     )
                 except Exception as e:
@@ -167,7 +166,7 @@ async def websocket_endpoint(
                 text = data.get("text", "")
                 await registry.update_heartbeat(device_id)
 
-                async def _run_text_command():
+                async def _run_text_command(text=text):
                     turn_result = await dialog_manager.process_user_text(
                         user_id=user_id,
                         text=text,
@@ -227,7 +226,7 @@ async def websocket_endpoint(
                 conf_id = data.get("confirmation_id")
                 await registry.update_heartbeat(device_id)
 
-                async def _run_confirm():
+                async def _run_confirm(conf_id=conf_id):
                     ok, record, msg = confirmation_gate.confirm(conf_id, user_id)
                     if ok and record:
                         plan = [record.intent] + record.remaining_plan
@@ -254,8 +253,8 @@ async def websocket_endpoint(
                 conf_id = data.get("confirmation_id")
                 await registry.update_heartbeat(device_id)
 
-                async def _run_cancel():
-                    ok, record, msg = confirmation_gate.cancel(conf_id, user_id)
+                async def _run_cancel(conf_id=conf_id):
+                    ok, record, msg = confirmation_gate.cancel(conf_id, user_id)  # noqa: RUF059
                     await websocket.send_json({
                         "type": "command_status",
                         "status": "cancelled" if ok else "error",
@@ -267,7 +266,7 @@ async def websocket_endpoint(
                 text = data.get("text", "")
                 c_hash = data.get("hash")
                 origin = data.get("origin_device", device_id)
-                ok, err, push_msg = clipboard_sync_manager.update_clipboard(user_id, origin, text, c_hash)
+                ok, _err, push_msg = clipboard_sync_manager.update_clipboard(user_id, origin, text, c_hash)
                 if ok and push_msg:
                     await clipboard_sync_manager.fan_out_clipboard(user_id, origin, push_msg)
 

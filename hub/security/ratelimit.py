@@ -1,6 +1,6 @@
-import time
 import logging
-from typing import Dict, List, Tuple, Optional
+import time
+
 from hub.config import settings
 from hub.security.audit import audit_logger
 
@@ -12,9 +12,9 @@ class RateLimiter:
     """
     def __init__(self):
         # key -> list of float timestamps
-        self._requests: Dict[str, List[float]] = {}
+        self._requests: dict[str, list[float]] = {}
 
-    def check(self, key: str, max_requests: int, window_seconds: float = 60.0) -> Tuple[bool, int, float]:
+    def check(self, key: str, max_requests: int, window_seconds: float = 60.0) -> tuple[bool, int, float]:
         """
         Checks whether the given key has exceeded max_requests within window_seconds.
         Returns:
@@ -72,11 +72,11 @@ class PairingLockout:
         self.max_failures = max_failures
         self.lockout_duration = lockout_duration_seconds
         # identifier -> list of failure timestamps
-        self._failures: Dict[str, List[float]] = {}
+        self._failures: dict[str, list[float]] = {}
         # identifier -> locked_until timestamp
-        self._locked_until: Dict[str, float] = {}
+        self._locked_until: dict[str, float] = {}
 
-    def is_locked(self, identifier: str) -> Tuple[bool, float]:
+    def is_locked(self, identifier: str) -> tuple[bool, float]:
         now = time.time()
         locked_time = self._locked_until.get(identifier, 0.0)
         if locked_time > now:
@@ -87,7 +87,7 @@ class PairingLockout:
             self._failures.pop(identifier, None)
         return False, 0.0
 
-    def record_failure(self, identifier: str) -> Tuple[int, bool, float]:
+    def record_failure(self, identifier: str) -> tuple[int, bool, float]:
         """
         Records a failed pairing attempt.
         Returns: (failure_count, is_now_locked, remaining_lockout_seconds)

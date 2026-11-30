@@ -1,6 +1,8 @@
 import logging
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from pydantic import BaseModel, Field
+
 from hub.skills.base import Skill, skill_registry
 
 logger = logging.getLogger(__name__)
@@ -58,7 +60,7 @@ class ListPreferencesSkill(Skill):
 
 class CreateRoutineParams(BaseModel):
     name: str = Field(..., description="Name of the routine (e.g. 'work mode')")
-    steps: List[Dict[str, Any]] = Field(..., description="List of skill steps to execute")
+    steps: list[dict[str, Any]] = Field(..., description="List of skill steps to execute")
 
 class CreateRoutineSkill(Skill):
     name = "create_routine"

@@ -1,5 +1,6 @@
 /// Local and Hub TTS player for Beru Mobile.
 /// Uses Android's built-in TTS engine or streams PCM chunks from Hub.
+library;
 
 import 'dart:typed_data';
 

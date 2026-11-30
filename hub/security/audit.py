@@ -1,8 +1,8 @@
-import logging
 import json
+import logging
 import os
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
+from datetime import UTC, datetime
+from typing import Any
 
 logger = logging.getLogger("beru.audit")
 
@@ -11,21 +11,21 @@ class SecurityAuditLogger:
     Append-only structured security audit logger.
     Logs IDs, timestamps, and outcomes only - never sensitive user data or message bodies.
     """
-    def __init__(self, log_path: Optional[str] = None):
+    def __init__(self, log_path: str | None = None):
         self.log_path = log_path
-        self._memory_log: List[Dict[str, Any]] = []
+        self._memory_log: list[dict[str, Any]] = []
 
     def log_event(
         self,
         event_type: str,
-        user_id: Optional[str] = None,
-        device_id: Optional[str] = None,
-        ip_address: Optional[str] = None,
+        user_id: str | None = None,
+        device_id: str | None = None,
+        ip_address: str | None = None,
         outcome: str = "success",
-        details: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        details: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         record = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "event_type": event_type,
             "user_id": user_id,
             "device_id": device_id,
@@ -56,10 +56,10 @@ class SecurityAuditLogger:
 
     def get_events(
         self,
-        event_type: Optional[str] = None,
-        user_id: Optional[str] = None,
+        event_type: str | None = None,
+        user_id: str | None = None,
         limit: int = 50
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         results = self._memory_log
         if event_type:
             results = [e for e in results if e["event_type"] == event_type]

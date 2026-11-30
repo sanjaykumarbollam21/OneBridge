@@ -1,11 +1,11 @@
-import os
-import time
 import glob
-import sqlite3
 import logging
-from datetime import datetime, timezone
-from typing import Optional, List
+import os
+import sqlite3
+from datetime import UTC, datetime
+
 from cryptography.fernet import Fernet
+
 from hub.config import settings
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ class DatabaseBackupManager:
         self,
         backup_dir: str = settings.BACKUP_DIR,
         retention_count: int = settings.BACKUP_RETENTION_COUNT,
-        encryption_key: Optional[str] = None
+        encryption_key: str | None = None
     ):
         self.backup_dir = backup_dir
         self.retention_count = retention_count
@@ -31,14 +31,14 @@ class DatabaseBackupManager:
             # Generate deterministic fallback key based on app name or generate valid Fernet key
             self.key = Fernet.generate_key()
 
-    def get_fernet(self, custom_key: Optional[str] = None) -> Fernet:
+    def get_fernet(self, custom_key: str | None = None) -> Fernet:
         k = custom_key.encode("utf-8") if custom_key else self.key
         return Fernet(k)
 
     def create_backup(
         self,
-        source_db_path: Optional[str] = None,
-        custom_key: Optional[str] = None
+        source_db_path: str | None = None,
+        custom_key: str | None = None
     ) -> str:
         """
         Creates an encrypted, consistent snapshot of the SQLite database.
@@ -49,7 +49,7 @@ class DatabaseBackupManager:
             raise FileNotFoundError(f"Database file not found at: {db_path}")
 
         os.makedirs(self.backup_dir, exist_ok=True)
-        ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         backup_filename = f"beru_backup_{ts}.enc"
         backup_path = os.path.join(self.backup_dir, backup_filename)
 
@@ -88,8 +88,8 @@ class DatabaseBackupManager:
     def restore_backup(
         self,
         backup_path: str,
-        target_db_path: Optional[str] = None,
-        custom_key: Optional[str] = None
+        target_db_path: str | None = None,
+        custom_key: str | None = None
     ) -> bool:
         """
         Decrypts a backup file and restores it to target_db_path.
@@ -140,7 +140,7 @@ class DatabaseBackupManager:
                 except Exception:
                     pass
 
-    def prune_old_backups(self) -> List[str]:
+    def prune_old_backups(self) -> list[str]:
         """
         Keeps only the most recent `retention_count` backups, deleting older ones.
         """

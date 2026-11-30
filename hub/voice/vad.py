@@ -1,9 +1,9 @@
-import io
-import time
-import struct
 import logging
-from typing import Tuple, Optional
+import struct
+import time
+
 import numpy as np
+
 from hub.config import settings
 
 logger = logging.getLogger(__name__)
@@ -81,9 +81,7 @@ class VADDetector:
                 speech_prob = float(self.model(tensor, self.sample_rate).item())
                 if speech_prob >= self.speech_threshold:
                     return True
-                if energy >= 0.08:
-                    return True
-                return False
+                return energy >= 0.08
             except Exception:
                 pass
 
@@ -91,7 +89,7 @@ class VADDetector:
         return energy >= 0.015
 
 
-    def process_frame(self, pcm_frame: bytes) -> Tuple[str, float]:
+    def process_frame(self, pcm_frame: bytes) -> tuple[str, float]:
         """
         Process a chunk of 16-bit 16kHz PCM audio.
         Returns (status, speech_prob_or_energy)

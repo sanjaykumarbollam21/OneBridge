@@ -1,7 +1,8 @@
-import time
 import hashlib
 import logging
-from typing import Dict, Optional, Tuple, Any
+import time
+from typing import Any
+
 from hub.config import settings
 from hub.registry import registry
 
@@ -10,9 +11,9 @@ logger = logging.getLogger(__name__)
 class UserClipboardState:
     def __init__(self, user_id: str):
         self.user_id = user_id
-        self.latest_clip: Optional[Dict[str, Any]] = None
+        self.latest_clip: dict[str, Any] | None = None
         # hash -> timestamp
-        self.recent_hashes: Dict[str, float] = {}
+        self.recent_hashes: dict[str, float] = {}
 
     def is_clip_expired(self) -> bool:
         if not self.latest_clip:
@@ -28,7 +29,7 @@ class UserClipboardState:
 class ClipboardSyncManager:
     def __init__(self):
         # user_id -> UserClipboardState
-        self._states: Dict[str, UserClipboardState] = {}
+        self._states: dict[str, UserClipboardState] = {}
 
     def get_state(self, user_id: str) -> UserClipboardState:
         if user_id not in self._states:
@@ -40,8 +41,8 @@ class ClipboardSyncManager:
         user_id: str,
         origin_device: str,
         text: str,
-        content_hash: Optional[str] = None
-    ) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
+        content_hash: str | None = None
+    ) -> tuple[bool, str | None, dict[str, Any] | None]:
         if not text:
             return False, "Empty clipboard text", None
 
@@ -59,8 +60,7 @@ class ClipboardSyncManager:
 
         now = time.time()
         # Loop prevention: drop duplicate if seen within dedup window
-        if c_hash in state.recent_hashes:
-            if now - state.recent_hashes[c_hash] < settings.CLIPBOARD_DEDUP_WINDOW_SECONDS:
+        if c_hash in state.recent_hashes and now - state.recent_hashes[c_hash] < settings.CLIPBOARD_DEDUP_WINDOW_SECONDS:
                 logger.info(f"Dropped duplicate clipboard update with hash {c_hash[:8]}")
                 return False, "Duplicate clip within 5s window", None
 
@@ -80,13 +80,13 @@ class ClipboardSyncManager:
         }
         return True, None, push_msg
 
-    def get_latest_clip(self, user_id: str) -> Optional[Dict[str, Any]]:
+    def get_latest_clip(self, user_id: str) -> dict[str, Any] | None:
         state = self.get_state(user_id)
         if state.is_clip_expired():
             return None
         return state.latest_clip
 
-    async def fan_out_clipboard(self, user_id: str, origin_device: str, push_msg: Dict[str, Any]):
+    async def fan_out_clipboard(self, user_id: str, origin_device: str, push_msg: dict[str, Any]):
         devices = await registry.get_user_devices(user_id)
         for dev in devices:
             # Never send back to origin device (loop prevention)

@@ -1,11 +1,13 @@
 import os
-import time
 import shutil
 import sqlite3
+import time
+
 import pytest
 from cryptography.fernet import Fernet
-from hub.db import Base, engine, SessionLocal, User, Device, UserPreference, utcnow
+
 from hub.backup.backup import DatabaseBackupManager
+from hub.db import Base, Device, SessionLocal, User, UserPreference, engine, utcnow
 
 TEST_BACKUP_DIR = "./data/test_backups"
 

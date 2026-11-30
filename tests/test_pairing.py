@@ -1,9 +1,12 @@
-import pytest
 from datetime import timedelta
+
+import pytest
 from fastapi.testclient import TestClient
-from hub.main import app
-from hub.db import Base, engine, SessionLocal, utcnow, PairingCode, Device
+
 from hub.auth import hash_token
+from hub.db import Base, Device, PairingCode, SessionLocal, engine, utcnow
+from hub.main import app
+
 
 @pytest.fixture(autouse=True)
 def setup_db():

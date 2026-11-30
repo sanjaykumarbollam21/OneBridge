@@ -1,6 +1,6 @@
 import io
 import logging
-from typing import Optional
+
 from hub.voice.stt.base import STTProvider, pcm_to_wav_bytes
 
 logger = logging.getLogger(__name__)

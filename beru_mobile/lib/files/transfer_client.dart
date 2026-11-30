@@ -1,5 +1,6 @@
 /// Mobile File Transfer Client for Beru.
 /// Handles chunked uploads, download streaming with Range support, and SHA-256 verification.
+library;
 
 import 'dart:io';
 import 'dart:convert';

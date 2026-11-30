@@ -1,8 +1,9 @@
 import logging
-from typing import Dict, List, Optional, Any
+from typing import Any
+
 from hub.personalization.store import preference_store
-from hub.skills.base import skill_registry
 from hub.router import command_router
+from hub.skills.base import skill_registry
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +13,7 @@ class RoutineManager:
     Executes sequentially through the command router with per-step confirmation rules.
     """
 
-    def create_routine(self, user_id: str, name: str, steps: List[Dict[str, Any]]) -> str:
+    def create_routine(self, user_id: str, name: str, steps: list[dict[str, Any]]) -> str:
         """
         Validate and save a routine.
         Steps format: [{"skill": "set_volume", "target": "pc", "params": {"level": 20}}, ...]
@@ -28,10 +29,10 @@ class RoutineManager:
 
         return preference_store.create_routine(user_id=user_id, name=name, steps=steps)
 
-    def get_routine(self, user_id: str, name: str) -> Optional[Dict[str, Any]]:
+    def get_routine(self, user_id: str, name: str) -> dict[str, Any] | None:
         return preference_store.get_routine(user_id=user_id, name=name)
 
-    def list_routines(self, user_id: str) -> List[Dict[str, Any]]:
+    def list_routines(self, user_id: str) -> list[dict[str, Any]]:
         return preference_store.list_routines(user_id=user_id)
 
     def delete_routine(self, user_id: str, name: str) -> bool:
@@ -42,7 +43,7 @@ class RoutineManager:
         user_id: str,
         sender_device_id: str,
         name: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Execute routine steps sequentially.
         Stops on first failure. Returns execution summary.

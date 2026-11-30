@@ -1,8 +1,10 @@
 import os
 import tempfile
-import pytest
+
 from sqlalchemy import create_engine, inspect, text
+
 from hub.db import run_migrations
+
 
 def test_alembic_migrations_apply_on_fresh_database():
     """

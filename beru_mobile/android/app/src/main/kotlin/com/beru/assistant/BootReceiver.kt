@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 class BootReceiver : BroadcastReceiver() {
     companion object {
@@ -25,9 +26,17 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == "android.intent.action.QUICKBOOT_POWERON"
         ) {
-            // Android 14/15 blocks starting microphone foreground services from boot receivers.
-            // Post an interactive notification allowing the user to tap and bring Beru into foreground.
-            showResumeNotification(context)
+            // Attempt automatic restart first; fall back to tap notification if the OS restricts it
+            try {
+                val serviceIntent = Intent(context, BeruForegroundService::class.java).apply {
+                    this.action = BeruForegroundService.ACTION_START
+                }
+                ContextCompat.startForegroundService(context, serviceIntent)
+                Log.i(TAG, "Successfully invoked startForegroundService from boot receiver.")
+            } catch (e: Throwable) {
+                Log.w(TAG, "Unable to start foreground service directly from boot: ${e.message}; falling back to resume notification.", e)
+                showResumeNotification(context)
+            }
         }
     }
 

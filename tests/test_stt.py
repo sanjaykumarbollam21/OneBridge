@@ -1,9 +1,12 @@
-import pytest
-import wave
 import io
-from hub.voice.stt.base import pcm_to_wav_bytes, MockSTTProvider, STTProvider
-from hub.voice.stt import stt_orchestrator
+import wave
+
+import pytest
+
 from hub.voice.session import strip_wake_phrase
+from hub.voice.stt import stt_orchestrator
+from hub.voice.stt.base import MockSTTProvider, STTProvider, pcm_to_wav_bytes
+
 
 def test_pcm_to_wav_bytes():
     raw_pcm = b"\x00\x00" * 1600  # 1600 samples = 0.1s at 16kHz

@@ -1,0 +1,51 @@
+# Ruff configuration for the Beru hub and test suite.
+# Default rule set is enabled (no explicit "select").
+
+[lint]
+ignore = [
+    # B008: Function calls (Depends, Security, Query, Body, Header) in FastAPI
+    # default arguments are idiomatic and required by the framework.
+    "B008",
+
+    # BLE001: Blind except (except Exception). Used extensively in provider
+    # fallback chains, resilience patterns, and graceful degradation where
+    # catching all exceptions is intentional.
+    "BLE001",
+
+    # RUF012: Mutable class-level defaults. Our SQLAlchemy models and Pydantic
+    # schemas use these as part of the ORM/schema declaration pattern.
+    "RUF012",
+
+    # S110: try-except-pass. Used for graceful degradation in optional
+    # subsystems (VAD model loading, provider fallbacks, cleanup) where
+    # failure is acceptable and logged elsewhere.
+    "S110",
+
+    # S112: try-except-continue. Same rationale as S110; used in loops
+    # iterating over providers or cleanup items.
+    "S112",
+
+    # SIM117: Multiple nested with statements. In tests, nested
+    # `with pytest.raises(...): with client.websocket_connect(...):`
+    # is clearer than a combined statement.
+    "SIM117",
+
+    # TRY401: Verbose log message (logging exception info that's already in
+    # the traceback). We prefer explicit error context in log messages for
+    # operational debugging.
+    "TRY401",
+
+    # ASYNC251: Blocking sleep in async function. Used in exactly one place
+    # for a short delay in a background sweeper task; replacing with
+    # asyncio.sleep requires restructuring the entire retry loop.
+    "ASYNC251",
+
+    # ASYNC220: subprocess in async function. Used for one-shot system
+    # commands (e.g., running a local tool); the subprocess call is fast
+    # and intentional.
+    "ASYNC220",
+]
+
+[lint.per-file-ignores]
+# Test files: unused unpacked variables are common in setup helpers
+"tests/*" = ["RUF059"]

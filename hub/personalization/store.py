@@ -1,6 +1,7 @@
 import logging
-from typing import Dict, List, Optional, Any
-from hub.db import SessionLocal, UserPreference, UserFact, UserRoutine, utcnow
+from typing import Any
+
+from hub.db import SessionLocal, UserFact, UserPreference, UserRoutine, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +54,12 @@ class PreferenceStore:
                 return True
             return False
 
-    def get_all_preferences(self, user_id: str) -> Dict[str, Any]:
+    def get_all_preferences(self, user_id: str) -> dict[str, Any]:
         with SessionLocal() as db:
             records = db.query(UserPreference).filter(UserPreference.user_id == user_id).all()
             return {r.key: r.value for r in records}
 
-    def get_all_preference_records(self, user_id: str) -> List[Dict[str, Any]]:
+    def get_all_preference_records(self, user_id: str) -> list[dict[str, Any]]:
         with SessionLocal() as db:
             records = db.query(UserPreference).filter(UserPreference.user_id == user_id).all()
             return [{
@@ -69,25 +70,25 @@ class PreferenceStore:
             } for r in records]
 
     # Specialized helpers for Phase 2 Resolver integration
-    def get_default_target_for_skill(self, user_id: str, skill_name: str) -> Optional[str]:
+    def get_default_target_for_skill(self, user_id: str, skill_name: str) -> str | None:
         defaults = self.get_preference(user_id, "default_targets", {})
         if isinstance(defaults, dict):
             return defaults.get(skill_name)
         return None
 
-    def get_preferred_app(self, user_id: str, category_or_alias: str) -> Optional[str]:
+    def get_preferred_app(self, user_id: str, category_or_alias: str) -> str | None:
         apps = self.get_preference(user_id, "preferred_apps", {})
         if isinstance(apps, dict):
             return apps.get(category_or_alias.lower())
         return None
 
-    def get_contact_nickname(self, user_id: str, nickname: str) -> Optional[str]:
+    def get_contact_nickname(self, user_id: str, nickname: str) -> str | None:
         contacts = self.get_preference(user_id, "contacts", {})
         if isinstance(contacts, dict):
             return contacts.get(nickname.lower())
         return None
 
-    def get_device_alias(self, user_id: str, alias: str) -> Optional[str]:
+    def get_device_alias(self, user_id: str, alias: str) -> str | None:
         aliases = self.get_preference(user_id, "device_aliases", {})
         if isinstance(aliases, dict):
             return aliases.get(alias.lower())
@@ -103,12 +104,12 @@ class PreferenceStore:
             logger.info(f"Saved fact {fact.id} for user={user_id}")
             return fact.id
 
-    def get_all_facts(self, user_id: str) -> List[Dict[str, Any]]:
+    def get_all_facts(self, user_id: str) -> list[dict[str, Any]]:
         with SessionLocal() as db:
             facts = db.query(UserFact).filter(UserFact.user_id == user_id).order_by(UserFact.created_at.desc()).all()
             return [{"id": f.id, "text": f.text, "created_at": f.created_at.isoformat()} for f in facts]
 
-    def search_facts(self, user_id: str, query: str) -> List[Dict[str, Any]]:
+    def search_facts(self, user_id: str, query: str) -> list[dict[str, Any]]:
         query_words = set(query.lower().split())
         all_facts = self.get_all_facts(user_id)
         matches = []
@@ -154,7 +155,7 @@ class PreferenceStore:
             logger.info(f"Created/updated routine '{clean_name}' for user={user_id}")
             return routine.id
 
-    def get_routine(self, user_id: str, name: str) -> Optional[Dict[str, Any]]:
+    def get_routine(self, user_id: str, name: str) -> dict[str, Any] | None:
         clean_name = name.strip().lower()
         with SessionLocal() as db:
             routine = db.query(UserRoutine).filter(UserRoutine.user_id == user_id, UserRoutine.name == clean_name).first()
@@ -167,7 +168,7 @@ class PreferenceStore:
                 }
             return None
 
-    def list_routines(self, user_id: str) -> List[Dict[str, Any]]:
+    def list_routines(self, user_id: str) -> list[dict[str, Any]]:
         with SessionLocal() as db:
             routines = db.query(UserRoutine).filter(UserRoutine.user_id == user_id).all()
             return [{
@@ -188,7 +189,7 @@ class PreferenceStore:
             return False
 
     # Export & Reset
-    def export_user_data(self, user_id: str) -> Dict[str, Any]:
+    def export_user_data(self, user_id: str) -> dict[str, Any]:
         return {
             "preferences": self.get_all_preference_records(user_id),
             "facts": self.get_all_facts(user_id),

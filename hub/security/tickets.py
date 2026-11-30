@@ -1,8 +1,8 @@
+import logging
 import secrets
 import time
-import logging
-from typing import Optional, Dict
 from dataclasses import dataclass
+
 from hub.config import settings
 from hub.security.audit import audit_logger
 
@@ -25,9 +25,9 @@ class TicketManager:
     def __init__(self, default_ttl_seconds: int = 30):
         self.default_ttl = default_ttl_seconds
         # ticket_str -> TicketRecord
-        self._tickets: Dict[str, TicketRecord] = {}
+        self._tickets: dict[str, TicketRecord] = {}
 
-    def create_ticket(self, device_id: str, user_id: str, ttl_seconds: Optional[int] = None) -> str:
+    def create_ticket(self, device_id: str, user_id: str, ttl_seconds: int | None = None) -> str:
         self.cleanup_expired()
         ttl = ttl_seconds if ttl_seconds is not None else self.default_ttl
         ticket_str = f"tkt_{secrets.token_urlsafe(32)}"
@@ -49,7 +49,7 @@ class TicketManager:
         )
         return ticket_str
 
-    def consume_ticket(self, ticket_str: str) -> Optional[TicketRecord]:
+    def consume_ticket(self, ticket_str: str) -> TicketRecord | None:
         """
         Validates and consumes a ticket.
         Returns the TicketRecord on success.

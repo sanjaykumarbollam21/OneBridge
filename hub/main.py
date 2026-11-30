@@ -1,18 +1,20 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+
+from hub.commands import router as commands_router
 from hub.config import settings
 from hub.db import init_db
-from hub.registry import registry
 from hub.pairing import router as pairing_router
-from hub.ws import router as ws_router
-from hub.commands import router as commands_router
-from hub.voice.ws_voice import router as voice_router
+from hub.personalization.api import router as personalization_router
+from hub.registry import registry
+from hub.skills import init_skills
 from hub.transfer.api import router as transfer_router
 from hub.transfer.store import transfer_store
-from hub.personalization.api import router as personalization_router
-from hub.skills import init_skills
+from hub.voice.ws_voice import router as voice_router
+from hub.ws import router as ws_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -67,8 +69,8 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-from hub.security.api import router as security_router
 from hub.reliability.health import router as health_router
+from hub.security.api import router as security_router
 
 app.include_router(pairing_router)
 app.include_router(security_router)

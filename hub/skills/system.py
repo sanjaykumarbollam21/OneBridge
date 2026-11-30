@@ -1,11 +1,14 @@
-from typing import Optional, Literal
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
 from hub.skills.base import Skill, skill_registry
+
 
 # --- lock_device ---
 class LockParams(BaseModel):
     force: bool = False
-    message: Optional[str] = None
+    message: str | None = None
 
 class LockDeviceSkill(Skill):
     name = "lock_device"

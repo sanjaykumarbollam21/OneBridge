@@ -1,27 +1,29 @@
 import json
 import logging
-from typing import List, Dict, Any, Optional, Union, Type
+from typing import Any
+
 import httpx
 from pydantic import BaseModel
-from hub.llm.provider import LLMProvider
+
 from hub.config import settings
+from hub.llm.provider import LLMProvider
 
 logger = logging.getLogger(__name__)
 
 class OllamaProvider(LLMProvider):
     name = "ollama"
 
-    def __init__(self, base_url: Optional[str] = None, model: Optional[str] = None):
+    def __init__(self, base_url: str | None = None, model: str | None = None):
         self.base_url = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
         self.model = model or settings.OLLAMA_MODEL
 
     async def complete(
         self,
-        messages: List[Dict[str, str]],
-        schema: Optional[Union[Type[BaseModel], Dict[str, Any]]] = None
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        messages: list[dict[str, str]],
+        schema: type[BaseModel] | dict[str, Any] | None = None
+    ) -> str | dict[str, Any] | list[dict[str, Any]]:
         url = f"{self.base_url}/api/chat"
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "stream": False,
