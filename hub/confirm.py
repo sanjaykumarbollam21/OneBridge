@@ -29,6 +29,37 @@ def generate_prompt_for_intent(intent: ResolvedIntent) -> str:
         recipient = params.get("recipient", "contact")
         msg = params.get("message", "")
         return f"Confirm sending {params.get('app', 'message')} to {recipient}: \"{msg}\"?"
+    elif skill_name == "send_sms":
+        from hub.skills.sms import format_last4
+        label = params.get("recipient_label") or params.get("recipient") or "contact"
+        number = params.get("number") or params.get("recipient") or ""
+        last4 = format_last4(number)
+        text = params.get("text") or ""
+        target_str = (
+            f"{label} (ending in {last4})"
+            if label and label != number and last4 != "unknown"
+            else (f"number ending in {last4}" if last4 != "unknown" else label)
+        )
+        if intent.confirmation_level == "soft":
+            return f'Send SMS to {target_str}: "{text}". Confirm, or say cancel within 3 seconds.'
+        return f'Confirm sending SMS to {target_str}: "{text}"?'
+    elif skill_name == "make_call":
+        from hub.skills.sms import format_last4
+        recipient = params.get("recipient", "contact")
+        last4 = format_last4(params.get("number") or recipient)
+        suffix = f" (ending in {last4})" if last4 != "unknown" and last4 != recipient else ""
+        return f"Confirm calling {recipient}{suffix}?"
+    elif skill_name == "send_whatsapp":
+        recipient = params.get("recipient", "contact")
+        msg = params.get("message", "")
+        return f'Confirm sending WhatsApp message to {recipient}: "{msg}"?'
+    elif skill_name == "add_calendar_event":
+        title = params.get("title", "event")
+        start_time = params.get("start_time", "")
+        return f"Add calendar event '{title}' at {start_time}? Say cancel within 3 seconds to undo."
+    elif skill_name == "pc_file_and_system":
+        op = params.get("operation", "action")
+        return f"Confirm executing '{op}' on {target}?"
     return f"Confirm execution of '{skill_name}' on {target}?"
 
 class ConfirmationGate:

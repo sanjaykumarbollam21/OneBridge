@@ -83,6 +83,7 @@ async def process_text_command(
                 status="confirm_required",
                 intent=intent_dict,
                 confirmation_id=conf.id,
+                confirmation_level=intent.confirmation_level,
                 prompt=conf.prompt
             )
 

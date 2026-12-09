@@ -3,11 +3,13 @@ import logging
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 
+from hub.calls.relay import call_relay
 from hub.clipboard.sync import clipboard_sync_manager
 from hub.confirm import confirmation_gate
 from hub.db import Device, SessionLocal, utcnow
 from hub.dialog import dialog_manager
 from hub.handover.manager import handover_manager
+from hub.notifications.relay import notification_relay
 from hub.registry import registry
 from hub.router import command_router
 from hub.schemas import WSCommandMessage, WSResultMessage
@@ -103,6 +105,9 @@ async def websocket_endpoint(
         except Exception:
             pass
 
+    # Send mirrored notifications snapshot on reconnect
+    await notification_relay.send_snapshot_to_device(user_id, websocket)
+
     try:
         while True:
             raw_text = await websocket.receive_text()
@@ -191,6 +196,7 @@ async def websocket_endpoint(
                             await websocket.send_json({
                                 "type": "confirm_request",
                                 "confirmation_id": conf.id,
+                                "confirmation_level": intent.confirmation_level,
                                 "skill": intent.skill.name,
                                 "target": intent.target_device,
                                 "params": intent.params,
@@ -304,6 +310,40 @@ async def websocket_endpoint(
                 await registry.update_heartbeat(device_id)
                 claim_id = data.get("claim_id", "")
                 asyncio.create_task(wake_arbiter.handle_wake_failed(user_id=user_id, device_id=device_id, claim_id=claim_id))
+
+            elif msg_type == "notification_posted":
+                await registry.update_heartbeat(device_id)
+                asyncio.create_task(notification_relay.handle_posted(user_id, device_id, data))
+
+            elif msg_type == "notification_removed":
+                await registry.update_heartbeat(device_id)
+                notif_id = str(data.get("id") or data.get("notification_id") or "")
+                asyncio.create_task(notification_relay.handle_removed(user_id, device_id, notif_id))
+
+            elif msg_type == "notification_action_result":
+                await registry.update_heartbeat(device_id)
+                asyncio.create_task(notification_relay.handle_action_result(user_id, data))
+
+            elif msg_type == "notification_action":
+                await registry.update_heartbeat(device_id)
+                notif_id = str(data.get("notification_id") or "")
+                action = str(data.get("action") or "dismiss")
+                reply_text = data.get("reply_text")
+                asyncio.create_task(notification_relay.dispatch_action(user_id, notif_id, action, reply_text))
+
+            elif msg_type == "call_state":
+                await registry.update_heartbeat(device_id)
+                asyncio.create_task(call_relay.handle_call_state(user_id, device_id, data))
+
+            elif msg_type == "call_action":
+                await registry.update_heartbeat(device_id)
+                action = str(data.get("action") or "")
+                call_id = data.get("call_id")
+                asyncio.create_task(call_relay.dispatch_call_action(user_id, action, call_id))
+
+            elif msg_type == "call_action_result":
+                await registry.update_heartbeat(device_id)
+                asyncio.create_task(call_relay.handle_call_action_result(user_id, data))
 
             else:
                 logger.debug(f"Unknown message type '{msg_type}' from {device_id}")

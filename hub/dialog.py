@@ -12,11 +12,21 @@ logger = logging.getLogger(__name__)
 SLOT_QUESTIONS = {
     "recipient": "Who would you like to send the message to?",
     "message": "What would you like the message to say?",
+    "text": "What would you like the SMS to say?",
+    "reply_text": "What reply would you like to send?",
     "level": "What volume level (0 to 100) would you like to set?",
     "time": "What time would you like to set it for?",
+    "duration": "How long should I set the timer for?",
     "title": "What should the reminder be for?",
-    "app_name": "Which app would you like to open?"
+    "app_name": "Which app would you like to open?",
+    "destination": "Where would you like to navigate to?",
+    "query": "What would you like me to search for?",
 }
+
+
+def build_contact_disambiguation_prompt(contact_name: str, number: str) -> str:
+    from hub.skills.sms import format_last4
+    return f"Did you mean {contact_name} (ending in {format_last4(number)})? Say yes or no."
 
 @dataclass
 class DialogTurnResult:
@@ -100,11 +110,15 @@ class DialogManager:
                 extracted_val = self._fill_slot_from_reply(current_slot, text)
                 pending.params[current_slot] = extracted_val
 
-                # If user said "Alice saying I'll be late", also check if message was provided
-                if current_slot == "recipient" and "message" in missing:
+                # If user said "Alice saying I'll be late", also check if message/text was provided
+                if current_slot == "recipient":
                     match_msg = re.search(r"\s+saying\s+(.+)$", text, re.IGNORECASE)
                     if match_msg:
-                        pending.params["message"] = match_msg.group(1).strip()
+                        msg_val = match_msg.group(1).strip()
+                        if "message" in missing:
+                            pending.params["message"] = msg_val
+                        if "text" in missing:
+                            pending.params["text"] = msg_val
 
                 # Re-check remaining missing slots
                 remaining_missing = pending.skill.get_missing_fields(pending.params)

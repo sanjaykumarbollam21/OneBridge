@@ -4,6 +4,8 @@
  */
 
 const assert = require("assert");
+const os = require("os");
+const path = require("path");
 
 // Test FileIndex
 const DesktopFileIndex = require("../files/file_index");
@@ -12,9 +14,10 @@ const results = fileIndex.findFile("test");
 assert(Array.isArray(results), "FileIndex should return an array");
 console.log("PASS: DesktopFileIndex verified");
 
-// Test TransferClient
+// Test TransferClient (using temp directory so sandbox tests never touch user Downloads)
 const DesktopTransferClient = require("../files/transfer_client");
-const transferClient = new DesktopTransferClient("http://127.0.0.1:8000", "test-token");
+const tempDownloadDir = path.join(os.tmpdir(), "beru_desktop_test_downloads");
+const transferClient = new DesktopTransferClient("http://127.0.0.1:8000", "test-token", tempDownloadDir);
 assert.strictEqual(transferClient.hubBaseUrl, "http://127.0.0.1:8000");
 console.log("PASS: DesktopTransferClient verified");
 
@@ -48,7 +51,7 @@ const wakeClaimClient = new DesktopWakeClaimClient({
   sendWebSocketMessage: (msg) => sentMsgs.push(msg)
 });
 wakeClaimClient.onWakeWordDetected({ detectorScore: 0.9, signalLevel: 0.8 });
-assert(sentMsgs.some(m => m.type === "wake_claim"));
+assert(sentMsgs.some((m) => m.type === "wake_claim"));
 console.log("PASS: Wake Word and Claim Client verified");
 
 // Test AudioCapture and TTSPlayer
@@ -67,4 +70,39 @@ const pController = new PersonalizationViewController("http://127.0.0.1:8000", "
 assert.strictEqual(pController.headers.Authorization, "Bearer test-token");
 console.log("PASS: PersonalizationViewController verified");
 
-console.log("\nALL DESKTOP UNIT TESTS PASSED!");
+// Test Phase 7 & 8 DesktopSkillExecutor, NotificationClient, CallOverlayController
+(async () => {
+  const DesktopSkillExecutor = require("../skills/desktop_skills");
+  let openedUrl = "";
+  const executor = new DesktopSkillExecutor({
+    fileIndex,
+    openExternal: async (url) => { openedUrl = url; }
+  });
+  const pingRes = await executor.execute("ping");
+  assert.strictEqual(pingRes.status, "ok");
+  assert.strictEqual(pingRes.result.pong, true);
+
+  const searchRes = await executor.execute("web_search", { query: "Beru Assistant", engine: "google" });
+  assert.strictEqual(searchRes.status, "ok");
+  assert(openedUrl.includes("google.com/search"));
+
+  const dndRes = await executor.execute("toggle_dnd", { state: "on" });
+  assert.strictEqual(dndRes.result.dnd, true);
+
+  const DesktopNotificationClient = require("../notifications/notification_client");
+  const notifClient = new DesktopNotificationClient();
+  notifClient.upsertNotification({ id: "n1", package_name: "com.whatsapp", title: "Mom", body: "Hi", can_reply: true });
+  assert.strictEqual(notifClient.notifications.length, 1);
+  notifClient.handleActionStatus({ notification_id: "n1", error: "NOTIFICATION_EXPIRED" });
+  assert.strictEqual(notifClient.notifications.length, 0);
+
+  const DesktopCallOverlayController = require("../calls/call_overlay");
+  const callCtrl = new DesktopCallOverlayController();
+  callCtrl.handleCallState({ call_id: "c1", state: "ringing", caller_display: "Mom ••••• 4321", last4: "4321" });
+  assert.strictEqual(callCtrl.activeCall.callerDisplay, "Mom ••••• 4321");
+  callCtrl.handleCallActionStatus({ call_id: "c1", error: "CALL_ENDED" });
+  assert.strictEqual(callCtrl.activeCall, null);
+
+  console.log("PASS: DesktopSkillExecutor, NotificationClient, and CallOverlayController verified");
+  console.log("\nALL DESKTOP UNIT TESTS PASSED!");
+})();

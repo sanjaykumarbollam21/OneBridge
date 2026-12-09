@@ -150,6 +150,33 @@ class CommandRouter:
         timeout: float = settings.COMMAND_TIMEOUT_SECONDS
     ) -> dict[str, Any]:
         cmd_id = command_id or f"cmd-{uuid.uuid4().hex[:8]}"
+        dispatch_params = dict(params)
+
+        # Phase 7: Enforce SMS rate limits, short-code blocking, and E.164 normalization
+        if action == "send_sms":
+            from hub.skills.sms import normalize_e164, sms_rate_limiter
+            raw_number = str(dispatch_params.get("number") or dispatch_params.get("recipient") or "")
+            # Only check short-code blocking when recipient/number looks numeric
+            if dispatch_params.get("number") or any(ch.isdigit() for ch in raw_number):
+                ok_sms, sms_err = sms_rate_limiter.check_allowed(user_id, raw_number)
+                if not ok_sms:
+                    return {
+                        "command_id": cmd_id,
+                        "status": "error",
+                        "error": sms_err,
+                    }
+                normalized = normalize_e164(raw_number)
+                if normalized:
+                    dispatch_params["number"] = normalized
+            else:
+                ok_sms, sms_err = sms_rate_limiter.check_allowed(user_id, "")
+                # If blocked only because empty string looked like short-code, check quota explicitly
+                if not ok_sms and "limit" in (sms_err or "").lower():
+                    return {
+                        "command_id": cmd_id,
+                        "status": "error",
+                        "error": sms_err,
+                    }
 
         # 1. Resolve target
         target_device = await registry.resolve_target(
@@ -181,7 +208,7 @@ class CommandRouter:
             "type": "execute",
             "command_id": cmd_id,
             "action": action,
-            "params": params,
+            "params": dispatch_params,
             "from_device": sender_device_id
         }
 
@@ -199,6 +226,10 @@ class CommandRouter:
 
         try:
             result: WSResultMessage = await asyncio.wait_for(fut, timeout=timeout)
+            if action == "send_sms" and result.status == "ok":
+                from hub.skills.sms import sms_rate_limiter
+                target_id = str(dispatch_params.get("number") or dispatch_params.get("recipient") or "")
+                sms_rate_limiter.record_sent(user_id, target_id)
             return {
                 "command_id": cmd_id,
                 "status": result.status,

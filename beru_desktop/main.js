@@ -1,22 +1,55 @@
 /**
- * Beru Desktop - Main Electron Process (Phase 1)
+ * Beru Desktop - Main Electron Process (Phases 1-8 + UX_SPEC v1.0)
  * Enforces secure storage for device tokens via Electron safeStorage.
  * Sandboxed renderer communicates through isolated preload bridge without access to raw tokens.
- * Single WebSocket router multiplexes commands, clipboard, and handover messages.
+ * Single WebSocket router multiplexes commands, notifications, calls, clipboard, wake, and handover.
  */
 
-const { app, BrowserWindow, ipcMain, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, Notification, clipboard } = require("electron");
 const path = require("path");
 const fs = require("fs");
-const { exec } = require("child_process");
+const os = require("os");
 const WebSocket = require("ws");
 const { v4: uuidv4 } = require("uuid");
 const QRCode = require("qrcode");
 
-// Lifecycle & client modules
 const { DesktopLifecycleManager } = require("./updater");
 const DesktopClipboardWatcher = require("./clipboard/clipboard_watcher");
 const DesktopHandoverClient = require("./handover/handover_client");
+const DesktopFileIndex = require("./files/file_index");
+const DesktopTransferClient = require("./files/transfer_client");
+const DesktopSkillExecutor = require("./skills/desktop_skills");
+const DesktopNotificationClient = require("./notifications/notification_client");
+const DesktopCallOverlayController = require("./calls/call_overlay");
+const AudioCapture = require("./voice/audio_capture");
+const TTSPlayer = require("./voice/tts_player");
+const DesktopVoiceClient = require("./voice/voice_client");
+const HotkeyManager = require("./voice/hotkey");
+const { DesktopWakeWordDetector } = require("./wake/wake_word");
+const { DesktopWakeClaimClient } = require("./wake/wake_claim_client");
+const { PersonalizationViewController } = require("./settings/personalization_view");
+
+const WINDOWS_CAPABILITIES = [
+  "lock",
+  "lock_device",
+  "ping",
+  "volume",
+  "set_volume",
+  "open_app",
+  "set_timer",
+  "set_reminder",
+  "media_control",
+  "toggle_dnd",
+  "quick_settings",
+  "web_search",
+  "pc_file_and_system",
+  "find_file",
+  "send_file",
+  "copy_to_device",
+  "paste_from_device",
+  "continue_on_device",
+  "read_notifications"
+];
 
 let mainWindow = null;
 let wsClient = null;
@@ -24,21 +57,34 @@ let reconnectTimer = null;
 let reconnectAttempts = 0;
 let commandTimeoutTimer = null;
 let pairingExpiryTimer = null;
+let clipboardPollTimer = null;
 
-// App State (no hardcoded URLs or dummy tokens)
 let appState = {
   hubUrl: process.env.BERU_HUB_URL || "",
   deviceId: "",
   isRegistered: false,
+  deviceRevoked: false,
   connectionStatus: "offline", // connected, reconnecting, offline
   pairingCode: "",
   pairingQrDataUrl: "",
   onlineDevices: [],
   commandStatus: "",
-  pendingCommandId: null
+  pendingCommandId: null,
+  pendingConfirm: null,
+  orbState: "idle", // idle, listening, thinking, confirming, executing, speaking, error, disabled
+  lastTranscript: "",
+  lastReply: "",
+  notifications: [],
+  activeCall: null,
+  callNotice: "",
+  notifNotice: "",
+  clipboardSyncEnabled: true,
+  wakeWordEnabled: false,
+  hotkeyLabel: "Super+Alt+B",
+  transfers: [],
+  activityLog: []
 };
 
-// WebSocket wrapper for cross-device modules
 const wsWrapper = {
   send: (data) => {
     if (wsClient && wsClient.readyState === WebSocket.OPEN) {
@@ -49,27 +95,35 @@ const wsWrapper = {
 
 let clipboardWatcher = null;
 let handoverClient = null;
+let fileIndex = null;
+let skillExecutor = null;
+let notificationClient = new DesktopNotificationClient();
+let callOverlay = new DesktopCallOverlayController();
+let audioCapture = null;
+let ttsPlayer = null;
+let voiceClient = null;
+let hotkeyManager = null;
+let wakeWordDetector = null;
+let wakeClaimClient = null;
 
-// Storage Paths
 function getAuthFilePath() {
-  const userDataDir = app.getPath("userData");
-  return path.join(userDataDir, "beru_auth.enc");
+  return path.join(app.getPath("userData"), "beru_auth.enc");
 }
 
 function saveToken(token, deviceId) {
   try {
     const authPath = getAuthFilePath();
-    let data;
-    if (safeStorage.isEncryptionAvailable()) {
-      data = safeStorage.encryptString(JSON.stringify({ token, deviceId }));
-    } else {
-      data = Buffer.from(JSON.stringify({ token, deviceId }), "utf-8");
-    }
+    const payload = JSON.stringify({ token, deviceId, hubUrl: appState.hubUrl });
+    const data = safeStorage.isEncryptionAvailable()
+      ? safeStorage.encryptString(payload)
+      : Buffer.from(payload, "utf-8");
     fs.writeFileSync(authPath, data);
     appState.deviceId = deviceId;
     appState.isRegistered = true;
+    appState.deviceRevoked = false;
     if (clipboardWatcher) clipboardWatcher.deviceId = deviceId;
     if (handoverClient) handoverClient.deviceId = deviceId;
+    if (wakeClaimClient) wakeClaimClient.deviceId = deviceId;
   } catch (e) {
     console.error("[Main] Error saving token:", e);
   }
@@ -80,17 +134,16 @@ function loadToken() {
     const authPath = getAuthFilePath();
     if (!fs.existsSync(authPath)) return null;
     const raw = fs.readFileSync(authPath);
-    let str;
-    if (safeStorage.isEncryptionAvailable()) {
-      str = safeStorage.decryptString(raw);
-    } else {
-      str = raw.toString("utf-8");
-    }
+    const str = safeStorage.isEncryptionAvailable()
+      ? safeStorage.decryptString(raw)
+      : raw.toString("utf-8");
     const parsed = JSON.parse(str);
     appState.deviceId = parsed.deviceId || "";
+    if (!appState.hubUrl && parsed.hubUrl) appState.hubUrl = parsed.hubUrl;
     appState.isRegistered = !!parsed.token;
     if (clipboardWatcher) clipboardWatcher.deviceId = appState.deviceId;
     if (handoverClient) handoverClient.deviceId = appState.deviceId;
+    if (wakeClaimClient) wakeClaimClient.deviceId = appState.deviceId;
     return parsed.token;
   } catch (e) {
     console.error("[Main] Error reading stored token:", e);
@@ -98,14 +151,13 @@ function loadToken() {
   }
 }
 
-function clearToken() {
+function clearToken(revoked = false) {
   try {
     const authPath = getAuthFilePath();
-    if (fs.existsSync(authPath)) {
-      fs.unlinkSync(authPath);
-    }
+    if (fs.existsSync(authPath)) fs.unlinkSync(authPath);
     appState.deviceId = "";
     appState.isRegistered = false;
+    appState.deviceRevoked = revoked;
     clearPairingState();
     appState.onlineDevices = [];
     appState.connectionStatus = "offline";
@@ -127,22 +179,45 @@ function clearPairingState() {
   }
 }
 
+function addActivity(title, detail) {
+  appState.activityLog.unshift({ title, detail, time: new Date().toLocaleTimeString() });
+  if (appState.activityLog.length > 25) appState.activityLog.length = 25;
+}
+
+function buildRendererState() {
+  return {
+    hubUrl: appState.hubUrl,
+    deviceId: appState.deviceId,
+    isRegistered: appState.isRegistered,
+    deviceRevoked: appState.deviceRevoked,
+    connectionStatus: appState.connectionStatus,
+    pairingCode: appState.pairingCode,
+    pairingQrDataUrl: appState.pairingQrDataUrl,
+    onlineDevices: appState.onlineDevices,
+    commandStatus: appState.commandStatus,
+    pendingConfirm: appState.pendingConfirm,
+    orbState: appState.orbState,
+    lastTranscript: appState.lastTranscript,
+    lastReply: appState.lastReply,
+    notifications: notificationClient.notifications,
+    activeCall: callOverlay.activeCall,
+    callNotice: callOverlay.statusNotice,
+    notifNotice: notificationClient.lastNotice,
+    clipboardSyncEnabled: appState.clipboardSyncEnabled,
+    wakeWordEnabled: appState.wakeWordEnabled,
+    hotkeyLabel: appState.hotkeyLabel,
+    transfers: appState.transfers,
+    activityLog: appState.activityLog
+  };
+}
+
 function pushStateToRenderer() {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send("beru:state-changed", {
-      hubUrl: appState.hubUrl,
-      deviceId: appState.deviceId,
-      isRegistered: appState.isRegistered,
-      connectionStatus: appState.connectionStatus,
-      pairingCode: appState.pairingCode,
-      pairingQrDataUrl: appState.pairingQrDataUrl,
-      onlineDevices: appState.onlineDevices,
-      commandStatus: appState.commandStatus
-    });
+    mainWindow.webContents.send("beru:state-changed", buildRendererState());
   }
 }
 
-// --- WebSocket & Ticket Flow with Exponential Backoff & Jitter ---
+// --- WebSocket & Ticket Flow ---
 
 async function connectWebSocket() {
   const token = loadToken();
@@ -153,7 +228,6 @@ async function connectWebSocket() {
   pushStateToRenderer();
 
   try {
-    // 1. Obtain single-use ticket
     const ticketRes = await fetch(`${appState.hubUrl}/auth/ticket`, {
       method: "POST",
       headers: {
@@ -164,19 +238,14 @@ async function connectWebSocket() {
 
     if (!ticketRes.ok) {
       if (ticketRes.status === 401) {
-        console.warn("[Auth] Device token rejected (401 - Revoked or Invalid). Clearing local credentials.");
-        clearToken();
+        clearToken(true);
         return;
       }
-      throw new Error(`Failed to acquire ticket: ${ticketRes.status}`);
+      throw new Error(`Ticket failed: ${ticketRes.status}`);
     }
 
     const { ticket } = await ticketRes.json();
-
-    // 2. Open WebSocket with single-use ticket and protocol_version=2.0
-    const wsBaseUrl = appState.hubUrl
-      .replace(/^http:/, "ws:")
-      .replace(/^https:/, "wss:");
+    const wsBaseUrl = appState.hubUrl.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
     const wsUrl = `${wsBaseUrl}/ws?ticket=${ticket}&protocol_version=2.0`;
 
     if (wsClient) {
@@ -186,18 +255,20 @@ async function connectWebSocket() {
     wsClient = new WebSocket(wsUrl);
 
     wsClient.on("open", () => {
-      console.log("[WS] Connected to Beru Hub.");
       reconnectAttempts = 0;
       appState.connectionStatus = "connected";
+      appState.orbState = "idle";
       pushStateToRenderer();
     });
 
-    wsClient.on("message", (data) => {
-      handleWsMessage(data);
-    });
+    wsClient.on("message", (data) => handleWsMessage(data));
 
-    wsClient.on("close", () => {
-      handleWsDisconnect();
+    wsClient.on("close", (code) => {
+      if (code === 1008) {
+        clearToken(true);
+      } else {
+        handleWsDisconnect();
+      }
     });
 
     wsClient.on("error", (err) => {
@@ -211,19 +282,16 @@ async function connectWebSocket() {
 }
 
 function handleWsDisconnect() {
+  if (!appState.isRegistered) return;
   appState.connectionStatus = "reconnecting";
   pushStateToRenderer();
 
   reconnectAttempts++;
-  // Exponential backoff (1s, 2s, 4s... max 16s) with random jitter
   const baseDelay = Math.min(16, Math.pow(2, reconnectAttempts));
-  const jitter = Math.random() * 0.5 * baseDelay; // 0% - 50% random jitter
-  const delaySec = baseDelay + jitter;
+  const delaySec = baseDelay + Math.random() * 0.5 * baseDelay;
 
   if (reconnectTimer) clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => {
-    connectWebSocket();
-  }, delaySec * 1000);
+  reconnectTimer = setTimeout(() => connectWebSocket(), delaySec * 1000);
 }
 
 // --- Main Message Router ---
@@ -235,76 +303,131 @@ function handleWsMessage(raw) {
 
     if (type === "devices") {
       appState.onlineDevices = msg.online || [];
-      // Clear pairing code/QR once a new device joins
-      if (appState.pairingCode) {
-        clearPairingState();
+      if (appState.pairingCode) clearPairingState();
+      pushStateToRenderer();
+    } else if (type === "notification_snapshot") {
+      notificationClient.applySnapshot(msg.notifications || []);
+      pushStateToRenderer();
+    } else if (type === "notification_mirror") {
+      notificationClient.upsertNotification(msg.notification);
+      if (Notification.isSupported() && msg.notification) {
+        new Notification({
+          title: `${msg.notification.app_name || "Phone"}: ${msg.notification.title || ""}`,
+          body: msg.notification.body || ""
+        }).show();
       }
       pushStateToRenderer();
+    } else if (type === "notification_dismissed") {
+      notificationClient.removeNotification(msg.notification_id);
+      pushStateToRenderer();
+    } else if (type === "notification_action_status") {
+      notificationClient.handleActionStatus(msg);
+      pushStateToRenderer();
+    } else if (type === "call_state") {
+      callOverlay.handleCallState(msg);
+      if (msg.state === "ringing" && Notification.isSupported()) {
+        new Notification({
+          title: "Incoming Call",
+          body: msg.caller_display || "Incoming call on phone"
+        }).show();
+      }
+      pushStateToRenderer();
+    } else if (type === "call_action_status") {
+      callOverlay.handleCallActionStatus(msg);
+      pushStateToRenderer();
+    } else if (type === "confirm_request") {
+      appState.orbState = "confirming";
+      appState.pendingConfirm = {
+        confirmationId: msg.confirmation_id,
+        level: msg.confirmation_level || "hard",
+        skill: msg.skill,
+        target: msg.target,
+        params: msg.params || {},
+        prompt: msg.prompt || "Confirm action?"
+      };
+      pushStateToRenderer();
+    } else if (type === "clarify") {
+      appState.orbState = "idle";
+      appState.lastReply = msg.question || "";
+      addActivity("Beru", appState.lastReply);
+      pushStateToRenderer();
     } else if (type === "command_status") {
-      if (msg.command_id === appState.pendingCommandId) {
+      if (msg.command_id && msg.command_id === appState.pendingCommandId) {
         if (commandTimeoutTimer) clearTimeout(commandTimeoutTimer);
         appState.commandStatus = msg.status || "unknown";
-        pushStateToRenderer();
+      } else {
+        const ok = msg.status === "ok";
+        appState.orbState = ok ? "executing" : "error";
+        appState.lastReply = ok ? "Action completed." : (msg.error || `Command ${msg.status}`);
+        addActivity("Command", appState.lastReply);
+        setTimeout(() => {
+          appState.orbState = "idle";
+          pushStateToRenderer();
+        }, 2000);
       }
+      pushStateToRenderer();
     } else if (type === "execute") {
       handleExecuteCommand(msg);
     } else if (type === "clipboard_push" || type === "clipboard_update") {
-      if (clipboardWatcher) clipboardWatcher.handleIncomingClipboardPush(msg);
+      if (appState.clipboardSyncEnabled && clipboardWatcher) {
+        clipboardWatcher.handleIncomingClipboardPush(msg);
+        if (msg.text) clipboard.writeText(msg.text);
+      }
     } else if (type === "handover_request") {
       if (handoverClient) handoverClient.handleHandoverRequest(msg);
     } else if (type === "handover_state") {
       if (handoverClient) handoverClient.handleHandoverState(msg);
+      const url = msg.state && msg.state.url;
+      if (url) shell.openExternal(url);
+    } else if (type === "file_ready") {
+      handleIncomingFileReady(msg);
+    } else if (type === "wake_win") {
+      if (voiceClient) voiceClient.startSession("wake_word");
     }
   } catch (e) {
     console.error("[WS] Message routing error:", e);
   }
 }
 
-function handleExecuteCommand(msg) {
-  const { command_id, action } = msg;
+async function handleIncomingFileReady(msg) {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return;
+  try {
+    const client = new DesktopTransferClient(appState.hubUrl, token);
+    const dest = await client.downloadAndVerifyFile(msg.transfer_id, msg.sha256, msg.name);
+    appState.transfers.unshift({ name: msg.name, status: "verified", path: dest });
+    addActivity("File Received", `${msg.name} saved to ${dest}`);
+    pushStateToRenderer();
+  } catch (e) {
+    appState.transfers.unshift({ name: msg.name, status: "failed", error: e.message });
+    pushStateToRenderer();
+  }
+}
 
-  if (action === "lock") {
-    console.log("[Command] Executing Windows WorkStation Lock via rundll32.exe...");
-    exec("rundll32.exe user32.dll,LockWorkStation", (err) => {
-      const status = err ? "error" : "ok";
-      if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-        wsClient.send(JSON.stringify({
-          type: "result",
-          command_id: command_id,
-          status: status,
-          result: { locked: !err }
-        }));
-      }
-    });
-  } else if (action === "ping") {
-    console.log("[Command] Replying to ping...");
-    if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-      wsClient.send(JSON.stringify({
-        type: "result",
-        command_id: command_id,
-        status: "ok",
-        result: { pong: true, platform: "windows" }
-      }));
-    }
-  } else {
-    // Unsupported action on PC
-    if (wsClient && wsClient.readyState === WebSocket.OPEN) {
-      wsClient.send(JSON.stringify({
-        type: "result",
-        command_id: command_id,
-        status: "error",
-        error: "unsupported"
-      }));
-    }
+async function handleExecuteCommand(msg) {
+  const { command_id, action, params } = msg;
+  const res = await skillExecutor.execute(action, params || {});
+  addActivity(`Executed ${action}`, res.status);
+  pushStateToRenderer();
+  if (wsClient && wsClient.readyState === WebSocket.OPEN) {
+    wsClient.send(JSON.stringify({
+      type: "result",
+      command_id: command_id,
+      status: res.status,
+      data: res.result || {},
+      error: res.error || null
+    }));
   }
 }
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 860,
-    height: 700,
+    width: 1080,
+    height: 760,
+    minWidth: 820,
+    minHeight: 620,
     show: true,
-    backgroundColor: "#0b0f19",
+    backgroundColor: "#1A120E",
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -314,46 +437,42 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
-
-  mainWindow.on("closed", () => {
-    mainWindow = null;
-  });
+  mainWindow.on("closed", () => { mainWindow = null; });
 }
 
-// --- IPC Handlers ---
-
-ipcMain.handle("beru:get-state", () => {
-  return {
-    hubUrl: appState.hubUrl,
-    deviceId: appState.deviceId,
-    isRegistered: appState.isRegistered,
-    connectionStatus: appState.connectionStatus,
-    pairingCode: appState.pairingCode,
-    onlineDevices: appState.onlineDevices,
-    commandStatus: appState.commandStatus
-  };
-});
-
-ipcMain.handle("beru:set-hub-url", (event, url) => {
-  const cleanUrl = url.trim().replace(/\/+$/, "");
-  appState.hubUrl = cleanUrl;
-  pushStateToRenderer();
-  if (appState.isRegistered) {
-    connectWebSocket();
-  }
-  return { ok: true };
-});
-
-const os = require("os");
 function getLocalDeviceName() {
   const host = os.hostname();
   return host ? `${host} (PC)` : "Windows PC";
 }
 
-ipcMain.handle("beru:register-first-device", async () => {
-  if (!appState.hubUrl) {
-    return { ok: false, error: "Please enter a Hub URL first." };
+// --- IPC Handlers ---
+
+ipcMain.handle("beru:get-state", () => buildRendererState());
+
+ipcMain.handle("beru:set-hub-url", (event, url) => {
+  appState.hubUrl = url.trim().replace(/\/+$/, "");
+  pushStateToRenderer();
+  if (appState.isRegistered) connectWebSocket();
+  return { ok: true };
+});
+
+ipcMain.handle("beru:test-hub-health", async (event, url) => {
+  const clean = (url || appState.hubUrl || "").trim().replace(/\/+$/, "");
+  try {
+    const res = await fetch(`${clean}/health`, { signal: AbortSignal.timeout(3000) });
+    if (res.ok) {
+      appState.hubUrl = clean;
+      pushStateToRenderer();
+      return { ok: true, data: await res.json() };
+    }
+    return { ok: false, error: `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, error: e.message };
   }
+});
+
+ipcMain.handle("beru:register-first-device", async () => {
+  if (!appState.hubUrl) return { ok: false, error: "Please enter a Hub URL first." };
   try {
     const res = await fetch(`${appState.hubUrl}/register-first-device`, {
       method: "POST",
@@ -361,21 +480,16 @@ ipcMain.handle("beru:register-first-device", async () => {
       body: JSON.stringify({
         device_name: getLocalDeviceName(),
         platform: "windows",
-        capabilities: ["lock", "ping"]
+        capabilities: WINDOWS_CAPABILITIES
       })
     });
-
-    if (!res.ok) {
-      throw new Error(`Registration failed: ${await res.text()}`);
-    }
-
+    if (!res.ok) throw new Error(await res.text());
     const { token, device_id } = await res.json();
     saveToken(token, device_id);
     pushStateToRenderer();
     connectWebSocket();
     return { ok: true };
   } catch (e) {
-    console.error("[IPC] Register error:", e.message);
     return { ok: false, error: e.message };
   }
 });
@@ -383,48 +497,26 @@ ipcMain.handle("beru:register-first-device", async () => {
 ipcMain.handle("beru:generate-pairing-code", async () => {
   const token = loadToken();
   if (!token || !appState.hubUrl) return { ok: false, error: "Not registered or no Hub URL" };
-
   try {
     const res = await fetch(`${appState.hubUrl}/pair/start`, {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "Content-Type": "application/json"
-      }
+      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" }
     });
-
-    if (!res.ok) {
-      throw new Error(`Pair start failed: ${await res.text()}`);
-    }
-
+    if (!res.ok) throw new Error(await res.text());
     const { code } = await res.json();
     appState.pairingCode = code;
-
-    try {
-      const qrPayload = JSON.stringify({
-        code: code,
-        hub_url: appState.hubUrl
-      });
-      appState.pairingQrDataUrl = await QRCode.toDataURL(qrPayload, {
-        width: 180,
-        margin: 1,
-        color: { dark: "#000000", light: "#ffffff" }
-      });
-    } catch (qrErr) {
-      console.error("[Main] Error generating QR code:", qrErr);
-    }
-
-    // Auto-expire pairing code after 60 seconds
+    appState.pairingQrDataUrl = await QRCode.toDataURL(
+      JSON.stringify({ code, hub_url: appState.hubUrl }),
+      { width: 180, margin: 1, color: { dark: "#1A120E", light: "#FAF6F0" } }
+    );
     if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
     pairingExpiryTimer = setTimeout(() => {
       clearPairingState();
       pushStateToRenderer();
     }, 60_000);
-
     pushStateToRenderer();
     return { ok: true, code, qr: appState.pairingQrDataUrl };
   } catch (e) {
-    console.error("[IPC] Generate code error:", e.message);
     return { ok: false, error: e.message };
   }
 });
@@ -439,42 +531,31 @@ ipcMain.handle("beru:pair-with-code", async (event, code) => {
         code: code.trim(),
         device_name: getLocalDeviceName(),
         platform: "windows",
-        capabilities: ["lock", "ping"]
+        capabilities: WINDOWS_CAPABILITIES
       })
     });
-
-    if (!res.ok) {
-      throw new Error(`Pair complete failed: ${await res.text()}`);
-    }
-
+    if (!res.ok) throw new Error(await res.text());
     const { token, device_id } = await res.json();
     saveToken(token, device_id);
     pushStateToRenderer();
     connectWebSocket();
     return { ok: true };
   } catch (e) {
-    console.error("[IPC] Pair error:", e.message);
     return { ok: false, error: e.message };
   }
 });
 
 ipcMain.handle("beru:revoke-device", async (event, deviceId) => {
   const token = loadToken();
-  if (!token || !appState.hubUrl) return { ok: false, error: "Not registered or no Hub URL" };
+  if (!token || !appState.hubUrl) return { ok: false, error: "Not registered" };
   try {
     const res = await fetch(`${appState.hubUrl}/devices/${deviceId}`, {
       method: "DELETE",
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
+      headers: { "Authorization": `Bearer ${token}` }
     });
-
-    if (!res.ok) {
-      throw new Error(`Revocation failed: ${await res.text()}`);
-    }
+    if (!res.ok) throw new Error(await res.text());
     return { ok: true };
   } catch (e) {
-    console.error("[IPC] Revoke error:", e.message);
     return { ok: false, error: e.message };
   }
 });
@@ -483,15 +564,14 @@ ipcMain.handle("beru:reset-auth", () => {
   if (wsClient) {
     try { wsClient.close(); } catch (_) {}
   }
-  clearToken();
+  clearToken(false);
   return { ok: true };
 });
 
-ipcMain.handle("beru:send-command", (event, { target, action }) => {
+ipcMain.handle("beru:send-command", (event, { target, action, params }) => {
   if (!wsClient || wsClient.readyState !== WebSocket.OPEN) {
     return { ok: false, error: "WebSocket offline" };
   }
-
   const cmdId = uuidv4();
   appState.pendingCommandId = cmdId;
   appState.commandStatus = "sending...";
@@ -508,22 +588,198 @@ ipcMain.handle("beru:send-command", (event, { target, action }) => {
   wsClient.send(JSON.stringify({
     type: "command",
     id: cmdId,
-    target: target,
-    action: action,
-    params: {}
+    target,
+    action,
+    params: params || {}
   }));
-
   return { ok: true, commandId: cmdId };
 });
 
+ipcMain.handle("beru:text-command", async (event, text) => {
+  if (!text || !text.trim()) return { ok: false };
+  addActivity("You", text.trim());
+  appState.orbState = "thinking";
+  pushStateToRenderer();
+  if (wsClient && wsClient.readyState === WebSocket.OPEN) {
+    wsClient.send(JSON.stringify({ type: "text_command", text: text.trim() }));
+    return { ok: true };
+  }
+  return { ok: false, error: "WebSocket offline" };
+});
+
+ipcMain.handle("beru:confirm-action", (event, confirmationId) => {
+  appState.pendingConfirm = null;
+  appState.orbState = "executing";
+  pushStateToRenderer();
+  if (wsClient && wsClient.readyState === WebSocket.OPEN) {
+    wsClient.send(JSON.stringify({ type: "confirm", confirmation_id: confirmationId }));
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("beru:cancel-action", (event, confirmationId) => {
+  appState.pendingConfirm = null;
+  appState.orbState = "idle";
+  pushStateToRenderer();
+  if (wsClient && wsClient.readyState === WebSocket.OPEN) {
+    wsClient.send(JSON.stringify({ type: "cancel", confirmation_id: confirmationId }));
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("beru:notification-action", async (event, { notifId, action, replyText }) => {
+  const token = loadToken();
+  const res = await notificationClient.sendAction(appState.hubUrl, token, notifId, action, replyText);
+  pushStateToRenderer();
+  return res;
+});
+
+ipcMain.handle("beru:clear-notifications", async () => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false };
+  await fetch(`${appState.hubUrl}/notifications`, {
+    method: "DELETE",
+    headers: { "Authorization": `Bearer ${token}` }
+  });
+  notificationClient.applySnapshot([]);
+  pushStateToRenderer();
+  return { ok: true };
+});
+
+ipcMain.handle("beru:call-action", async (event, action) => {
+  const token = loadToken();
+  const res = await callOverlay.dispatchCallAction(appState.hubUrl, token, action);
+  pushStateToRenderer();
+  return res;
+});
+
+ipcMain.handle("beru:upload-file", async (event, { filePath, toDevice }) => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false, error: "Not connected" };
+  try {
+    const client = new DesktopTransferClient(appState.hubUrl, token);
+    const id = await client.uploadFile(filePath, toDevice || "android");
+    appState.transfers.unshift({ name: path.basename(filePath), status: "sent", id });
+    addActivity("File Sent", path.basename(filePath));
+    pushStateToRenderer();
+    return { ok: true, transferId: id };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle("beru:toggle-voice", () => {
+  if (hotkeyManager) {
+    hotkeyManager.toggleVoice();
+    appState.orbState = hotkeyManager.isListening ? "listening" : "thinking";
+    pushStateToRenderer();
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("beru:toggle-clipboard", (event, enabled) => {
+  appState.clipboardSyncEnabled = !!enabled;
+  pushStateToRenderer();
+  return { ok: true };
+});
+
+ipcMain.handle("beru:toggle-wake-word", (event, enabled) => {
+  appState.wakeWordEnabled = !!enabled;
+  if (wakeWordDetector) wakeWordDetector.setEnabled(appState.wakeWordEnabled);
+  pushStateToRenderer();
+  return { ok: true };
+});
+
+ipcMain.handle("beru:get-personalization", async () => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false, error: "Not connected" };
+  try {
+    const ctrl = new PersonalizationViewController(appState.hubUrl, token);
+    const data = await ctrl.loadAll();
+    let quota = null;
+    try {
+      const qRes = await fetch(`${appState.hubUrl}/sms/quota`, { headers: { "Authorization": `Bearer ${token}` } });
+      if (qRes.ok) quota = await qRes.json();
+    } catch (_) {}
+    return { ok: true, data, quota };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle("beru:set-preference", async (event, { key, value }) => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false };
+  const ctrl = new PersonalizationViewController(appState.hubUrl, token);
+  await ctrl.setPreference(key, value);
+  return { ok: true };
+});
+
+ipcMain.handle("beru:delete-fact", async (event, factId) => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false };
+  const ctrl = new PersonalizationViewController(appState.hubUrl, token);
+  await ctrl.deleteFact(factId);
+  return { ok: true };
+});
+
+ipcMain.handle("beru:delete-routine", async (event, name) => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false };
+  const ctrl = new PersonalizationViewController(appState.hubUrl, token);
+  await ctrl.deleteRoutine(name);
+  return { ok: true };
+});
+
+ipcMain.handle("beru:reset-personalization", async () => {
+  const token = loadToken();
+  if (!token || !appState.hubUrl) return { ok: false, error: "Not connected" };
+  const ctrl = new PersonalizationViewController(appState.hubUrl, token);
+  await ctrl.resetAll();
+  return { ok: true };
+});
+
 app.whenReady().then(() => {
+  fileIndex = new DesktopFileIndex();
+  skillExecutor = new DesktopSkillExecutor({
+    fileIndex,
+    openExternal: (url) => shell.openExternal(url),
+    onNotify: (title, body) => {
+      if (Notification.isSupported()) new Notification({ title, body }).show();
+    }
+  });
   clipboardWatcher = new DesktopClipboardWatcher(wsWrapper, appState.deviceId);
   handoverClient = new DesktopHandoverClient(wsWrapper, appState.deviceId);
+  audioCapture = new AudioCapture();
+  ttsPlayer = new TTSPlayer();
 
-  loadToken();
+  const token = loadToken();
+  voiceClient = new DesktopVoiceClient(appState.hubUrl || "http://127.0.0.1:8000", token || "", audioCapture, ttsPlayer);
+  hotkeyManager = new HotkeyManager(voiceClient);
+  hotkeyManager.register();
+  appState.hotkeyLabel = hotkeyManager.activeShortcut || "Super+Alt+B";
+
+  wakeClaimClient = new DesktopWakeClaimClient({
+    deviceId: appState.deviceId,
+    sendWebSocketMessage: (m) => wsWrapper.send(JSON.stringify(m))
+  });
+  wakeWordDetector = new DesktopWakeWordDetector({
+    enabled: false,
+    onDetected: (ev) => wakeClaimClient.onWakeWordDetected(ev)
+  });
+
+  // Poll desktop clipboard every 2s for cross-device sync (loop-prevented)
+  let lastClip = "";
+  clipboardPollTimer = setInterval(() => {
+    if (!appState.clipboardSyncEnabled || !appState.isRegistered) return;
+    const text = clipboard.readText();
+    if (text && text !== lastClip) {
+      lastClip = text;
+      clipboardWatcher.onClipboardChanged(text);
+    }
+  }, 2000);
+
   createWindow();
-
-  // Initialize lifecycle manager
   const lifecycle = new DesktopLifecycleManager(null);
   lifecycle.init();
 
@@ -532,10 +788,13 @@ app.whenReady().then(() => {
   }
 });
 
+app.on("will-quit", () => {
+  if (hotkeyManager) hotkeyManager.unregister();
+  if (clipboardPollTimer) clearInterval(clipboardPollTimer);
+});
+
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
+  if (process.platform !== "darwin") app.quit();
 });
 
 module.exports = {

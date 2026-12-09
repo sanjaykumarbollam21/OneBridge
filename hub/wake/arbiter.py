@@ -155,12 +155,12 @@ class WakeArbiter:
         })
         return True
 
-    async def _notify_device(self, device_id: str, message: dict) -> None:
+    async def _notify_device(self, device_id: str, payload: dict) -> None:
         online_device = await registry.get_device(device_id)
         if online_device and online_device.websocket:
             try:
-                await online_device.websocket.send_json(message)
+                await online_device.websocket.send_json(payload)
             except Exception as e:
-                logger.warning(f"Failed to send {message.get('type')} to {device_id}: {e}")
+                logger.warning(f"Failed to send {payload.get('type')} to {device_id}: {e}")
 
 wake_arbiter = WakeArbiter()

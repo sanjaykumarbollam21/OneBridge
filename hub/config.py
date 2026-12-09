@@ -75,6 +75,13 @@ class Settings(BaseSettings):
     CURRENT_PROTOCOL_VERSION: str = "2.0"
     SUPPORTED_PROTOCOL_VERSIONS: list[str] = ["1.0", "2.0"]
 
+    # Phase 7: Phone Integration (Notifications, Calls & SMS)
+    NOTIFICATION_RING_BUFFER_SIZE: int = 200
+    SMS_MAX_PER_HOUR: int = 5
+    SMS_MAX_PER_DAY: int = 20
+    SMS_DEFAULT_COUNTRY_CODE: str = "+91"
+    SMS_BLOCKED_PREFIXES: list[str] = ["1860", "1800", "140", "141", "1900", "1909"]
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()

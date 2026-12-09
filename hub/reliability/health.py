@@ -26,7 +26,41 @@ class MetricsCollector:
         # Latency samples (capped to last 100)
         self._stt_latencies: list[float] = []
         self._llm_latencies: list[float] = []
+        # Phase 7: Notifications, Calls & SMS fixed-enum counters
+        self._notifications_relayed: int = 0
+        self._notifications_filtered: dict[str, int] = {}
+        self._notification_actions: dict[str, int] = {}
+        self._call_actions: dict[str, int] = {}
+        self._sms_sent: dict[str, int] = {}
+        self._sms_blocked: dict[str, int] = {}
         self.start_time = time.time()
+
+    def record_notification_relayed(self):
+        self._notifications_relayed += 1
+
+    def record_notification_filtered(self, reason: str):
+        safe_reason = reason if reason in ("not_allowlisted", "blocked_app", "otp", "invalid") else "invalid"
+        self._notifications_filtered[safe_reason] = self._notifications_filtered.get(safe_reason, 0) + 1
+
+    def record_notification_action(self, outcome: str):
+        safe_status = outcome if outcome in ("ok", "expired", "unsupported", "error") else "error"
+        self._notification_actions[safe_status] = self._notification_actions.get(safe_status, 0) + 1
+
+    def record_call_action(self, outcome: str):
+        safe_status = outcome if outcome in ("ok", "ended", "error") else "error"
+        self._call_actions[safe_status] = self._call_actions.get(safe_status, 0) + 1
+
+    def record_sms_sent(self, outcome: str):
+        safe_status = outcome if outcome in ("ok", "error", "cancelled") else "error"
+        self._sms_sent[safe_status] = self._sms_sent.get(safe_status, 0) + 1
+
+    def record_sms_blocked(self, reason: str):
+        safe_reason = (
+            reason
+            if reason in ("rate_limit_hour", "rate_limit_day", "blocked_prefix", "invalid_number")
+            else "invalid_number"
+        )
+        self._sms_blocked[safe_reason] = self._sms_blocked.get(safe_reason, 0) + 1
 
     def record_command(self, skill: str, outcome: str):
         key = (skill or "unknown", outcome or "unknown")
@@ -96,6 +130,46 @@ class MetricsCollector:
         lines.append("# HELP beru_hub_uptime_seconds Hub uptime in seconds.")
         lines.append("# TYPE beru_hub_uptime_seconds gauge")
         lines.append(f"beru_hub_uptime_seconds {uptime:.1f}")
+
+        # Phase 7: Notifications, Calls & SMS metrics
+        lines.append("# HELP notifications_relayed_total Total phone notifications mirrored to paired devices.")
+        lines.append("# TYPE notifications_relayed_total counter")
+        lines.append(f"notifications_relayed_total {self._notifications_relayed}")
+
+        lines.append("# HELP notifications_filtered_total Total notifications filtered before mirroring.")
+        lines.append("# TYPE notifications_filtered_total counter")
+        for reason, count in self._notifications_filtered.items():
+            lines.append(f'notifications_filtered_total{{reason="{reason}"}} {count}')
+        if not self._notifications_filtered:
+            lines.append('notifications_filtered_total{reason="none"} 0')
+
+        lines.append("# HELP notification_actions_total Total notification actions dispatched.")
+        lines.append("# TYPE notification_actions_total counter")
+        for st, count in self._notification_actions.items():
+            lines.append(f'notification_actions_total{{status="{st}"}} {count}')
+        if not self._notification_actions:
+            lines.append('notification_actions_total{status="none"} 0')
+
+        lines.append("# HELP call_actions_total Total remote call actions processed.")
+        lines.append("# TYPE call_actions_total counter")
+        for st, count in self._call_actions.items():
+            lines.append(f'call_actions_total{{status="{st}"}} {count}')
+        if not self._call_actions:
+            lines.append('call_actions_total{status="none"} 0')
+
+        lines.append("# HELP sms_sent_total Total outbound SMS dispatches by status.")
+        lines.append("# TYPE sms_sent_total counter")
+        for st, count in self._sms_sent.items():
+            lines.append(f'sms_sent_total{{status="{st}"}} {count}')
+        if not self._sms_sent:
+            lines.append('sms_sent_total{status="none"} 0')
+
+        lines.append("# HELP sms_blocked_total Total outbound SMS requests blocked by safety gates.")
+        lines.append("# TYPE sms_blocked_total counter")
+        for reason, count in self._sms_blocked.items():
+            lines.append(f'sms_blocked_total{{reason="{reason}"}} {count}')
+        if not self._sms_blocked:
+            lines.append('sms_blocked_total{reason="none"} 0')
 
         return "\n".join(lines) + "\n"
 

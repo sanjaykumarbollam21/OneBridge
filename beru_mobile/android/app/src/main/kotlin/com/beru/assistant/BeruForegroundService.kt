@@ -1,8 +1,8 @@
 package com.beru.assistant
 
 import android.app.*
-import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -15,9 +15,10 @@ class BeruForegroundService : Service() {
         const val ACTION_START = "com.beru.action.START"
         const val ACTION_STOP = "com.beru.action.STOP"
         const val ACTION_RESTART_LISTENING = "com.beru.action.RESTART_LISTENING"
+        const val ACTION_TAP_TO_TALK = "com.beru.action.TAP_TO_TALK"
     }
 
-    private var isListening: Boolean = true
+    private var isListening: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -30,31 +31,49 @@ class BeruForegroundService : Service() {
         when (action) {
             ACTION_STOP -> {
                 isListening = false
-                stopForeground(true)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
+            }
+            ACTION_TAP_TO_TALK -> {
+                BeruNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "notification"))
+                val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra("tap_to_talk", true)
+                }
+                if (launchIntent != null) {
+                    startActivity(launchIntent)
+                }
             }
             ACTION_RESTART_LISTENING -> {
                 isListening = true
-                try {
-                    startForeground(NOTIFICATION_ID, buildNotification(true))
-                } catch (e: SecurityException) {
-                    android.util.Log.w("BeruForegroundService", "Microphone permission not granted for FGS: ${e.message}")
-                    stopSelf()
-                }
+                startStickyForeground(true)
             }
             else -> {
-                isListening = true
-                try {
-                    startForeground(NOTIFICATION_ID, buildNotification(true))
-                } catch (e: SecurityException) {
-                    android.util.Log.w("BeruForegroundService", "Microphone permission not granted for FGS: ${e.message}")
-                    stopSelf()
-                }
+                isListening = false
+                startStickyForeground(false)
             }
         }
 
         // START_STICKY ensures Android restarts the service if killed by memory pressure
         return START_STICKY
+    }
+
+    private fun startStickyForeground(listening: Boolean) {
+        try {
+            val notif = buildNotification(listening)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notif)
+            }
+        } catch (e: SecurityException) {
+            android.util.Log.w("BeruForegroundService", "FGS permission missing: ${e.message}")
+            stopSelf()
+        }
     }
 
     private fun createNotificationChannel() {
@@ -64,7 +83,7 @@ class BeruForegroundService : Service() {
                 "Beru Assistant Background Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps Beru connected to the hub and listening for 'Hey Beru'"
+                description = "Keeps Beru connected to the hub with Tap to Talk access"
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -81,14 +100,25 @@ class BeruForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (listening) "Beru is listening" else "Beru is paused"
-        val content = if (listening) "Connected to Hub • Ready for 'Hey Beru'" else "Tap to resume listening"
+        val talkIntent = Intent(this, BeruForegroundService::class.java).apply {
+            action = ACTION_TAP_TO_TALK
+        }
+        val talkPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            talkIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (listening) "Beru is listening" else "Beru is connected"
+        val content = if (listening) "Speak your command now" else "Connected to Hub • Tap to Talk anytime"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pendingIntent)
+            .addAction(android.R.drawable.ic_btn_speak_now, "Tap to Talk", talkPendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

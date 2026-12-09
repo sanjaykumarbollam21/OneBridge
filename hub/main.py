@@ -69,8 +69,11 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+from hub.calls.relay import router as calls_router
+from hub.notifications.relay import router as notifications_router
 from hub.reliability.health import router as health_router
 from hub.security.api import router as security_router
+from hub.skills.sms import router as sms_router
 
 app.include_router(pairing_router)
 app.include_router(security_router)
@@ -80,6 +83,9 @@ app.include_router(commands_router)
 app.include_router(voice_router)
 app.include_router(transfer_router)
 app.include_router(personalization_router)
+app.include_router(notifications_router)
+app.include_router(calls_router)
+app.include_router(sms_router)
 
 @app.get("/")
 def root():

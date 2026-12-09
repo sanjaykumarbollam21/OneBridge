@@ -79,6 +79,7 @@ class TextCommandResponse(BaseModel):
     question: str | None = None
     missing_slots: list[str] | None = None
     confirmation_id: str | None = None
+    confirmation_level: str | None = None
     prompt: str | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
@@ -92,6 +93,7 @@ class CancelRequestPayload(BaseModel):
 class WSConfirmRequestMessage(BaseModel):
     type: Literal["confirm_request"] = "confirm_request"
     confirmation_id: str
+    confirmation_level: str = "hard"
     skill: str
     target: str
     params: dict[str, Any]

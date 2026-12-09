@@ -1,39 +1,54 @@
 /**
  * Global hotkey manager for Beru Desktop.
- * Spec: "Desktop uses a global hotkey, not a wake word.
- * Press to start listening, and silence or a second press ends it."
+ * UX_SPEC Section 7: Defaults to Super+Alt+B (Win+Alt+B) with conflict fallback to CommandOrControl+Shift+Space.
  */
 
 const { globalShortcut } = require("electron");
 
 class HotkeyManager {
-  constructor(voiceClient, shortcut = "CommandOrControl+Shift+Space") {
+  constructor(voiceClient, shortcut = "Super+Alt+B", fallbackShortcut = "CommandOrControl+Shift+Space") {
     this.voiceClient = voiceClient;
     this.shortcut = shortcut;
+    this.fallbackShortcut = fallbackShortcut;
+    this.activeShortcut = null;
+    this.conflictFallbackUsed = false;
     this.isListening = false;
   }
 
   register() {
-    const success = globalShortcut.register(this.shortcut, () => {
-      this.toggleVoice();
-    });
-
-    if (!success) {
-      console.error(`Failed to register global shortcut: ${this.shortcut}`);
-    } else {
-      console.log(`Beru global hotkey registered: ${this.shortcut}`);
+    if (!globalShortcut) return false;
+    let success = false;
+    try {
+      success = globalShortcut.register(this.shortcut, () => this.toggleVoice());
+    } catch (_) {
+      success = false;
     }
+
+    if (success) {
+      this.activeShortcut = this.shortcut;
+      this.conflictFallbackUsed = false;
+      console.log(`Beru global hotkey registered: ${this.shortcut}`);
+      return true;
+    }
+
+    console.warn(`Hotkey ${this.shortcut} conflicted; falling back to ${this.fallbackShortcut}`);
+    try {
+      const fbSuccess = globalShortcut.register(this.fallbackShortcut, () => this.toggleVoice());
+      if (fbSuccess) {
+        this.activeShortcut = this.fallbackShortcut;
+        this.conflictFallbackUsed = true;
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   toggleVoice() {
+    if (!this.voiceClient) return;
     if (!this.isListening) {
-      // First press: Start listening
-      console.log("[Hotkey] Activating Beru voice input...");
       this.isListening = true;
       this.voiceClient.startSession("hotkey");
     } else {
-      // Second press: Stop listening (manual push-to-talk stop)
-      console.log("[Hotkey] Stopping Beru voice input...");
       this.isListening = false;
       this.voiceClient.endSession();
     }
@@ -44,7 +59,9 @@ class HotkeyManager {
   }
 
   unregister() {
-    globalShortcut.unregister(this.shortcut);
+    if (globalShortcut && this.activeShortcut) {
+      globalShortcut.unregister(this.activeShortcut);
+    }
   }
 }
 

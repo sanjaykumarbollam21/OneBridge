@@ -1,0 +1,104 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from hub.skills.base import Skill, skill_registry
+
+
+# --- toggle_dnd ---
+class ToggleDNDParams(BaseModel):
+    state: Literal["on", "off", "toggle"] = Field(default="toggle", description="Do Not Disturb state")
+
+
+class ToggleDNDSkill(Skill):
+    name = "toggle_dnd"
+    description = "Turn Do Not Disturb mode on or off"
+    parameters = ToggleDNDParams
+    supported_platforms = ["android", "windows"]
+    default_target = "phone"
+    confirmation = "none"
+    action = "toggle_dnd"
+
+
+# --- quick_settings ---
+class QuickSettingsParams(BaseModel):
+    setting: Literal[
+        "wifi",
+        "bluetooth",
+        "brightness",
+        "hotspot",
+        "airplane_mode",
+        "battery_saver",
+        "auto_rotate",
+    ] = Field(..., description="Quick setting toggle or level to adjust")
+    state: Literal["on", "off", "toggle"] | None = Field(default="toggle", description="Target state")
+    value: int | None = Field(None, ge=0, le=100, description="Numeric value for brightness (0-100)")
+
+
+class QuickSettingsSkill(Skill):
+    name = "quick_settings"
+    description = "Toggle Wi-Fi, Bluetooth, Hotspot, Brightness, or Battery Saver"
+    parameters = QuickSettingsParams
+    supported_platforms = ["android", "windows"]
+    default_target = "phone"
+    confirmation = "none"
+    action = "quick_settings"
+
+
+# --- media_control ---
+class MediaControlParams(BaseModel):
+    command: Literal["play", "pause", "toggle", "next", "previous", "stop", "mute", "unmute"] = Field(
+        ...,
+        description="Media playback control command",
+    )
+
+
+class MediaControlSkill(Skill):
+    name = "media_control"
+    description = "Control media playback (play, pause, next, previous, mute)"
+    parameters = MediaControlParams
+    supported_platforms = ["windows", "android"]
+    default_target = "self"
+    confirmation = "none"
+    action = "media_control"
+
+
+# --- pc_file_and_system ---
+HARD_CONFIRM_PC_OPS = {"shutdown", "restart", "sleep"}
+
+
+class PCFileAndSystemParams(BaseModel):
+    operation: Literal[
+        "screenshot",
+        "shutdown",
+        "restart",
+        "sleep",
+        "open_folder",
+        "disk_usage",
+        "battery_status",
+        "list_processes",
+    ] = Field(..., description="Windows PC system or file utility operation")
+    path: str | None = Field(None, description="Folder name or path (e.g. 'downloads', 'documents')")
+
+
+class PCFileAndSystemSkill(Skill):
+    name = "pc_file_and_system"
+    description = "Perform Windows PC system actions (screenshot, disk usage, battery, folders, power)"
+    parameters = PCFileAndSystemParams
+    supported_platforms = ["windows"]
+    default_target = "pc"
+    confirmation = "none"
+    action = "pc_file_and_system"
+
+    def get_confirmation_level(self, params: dict) -> str:
+        op = str(params.get("operation") or "").lower()
+        if op in HARD_CONFIRM_PC_OPS:
+            return "hard"
+        return "none"
+
+
+def register_device_control_skills() -> None:
+    skill_registry.register(ToggleDNDSkill())
+    skill_registry.register(QuickSettingsSkill())
+    skill_registry.register(MediaControlSkill())
+    skill_registry.register(PCFileAndSystemSkill())

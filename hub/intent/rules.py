@@ -1,10 +1,24 @@
+import logging
+import os
 import re
 from dataclasses import dataclass
 from typing import Any
 
+import yaml
 from rapidfuzz import fuzz
 
 from hub.skills.base import skill_registry
+
+logger = logging.getLogger(__name__)
+
+_YAML_PATTERNS_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)),
+    "skills",
+    "data",
+    "patterns.yaml",
+)
+
+_COMPILED_YAML_RULES: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -13,6 +27,59 @@ class RuleMatch:
     params: dict[str, Any]
     explicit_target: str | None
     confidence: float
+
+
+def load_yaml_patterns(force_reload: bool = False) -> list[dict[str, Any]]:
+    global _COMPILED_YAML_RULES
+    if _COMPILED_YAML_RULES is not None and not force_reload:
+        return _COMPILED_YAML_RULES
+
+    compiled: list[dict[str, Any]] = []
+    if not os.path.exists(_YAML_PATTERNS_PATH):
+        _COMPILED_YAML_RULES = compiled
+        return compiled
+
+    try:
+        with open(_YAML_PATTERNS_PATH, encoding="utf-8") as f:
+            doc = yaml.safe_load(f) or {}
+        for entry in doc.get("rules", []):
+            skill = entry.get("skill")
+            if not skill:
+                continue
+            target = entry.get("target")
+            confidence = float(entry.get("confidence", 0.92))
+            static_params = dict(entry.get("static_params") or {})
+            for pat in entry.get("patterns", []):
+                compiled.append({
+                    "skill": skill,
+                    "target": target,
+                    "confidence": confidence,
+                    "static_params": static_params,
+                    "regex": re.compile(pat, re.IGNORECASE),
+                })
+    except Exception as e:
+        logger.warning("Failed loading YAML skill patterns: %s", e)
+
+    _COMPILED_YAML_RULES = compiled
+    return compiled
+
+
+def match_yaml_rules(cleaned: str, explicit_target: str | None) -> RuleMatch | None:
+    for rule in load_yaml_patterns():
+        m = rule["regex"].search(cleaned)
+        if not m:
+            continue
+        params = dict(rule["static_params"])
+        for k, v in m.groupdict().items():
+            if v is not None and str(v).strip():
+                val: Any = str(v).strip()
+                if k in ("level", "value") and str(val).isdigit():
+                    val = min(max(int(val), 0), 100)
+                params[k] = val
+        target = explicit_target or rule["target"]
+        return RuleMatch(rule["skill"], params, target, rule["confidence"])
+    return None
+
 
 def extract_explicit_target(text: str) -> tuple[str | None, str]:
     """
@@ -40,9 +107,9 @@ def extract_explicit_target(text: str) -> tuple[str | None, str]:
         target = "self"
         cleaned = cleaned[:self_match.start()] + cleaned[self_match.end():]
 
-
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return target, cleaned
+
 
 def match_rules(text: str) -> RuleMatch | None:
     raw_text = text.strip()
@@ -51,6 +118,11 @@ def match_rules(text: str) -> RuleMatch | None:
 
     explicit_target, cleaned = extract_explicit_target(raw_text)
     lower = cleaned.lower().strip()
+
+    # Phase 7 & 8 declarative YAML rules (checked before generic open_app/send_file/find_file)
+    yaml_match = match_yaml_rules(cleaned, explicit_target)
+    if yaml_match is not None:
+        return yaml_match
 
     # 1. lock_device
     lock_m = re.search(r"^(?:please\s+)?lock(?:\s+(?:the|my))?(?:\s+([a-zA-Z0-9_\-]+))?$", lower)
@@ -65,7 +137,7 @@ def match_rules(text: str) -> RuleMatch | None:
     if vol_match:
         val = int(vol_match.group(1))
         return RuleMatch("set_volume", {"level": min(max(val, 0), 100)}, explicit_target, 0.95)
-    
+
     vol_plain = re.search(r"^(?:set\s+)?volume$", lower)
     if vol_plain:
         return RuleMatch("set_volume", {}, explicit_target, 0.85)
@@ -132,7 +204,6 @@ def match_rules(text: str) -> RuleMatch | None:
     send_file_m = re.search(r"^(?:send|transfer|share)\s+(?:the\s+)?(?:file\s+)?([a-zA-Z0-9_\-\.\s]+)$", cleaned, re.IGNORECASE)
     if send_file_m:
         query = send_file_m.group(1).strip()
-        # Avoid matching message
         if not query.startswith("message") and not query.startswith("a message"):
             return RuleMatch("send_file", {"query": query}, explicit_target, 0.94)
 
@@ -184,8 +255,6 @@ def match_rules(text: str) -> RuleMatch | None:
     if routine_m:
         r_name = routine_m.group(1).strip()
         return RuleMatch("run_routine", {"name": r_name}, explicit_target, 0.95)
-
-
 
     # RapidFuzz fallback against skill names / aliases
     best_skill = None

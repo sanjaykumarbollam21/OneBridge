@@ -122,7 +122,8 @@ class IntentResolver:
                                 params=dict(s.get("params", {})),
                                 target_platform=t_plat,
                                 target_device=t_plat,
-                                confidence=1.0
+                                confidence=1.0,
+                                user_id=user_id,
                             ))
                     if plan:
                         return plan
@@ -145,7 +146,8 @@ class IntentResolver:
                     params=dict(context_intent.params),
                     target_platform=target_platform,
                     target_device=explicit_target or context_intent.skill.default_target,
-                    confidence=0.95
+                    confidence=0.95,
+                    user_id=user_id,
                 )
             ]
 
@@ -165,7 +167,7 @@ class IntentResolver:
                                 pref_app = preference_store.get_preferred_app(user_id, params["app_name"])
                                 if pref_app:
                                     params["app_name"] = pref_app
-                            elif skill.name == "send_message" and "recipient" in params:
+                            elif skill.name in ("send_message", "send_sms", "send_whatsapp", "make_call") and "recipient" in params:
                                 pref_contact = preference_store.get_contact_nickname(user_id, params["recipient"])
                                 if pref_contact:
                                     params["recipient"] = pref_contact
@@ -184,7 +186,8 @@ class IntentResolver:
                         params=params,
                         target_platform=target_platform,
                         target_device=target_platform,
-                        confidence=rule_match.confidence
+                        confidence=rule_match.confidence,
+                        user_id=user_id,
                     )
                     return [intent]
 
@@ -210,7 +213,8 @@ class IntentResolver:
                             params=rule_match.params,
                             target_platform=target_platform,
                             target_device=target_platform,
-                            confidence=rule_match.confidence
+                            confidence=rule_match.confidence,
+                            user_id=user_id,
                         )
                     ]
             return []
@@ -239,7 +243,8 @@ class IntentResolver:
                 params=params,
                 target_platform=target_platform,
                 target_device=target_platform,
-                confidence=confidence
+                confidence=confidence,
+                user_id=user_id,
             )
             resolved_plan.append(intent)
 
@@ -252,7 +257,8 @@ class IntentResolver:
         params: dict[str, Any],
         target_platform: str,
         target_device: str,
-        confidence: float
+        confidence: float,
+        user_id: str | None = None,
     ) -> ResolvedIntent:
         # Check platform support
         error = None
@@ -264,7 +270,10 @@ class IntentResolver:
 
         conf_level = skill.confirmation
         if hasattr(skill, "get_confirmation_level"):
-            conf_level = skill.get_confirmation_level(params)
+            ctx_params = dict(params)
+            if user_id:
+                ctx_params["_user_id"] = user_id
+            conf_level = skill.get_confirmation_level(ctx_params)
         elif skill.name == "forget":
             q = str(params.get("query", "")).lower()
             if "everything" in q or "all" in q:

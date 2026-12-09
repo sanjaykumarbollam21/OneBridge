@@ -1,0 +1,320 @@
+package com.beru.assistant
+
+import android.Manifest
+import android.app.Activity
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.telecom.TelecomManager
+import android.telephony.SmsManager
+import android.view.KeyEvent
+import androidx.core.content.ContextCompat
+import java.util.UUID
+
+object BeruTelephonyActions {
+    private const val ACTION_SMS_SENT = "com.beru.assistant.SMS_SENT"
+    private var flashlightOn = false
+
+    fun answerCall(context: Context): Pair<Boolean, String?> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            return false to "ANSWER_PHONE_CALLS permission missing"
+        }
+        val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            ?: return false to "TelecomManager unavailable"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                @Suppress("DEPRECATION")
+                telecom.acceptRingingCall()
+                true to null
+            } else {
+                false to "Requires Android 8.0+"
+            }
+        } catch (e: Throwable) {
+            false to (e.message ?: "CALL_ENDED")
+        }
+    }
+
+    fun endCall(context: Context): Pair<Boolean, String?> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            return false to "ANSWER_PHONE_CALLS permission missing"
+        }
+        val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            ?: return false to "TelecomManager unavailable"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                val ended = telecom.endCall()
+                if (ended) true to null else false to "CALL_ENDED"
+            } else {
+                false to "Requires Android 9.0+"
+            }
+        } catch (e: Throwable) {
+            false to (e.message ?: "CALL_ENDED")
+        }
+    }
+
+    fun makeCall(context: Context, recipient: String, number: String?): Pair<Boolean, String?> {
+        val resolved = number?.takeIf { it.isNotBlank() } ?: resolveContactNumber(context, recipient) ?: recipient
+        val uri = Uri.parse("tel:${Uri.encode(resolved)}")
+        val hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val intent = Intent(if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true to null
+        } catch (e: Throwable) {
+            false to (e.message ?: "Failed to initiate call")
+        }
+    }
+
+    fun sendSms(context: Context, recipient: String, number: String?, text: String): Pair<Boolean, String?> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            return false to "SEND_SMS permission missing"
+        }
+        val destNumber = number?.takeIf { it.isNotBlank() } ?: resolveContactNumber(context, recipient)
+            ?: return false to "Could not resolve phone number for contact"
+
+        return try {
+            val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(SmsManager::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            } ?: return false to "SmsManager unavailable"
+
+            val requestId = UUID.randomUUID().toString()
+            val sentIntent = PendingIntent.getBroadcast(
+                context,
+                requestId.hashCode(),
+                Intent(ACTION_SMS_SENT).putExtra("request_id", requestId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val ok = resultCode == Activity.RESULT_OK
+                    BeruNativeBridge.emitEvent(
+                        "sms_sent_result",
+                        mapOf("request_id" to requestId, "ok" to ok, "result_code" to resultCode)
+                    )
+                    try {
+                        context.unregisterReceiver(this)
+                    } catch (_: Throwable) {}
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, IntentFilter(ACTION_SMS_SENT), Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, IntentFilter(ACTION_SMS_SENT))
+            }
+
+            val parts = smsManager.divideMessage(text)
+            if (parts.size > 1) {
+                val sentIntents = ArrayList<PendingIntent>(parts.size).apply {
+                    repeat(parts.size) { add(sentIntent) }
+                }
+                smsManager.sendMultipartTextMessage(destNumber, null, parts, sentIntents, null)
+            } else {
+                smsManager.sendTextMessage(destNumber, null, text, sentIntent, null)
+            }
+            true to null
+        } catch (e: Throwable) {
+            false to (e.message ?: "SMS send failed")
+        }
+    }
+
+    fun resolveContactNumber(context: Context, query: String): String? {
+        if (query.any { it.isDigit() } && query.count { it.isDigit() } >= 7) {
+            return query
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        return try {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$query%"),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(1) else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun setVolume(context: Context, level: Int): Boolean {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val target = ((level.coerceIn(0, 100) / 100.0) * max).toInt()
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        return true
+    }
+
+    fun toggleFlashlight(context: Context, state: String): Boolean {
+        val cam = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return false
+        return try {
+            val cameraId = cam.cameraIdList.firstOrNull() ?: return false
+            val target = when (state.lowercase()) {
+                "on" -> true
+                "off" -> false
+                else -> !flashlightOn
+            }
+            cam.setTorchMode(cameraId, target)
+            flashlightOn = target
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun toggleDnd(context: Context, state: String): Boolean {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        if (!nm.isNotificationPolicyAccessGranted) {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            return false
+        }
+        val current = nm.currentInterruptionFilter
+        val target = when (state.lowercase()) {
+            "on" -> NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            "off" -> NotificationManager.INTERRUPTION_FILTER_ALL
+            else -> if (current == NotificationManager.INTERRUPTION_FILTER_ALL)
+                NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            else
+                NotificationManager.INTERRUPTION_FILTER_ALL
+        }
+        nm.setInterruptionFilter(target)
+        return true
+    }
+
+    fun mediaControl(context: Context, command: String): Boolean {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val keyCode = when (command.lowercase()) {
+            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            "toggle" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+            "mute" -> {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                return true
+            }
+            "unmute" -> {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                return true
+            }
+            else -> return false
+        }
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return true
+    }
+
+    fun setTimer(context: Context, seconds: Int, label: String?): Boolean {
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            putExtra(AlarmClock.EXTRA_LENGTH, seconds.coerceAtLeast(1))
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            if (!label.isNullOrBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun setAlarm(context: Context, hour: Int, minute: Int, label: String?): Boolean {
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+            putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            if (!label.isNullOrBlank()) putExtra(AlarmClock.EXTRA_MESSAGE, label)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun openWhatsApp(context: Context, recipient: String, message: String): Boolean {
+        val number = resolveContactNumber(context, recipient)?.replace(Regex("[^+0-9]"), "")
+        val url = if (!number.isNullOrBlank()) {
+            "https://wa.me/$number?text=${Uri.encode(message)}"
+        } else {
+            "https://wa.me/?text=${Uri.encode(message)}"
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            setPackage("com.whatsapp")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun navigateTo(context: Context, destination: String, mode: String): Boolean {
+        val modeCode = when (mode.lowercase()) {
+            "walking" -> "w"
+            "bicycling" -> "b"
+            "transit" -> "r"
+            else -> "d"
+        }
+        val uri = Uri.parse("google.navigation:q=${Uri.encode(destination)}&mode=$modeCode")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun addCalendarEvent(context: Context, title: String, location: String?): Boolean {
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = CalendarContract.Events.CONTENT_URI
+            putExtra(CalendarContract.Events.TITLE, title)
+            if (!location.isNullOrBlank()) putExtra(CalendarContract.Events.EVENT_LOCATION, location)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+}
