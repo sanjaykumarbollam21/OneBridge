@@ -45,10 +45,15 @@ class WSCommandMessage(BaseModel):
     target: str
     params: dict[str, Any] = Field(default_factory=dict)
 
+ResultStatus = Literal["done", "opened_ui", "unsupported", "permission_missing", "failed"]
+
+
 class WSResultMessage(BaseModel):
     type: Literal["result"] = "result"
     command_id: str
-    status: Literal["ok", "error"]
+    status: Literal["ok", "error", "done", "opened_ui", "unsupported", "permission_missing", "failed"]
+    outcome: ResultStatus | None = None
+    error: str | None = None
     data: dict[str, Any] = Field(default_factory=dict)
 
 class WSExecuteMessage(BaseModel):

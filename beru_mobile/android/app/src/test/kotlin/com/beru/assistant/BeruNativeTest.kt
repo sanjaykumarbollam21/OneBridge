@@ -49,6 +49,9 @@ class BeruNativeTest {
         assertEquals(Settings.Panel.ACTION_WIFI, BeruTelephonyActions.quickSettingsIntentAction("wifi", 33))
         assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, BeruTelephonyActions.quickSettingsIntentAction("bluetooth", 33))
         assertEquals(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, BeruTelephonyActions.quickSettingsIntentAction("data", 33))
+        assertEquals(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, BeruTelephonyActions.quickSettingsIntentAction("mobile_data", 33))
+        assertEquals("done", BeruTelephonyActions.brightnessQuickSettingsOutcome(true))
+        assertEquals("permission_missing", BeruTelephonyActions.brightnessQuickSettingsOutcome(false))
         assertNotNull(BeruTelephonyActions.quickSettingsIntentAction("wifi", 26))
         assertNull(BeruTelephonyActions.quickSettingsIntentAction("unknown_setting", 33))
     }

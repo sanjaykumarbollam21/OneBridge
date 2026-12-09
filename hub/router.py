@@ -9,6 +9,21 @@ from hub.schemas import WSCommandMessage, WSResultMessage
 
 logger = logging.getLogger(__name__)
 
+VALID_OUTCOMES = {"done", "opened_ui", "unsupported", "permission_missing", "failed"}
+
+
+def _resolve_outcome(result: WSResultMessage) -> str:
+    data_status = str((result.data or {}).get("status") or "").lower()
+    if result.outcome in VALID_OUTCOMES:
+        return result.outcome
+    if data_status in VALID_OUTCOMES:
+        return data_status
+    if result.status in VALID_OUTCOMES:
+        return result.status
+    if result.status == "ok":
+        return "done"
+    return "failed"
+
 class CommandRouter:
     def __init__(self):
         # command_id -> asyncio.Future[WSResultMessage]
@@ -100,11 +115,16 @@ class CommandRouter:
         # 5. Await result with timeout
         try:
             result: WSResultMessage = await asyncio.wait_for(fut, timeout=timeout)
+            outcome = _resolve_outcome(result)
+            is_ok = outcome in ("done", "opened_ui")
+            res_data = dict(result.data or {})
             response_msg = {
                 "type": "command_status",
                 "command_id": command.id,
-                "status": result.status,
-                "data": result.data
+                "status": "ok" if is_ok else "error",
+                "outcome": outcome,
+                "error": result.error or res_data.get("error"),
+                "data": res_data,
             }
             await sender.websocket.send_json(response_msg)
         except TimeoutError:
@@ -181,7 +201,9 @@ class CommandRouter:
             return {
                 "command_id": cmd_id,
                 "status": "ok",
+                "outcome": "done",
                 "data": {
+                    "status": "done",
                     "count": len(items),
                     "summary": summary,
                     "notifications": [n.model_dump() for n in items],
@@ -232,7 +254,9 @@ class CommandRouter:
             return {
                 "command_id": cmd_id,
                 "status": "error",
-                "error": "unsupported"
+                "outcome": "unsupported",
+                "error": f"{action} is not supported on {target_device.platform}",
+                "data": {"status": "unsupported", "missing": action},
             }
 
         loop = asyncio.get_running_loop()
@@ -262,29 +286,36 @@ class CommandRouter:
 
         try:
             result: WSResultMessage = await asyncio.wait_for(fut, timeout=timeout)
-            if action == "send_sms" and result.status == "ok":
+            outcome = _resolve_outcome(result)
+            is_ok = outcome in ("done", "opened_ui")
+            if action == "send_sms" and is_ok:
                 from hub.skills.sms import sms_rate_limiter
                 target_id = str(dispatch_params.get("number") or dispatch_params.get("recipient") or "")
                 sms_rate_limiter.record_sent(user_id, target_id)
             res_data = dict(result.data or {})
             if action == "make_call" and dispatch_params.get("dial_only"):
                 res_data["dialer_only"] = True
-                res_data.setdefault("status", "opened_ui")
+                outcome = "opened_ui"
+                res_data["status"] = "opened_ui"
             return {
                 "command_id": cmd_id,
-                "status": result.status,
+                "status": "ok" if is_ok else "error",
+                "outcome": outcome,
+                "error": result.error or res_data.get("error"),
                 "data": res_data,
             }
         except TimeoutError:
             return {
                 "command_id": cmd_id,
                 "status": "error",
+                "outcome": "failed",
                 "error": "timeout"
             }
         except Exception as e:
             return {
                 "command_id": cmd_id,
                 "status": "error",
+                "outcome": "failed",
                 "error": str(e)
             }
         finally:
@@ -316,6 +347,7 @@ class CommandRouter:
             if res.get("status") != "ok":
                 return {
                     "status": "failed",
+                    "outcome": res.get("outcome", "failed"),
                     "failed_step": i + 1,
                     "skill": intent.skill.name,
                     "error": res.get("error") or res.get("status"),

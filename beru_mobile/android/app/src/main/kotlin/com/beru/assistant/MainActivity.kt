@@ -185,8 +185,8 @@ class MainActivity : FlutterActivity() {
                     }
                     "openQuickSettings" -> {
                         val setting = call.argument<String>("setting") ?: ""
-                        val (ok, err) = BeruTelephonyActions.openQuickSettingsPanel(this, setting)
-                        result.success(mapOf("ok" to ok, "error" to err))
+                        val value = call.argument<Int>("value")
+                        result.success(BeruTelephonyActions.handleQuickSettings(this, setting, value))
                     }
                     "openUrl" -> {
                         val url = call.argument<String>("url") ?: ""

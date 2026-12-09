@@ -476,6 +476,7 @@ async function handleExecuteCommand(msg) {
       type: "result",
       command_id: command_id,
       status: res.status,
+      outcome: res.outcome || (res.result && res.result.status) || (res.status === "ok" ? "done" : "failed"),
       data: res.result || {},
       error: res.error || null
     }));

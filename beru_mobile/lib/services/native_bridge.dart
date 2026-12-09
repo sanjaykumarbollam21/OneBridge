@@ -127,23 +127,70 @@ class BeruNativeBridgeService {
     if (!_useAndroid) {
       if (action == 'make_call') {
         final dialOnly = params['dial_only'] == true;
+        final outcome = dialOnly ? 'opened_ui' : 'done';
         return {
           'status': 'ok',
+          'outcome': outcome,
           'result': {
             'called': !dialOnly,
             'dialer_only': dialOnly,
-            'status': dialOnly ? 'opened_ui' : 'done',
+            'status': outcome,
           }
         };
       }
       if (action == 'send_whatsapp' || action == 'send_message') {
-        return {'status': 'ok', 'result': {'opened_whatsapp': true}};
+        if (params['whatsapp_installed'] == false) {
+          return {
+            'status': 'error',
+            'outcome': 'unsupported',
+            'error': 'WhatsApp is not installed',
+            'result': {
+              'opened_whatsapp': false,
+              'whatsapp_installed': false,
+              'status': 'unsupported',
+              'missing': 'WhatsApp',
+            },
+          };
+        }
+        return {
+          'status': 'ok',
+          'outcome': 'opened_ui',
+          'result': {'opened_whatsapp': true, 'status': 'opened_ui'},
+        };
       }
       if (action == 'quick_settings') {
-        final setting = (params['setting'] ?? '').toString();
-        return {'status': 'ok', 'result': {'status_text': 'opened panel', 'setting': setting}};
+        final setting = (params['setting'] ?? '').toString().toLowerCase();
+        const panelTargets = {'wifi', 'bluetooth', 'data', 'mobile_data', 'hotspot', 'airplane_mode', 'battery_saver', 'auto_rotate'};
+        if (setting == 'brightness') {
+          if (params['write_settings'] == true) {
+            return {
+              'status': 'ok',
+              'outcome': 'done',
+              'result': {'status': 'done', 'setting': 'brightness', 'value': params['value'] ?? 60},
+            };
+          }
+          return {
+            'status': 'error',
+            'outcome': 'permission_missing',
+            'error': 'WRITE_SETTINGS permission missing',
+            'result': {'status': 'permission_missing', 'missing': 'WRITE_SETTINGS', 'setting': 'brightness'},
+          };
+        }
+        if (panelTargets.contains(setting)) {
+          return {
+            'status': 'ok',
+            'outcome': 'opened_ui',
+            'result': {'status': 'opened_ui', 'status_text': 'opened panel', 'setting': setting},
+          };
+        }
+        return {
+          'status': 'error',
+          'outcome': 'unsupported',
+          'error': 'Unsupported quick_settings target: $setting',
+          'result': {'status': 'unsupported', 'missing': setting, 'setting': setting},
+        };
       }
-      return {'status': 'ok', 'result': {'simulated': true, 'action': action}};
+      return {'status': 'ok', 'outcome': 'done', 'result': {'simulated': true, 'action': action, 'status': 'done'}};
     }
 
     try {
@@ -171,12 +218,20 @@ class BeruNativeBridgeService {
           final setting = (params['setting'] ?? '').toString();
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('openQuickSettings', {
             'setting': setting,
+            'value': (params['value'] as num?)?.toInt(),
           });
           final ok = res?['ok'] == true;
+          final outcome = (res?['result_status'] ?? (ok ? 'opened_ui' : 'failed')).toString();
           return {
             'status': ok ? 'ok' : 'error',
+            'outcome': outcome,
             'error': res?['error'],
-            'result': {'status_text': ok ? 'opened panel' : 'error', 'setting': setting},
+            'result': {
+              'status': outcome,
+              'status_text': outcome == 'opened_ui' ? 'opened panel' : outcome,
+              'setting': setting,
+              if (res?['missing'] != null) 'missing': res?['missing'],
+            },
           };
         case 'media_control':
           final ok = await _nativeChannel.invokeMethod<bool>('mediaControl', {
@@ -186,11 +241,27 @@ class BeruNativeBridgeService {
         case 'answer_call':
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('answerCall');
           final ok = res?['ok'] == true;
-          return {'status': ok ? 'ok' : 'error', 'error': res?['error'], 'result': {'answered': ok}};
+          final err = res?['error']?.toString();
+          final permMissing = err != null && err.contains('permission missing');
+          final outcome = ok ? 'done' : (permMissing ? 'permission_missing' : 'failed');
+          return {
+            'status': ok ? 'ok' : 'error',
+            'outcome': outcome,
+            'error': err,
+            'result': {'status': outcome, 'answered': ok, if (permMissing) 'missing': 'ANSWER_PHONE_CALLS'},
+          };
         case 'reject_call':
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('rejectCall');
           final ok = res?['ok'] == true;
-          return {'status': ok ? 'ok' : 'error', 'error': res?['error'], 'result': {'rejected': ok}};
+          final err = res?['error']?.toString();
+          final permMissing = err != null && err.contains('permission missing');
+          final outcome = ok ? 'done' : (permMissing ? 'permission_missing' : 'failed');
+          return {
+            'status': ok ? 'ok' : 'error',
+            'outcome': outcome,
+            'error': err,
+            'result': {'status': outcome, 'rejected': ok, if (permMissing) 'missing': 'ANSWER_PHONE_CALLS'},
+          };
         case 'make_call':
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('makeCall', {
             'recipient': (params['recipient'] ?? '').toString(),
@@ -202,6 +273,7 @@ class BeruNativeBridgeService {
           final resStatus = (res?['result_status'] ?? (ok ? (dialerOnly ? 'opened_ui' : 'done') : 'failed')).toString();
           return {
             'status': ok ? 'ok' : 'error',
+            'outcome': resStatus,
             'error': res?['error'],
             'result': {
               'called': ok && !dialerOnly,
@@ -216,14 +288,34 @@ class BeruNativeBridgeService {
             'text': (params['text'] ?? '').toString(),
           });
           final ok = res?['ok'] == true;
-          return {'status': ok ? 'ok' : 'error', 'error': res?['error'], 'result': {'sms_dispatched': ok}};
+          final err = res?['error']?.toString();
+          final permMissing = err != null && err.contains('permission missing');
+          final outcome = ok ? 'done' : (permMissing ? 'permission_missing' : 'failed');
+          return {
+            'status': ok ? 'ok' : 'error',
+            'outcome': outcome,
+            'error': err,
+            'result': {'status': outcome, 'sms_dispatched': ok, if (permMissing) 'missing': 'SEND_SMS'},
+          };
         case 'send_whatsapp':
         case 'send_message':
-          final ok = await _nativeChannel.invokeMethod<bool>('sendWhatsApp', {
+          final res = await _nativeChannel.invokeMapMethod<String, dynamic>('sendWhatsApp', {
             'recipient': (params['recipient'] ?? '').toString(),
             'message': (params['message'] ?? '').toString(),
           });
-          return {'status': ok == true ? 'ok' : 'error', 'result': {'opened_whatsapp': ok == true}};
+          final ok = res?['ok'] == true;
+          final outcome = (res?['result_status'] ?? (ok ? 'opened_ui' : 'failed')).toString();
+          return {
+            'status': ok ? 'ok' : 'error',
+            'outcome': outcome,
+            'error': res?['error'],
+            'result': {
+              'status': outcome,
+              'opened_whatsapp': res?['opened_whatsapp'] == true,
+              if (res?['whatsapp_installed'] != null) 'whatsapp_installed': res?['whatsapp_installed'],
+              if (res?['missing'] != null) 'missing': res?['missing'],
+            },
+          };
         case 'navigate_to':
           final ok = await _nativeChannel.invokeMethod<bool>('navigateTo', {
             'destination': (params['destination'] ?? '').toString(),

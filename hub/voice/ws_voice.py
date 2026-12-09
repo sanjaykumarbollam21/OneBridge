@@ -22,23 +22,81 @@ from hub.security.tickets import ticket_manager
 
 router = APIRouter(tags=["voice"])
 
+_PANEL_LABELS = {
+    "wifi": "Wi-Fi",
+    "bluetooth": "Bluetooth",
+    "data": "Mobile Data",
+    "mobile_data": "Mobile Data",
+    "hotspot": "Hotspot",
+    "airplane_mode": "Airplane Mode",
+    "battery_saver": "Battery Saver",
+    "brightness": "Display",
+    "auto_rotate": "Auto-rotate",
+}
+
+
 def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, confirmed: bool = False) -> str:
-    if exec_res.get("status") != "ok":
-        return f"Command failed: {exec_res.get('error', 'unknown error')}."
     steps = exec_res.get("completed_steps") or []
-    last_data = (steps[-1].get("result", {}) or {}).get("data", {}) if steps else {}
-    if isinstance(last_data, dict):
-        if last_data.get("dialer_only") or last_data.get("action_mode") == "open_dialer_only":
-            return "Opened the dialer. Tap call to confirm."
-        if last_data.get("opened_whatsapp"):
-            return "Opened WhatsApp chat on your phone. Review and tap send."
-        if last_data.get("status_text") == "opened panel":
-            setting = last_data.get("setting", "settings")
-            return f"Opened {setting} panel."
-        if skill_name == "read_notifications" and last_data.get("summary"):
-            return str(last_data["summary"])
-    if confirmed:
-        return f"Confirmed. {skill_name} executed successfully."
+    last_res = (steps[-1].get("result", {}) or {}) if steps else exec_res
+    last_data = last_res.get("data", {}) if isinstance(last_res, dict) else {}
+    if not isinstance(last_data, dict):
+        last_data = {}
+
+    outcome = (
+        last_res.get("outcome")
+        or last_data.get("status")
+        or exec_res.get("outcome")
+        or ("failed" if exec_res.get("status") != "ok" else "done")
+    )
+    err = last_res.get("error") or exec_res.get("error")
+    missing = last_data.get("missing") or last_data.get("permission") or err
+
+    if outcome == "permission_missing":
+        what = str(missing).strip() if missing else "required permission"
+        return f"Cannot complete {skill_name}: missing permission ({what})."
+
+    if outcome == "unsupported":
+        what = str(missing).strip() if missing and str(missing).lower() != "unsupported" else skill_name
+        if "whatsapp" in what.lower() or (skill_name == "send_whatsapp" and last_data.get("whatsapp_installed") is False):
+            return "WhatsApp is not installed on your phone."
+        return f"{skill_name} is unsupported: {what} is missing or unavailable."
+
+    if outcome == "failed" or exec_res.get("status") != "ok":
+        if err and "whatsapp" in str(err).lower() and "not installed" in str(err).lower():
+            return "WhatsApp is not installed on your phone."
+        return f"Command failed: {err or 'unknown error'}."
+
+    if last_data.get("dialer_only") or last_data.get("action_mode") == "open_dialer_only":
+        return "Opened the dialer. Tap call to confirm."
+
+    if last_data.get("opened_whatsapp"):
+        return "Message is ready, tap send."
+
+    if last_data.get("status_text") == "opened panel" or (
+        skill_name == "quick_settings" and outcome == "opened_ui"
+    ):
+        raw_setting = str(last_data.get("setting", "settings")).lower()
+        label = _PANEL_LABELS.get(raw_setting, raw_setting.replace("_", " ").title())
+        return f"Opened the {label} panel, tap to switch."
+
+    if outcome == "opened_ui":
+        return f"Opened {skill_name} on {target_device}. Tap to finish."
+
+    if skill_name == "read_notifications" and last_data.get("summary"):
+        return str(last_data["summary"])
+
+    if skill_name == "quick_settings" and str(last_data.get("setting", "")).lower() == "brightness":
+        return "Brightness updated."
+
+    if last_data.get("summary"):
+        return str(last_data["summary"])
+
+    if "volume" in last_data:
+        return f"Done. Volume set to {last_data['volume']}% on {target_device}."
+
+    if last_data.get("locked") is True:
+        return f"Locked {target_device}."
+
     return f"Done. Executed {skill_name} on {target_device}."
 
 

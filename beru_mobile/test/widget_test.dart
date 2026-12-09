@@ -175,8 +175,36 @@ void main() {
 
     final bridge = BeruNativeBridgeService();
     final wa = await bridge.executeSkillAction('send_whatsapp', {'recipient': 'Mom', 'message': 'Hi'});
+    expect(wa['outcome'], 'opened_ui');
     expect(wa['result']['opened_whatsapp'], true);
-    final qs = await bridge.executeSkillAction('quick_settings', {'setting': 'wifi'});
-    expect(qs['result']['status_text'], 'opened panel');
+
+    final waMissing = await bridge.executeSkillAction('send_whatsapp', {
+      'recipient': 'Mom',
+      'message': 'Hi',
+      'whatsapp_installed': false,
+    });
+    expect(waMissing['status'], 'error');
+    expect(waMissing['outcome'], 'unsupported');
+    expect(waMissing['result']['missing'], 'WhatsApp');
+
+    for (final s in ['wifi', 'bluetooth', 'data', 'mobile_data']) {
+      final qs = await bridge.executeSkillAction('quick_settings', {'setting': s});
+      expect(qs['outcome'], 'opened_ui');
+      expect(qs['result']['status_text'], 'opened panel');
+    }
+
+    final brightDenied = await bridge.executeSkillAction('quick_settings', {'setting': 'brightness', 'value': 70});
+    expect(brightDenied['outcome'], 'permission_missing');
+    expect(brightDenied['result']['missing'], 'WRITE_SETTINGS');
+
+    final brightOk = await bridge.executeSkillAction('quick_settings', {'setting': 'brightness', 'value': 70, 'write_settings': true});
+    expect(brightOk['outcome'], 'done');
+
+    final qsUnknown = await bridge.executeSkillAction('quick_settings', {'setting': 'nfc'});
+    expect(qsUnknown['outcome'], 'unsupported');
+
+    final emergCall = await bridge.executeSkillAction('make_call', {'recipient': '112', 'dial_only': true});
+    expect(emergCall['outcome'], 'opened_ui');
+    expect(emergCall['result']['dialer_only'], true);
   });
 }

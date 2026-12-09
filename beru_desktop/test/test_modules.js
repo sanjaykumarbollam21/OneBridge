@@ -130,14 +130,29 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(searchRes.status, "ok");
   assert(openedUrl.includes("google.com/search"));
 
-  for (const setting of ["wifi", "bluetooth", "data"]) {
+  for (const setting of ["wifi", "bluetooth", "data", "mobile_data"]) {
     const qsRes = await executor.execute("quick_settings", { setting });
     assert.strictEqual(qsRes.status, "ok");
+    assert.strictEqual(qsRes.outcome, "opened_ui");
     assert.strictEqual(qsRes.result.status_text, "opened panel");
   }
 
   const dndRes = await executor.execute("toggle_dnd", { state: "on" });
-  assert.strictEqual(dndRes.result.dnd, true);
+  assert.strictEqual(dndRes.status, "ok");
+  assert.strictEqual(dndRes.outcome, "opened_ui");
+  assert.strictEqual(dndRes.result.opened_panel, "quiethours");
+
+  // Without handlers, actions must honestly return unsupported instead of faking ok
+  const noOpExecutor = new DesktopSkillExecutor();
+  const qsNoOp = await noOpExecutor.execute("quick_settings", { setting: "wifi" });
+  assert.strictEqual(qsNoOp.status, "error");
+  assert.strictEqual(qsNoOp.outcome, "unsupported");
+  const searchNoOp = await noOpExecutor.execute("web_search", { query: "Beru" });
+  assert.strictEqual(searchNoOp.status, "error");
+  assert.strictEqual(searchNoOp.outcome, "unsupported");
+  const dndNoOp = await noOpExecutor.execute("toggle_dnd", { state: "on" });
+  assert.strictEqual(dndNoOp.status, "error");
+  assert.strictEqual(dndNoOp.outcome, "unsupported");
 
   const DesktopNotificationClient = require("../notifications/notification_client");
   const notifClient = new DesktopNotificationClient();

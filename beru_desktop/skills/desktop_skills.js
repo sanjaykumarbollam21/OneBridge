@@ -28,7 +28,7 @@ class DesktopSkillExecutor {
   async execute(action, params = {}) {
     switch (action) {
       case "ping":
-        return { status: "ok", result: { pong: true, platform: "windows" } };
+        return { status: "ok", outcome: "done", result: { status: "done", pong: true, platform: "windows" } };
 
       case "lock":
       case "lock_device":
@@ -59,10 +59,16 @@ class DesktopSkillExecutor {
         else if (engine === "bing") url = `https://www.bing.com/search?q=${encoded}`;
         else if (engine === "youtube") url = `https://www.youtube.com/results?search_query=${encoded}`;
 
-        if (this.openExternal) {
-          await this.openExternal(url);
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Browser opener unavailable",
+            result: { status: "unsupported", missing: "openExternal" }
+          };
         }
-        return { status: "ok", result: { url, engine, query } };
+        await this.openExternal(url);
+        return { status: "ok", outcome: "opened_ui", result: { status: "opened_ui", url, engine, query } };
       }
 
       case "set_timer": {
@@ -74,23 +80,42 @@ class DesktopSkillExecutor {
           }
         }, Math.min(ms, 24 * 3600 * 1000));
         this.activeTimers.push(timerId);
-        return { status: "ok", result: { timer_ms: ms, label } };
+        return { status: "ok", outcome: "done", result: { status: "done", timer_ms: ms, label } };
       }
 
       case "set_reminder": {
-        const title = String(params.title || "Reminder");
-        if (this.onNotify) {
-          this.onNotify("Reminder Set", `${title}${params.time ? ` (${params.time})` : ""}`);
+        if (!this.onNotify) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Notification handler unavailable",
+            result: { status: "unsupported", missing: "onNotify" }
+          };
         }
-        return { status: "ok", result: { title, time: params.time || null } };
+        const title = String(params.title || "Reminder");
+        this.onNotify("Reminder Set", `${title}${params.time ? ` (${params.time})` : ""}`);
+        return { status: "ok", outcome: "done", result: { status: "done", title, time: params.time || null } };
       }
 
       case "toggle_dnd": {
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Windows Focus Assist control requires openExternal",
+            result: { status: "unsupported", missing: "Focus Assist settings" }
+          };
+        }
         const st = String(params.state || "toggle").toLowerCase();
         if (st === "on") this.dndEnabled = true;
         else if (st === "off") this.dndEnabled = false;
         else this.dndEnabled = !this.dndEnabled;
-        return { status: "ok", result: { dnd: this.dndEnabled } };
+        await this.openExternal("ms-settings:quiethours");
+        return {
+          status: "ok",
+          outcome: "opened_ui",
+          result: { status: "opened_ui", dnd: this.dndEnabled, opened_panel: "quiethours" }
+        };
       }
 
       case "media_control": {
@@ -117,6 +142,7 @@ class DesktopSkillExecutor {
           wifi: "ms-settings:network-wifi",
           bluetooth: "ms-settings:bluetooth",
           data: "ms-settings:network-cellular",
+          mobile_data: "ms-settings:network-cellular",
           brightness: "ms-settings:display",
           hotspot: "ms-settings:network-mobilehotspot",
           airplane_mode: "ms-settings:network-airplanemode",
@@ -124,28 +150,42 @@ class DesktopSkillExecutor {
         };
         const uri = uriMap[setting];
         if (!uri) {
-          return { status: "error", error: `Unsupported quick_settings target: ${setting}` };
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: `Unsupported quick_settings target: ${setting}`,
+            result: { status: "unsupported", missing: setting }
+          };
         }
-        if (this.openExternal) {
-          await this.openExternal(uri);
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Settings panel opener unavailable",
+            result: { status: "unsupported", missing: "openExternal" }
+          };
         }
+        await this.openExternal(uri);
         return {
           status: "ok",
-          result: { status_text: "opened panel", setting, state: params.state || "toggle" }
+          outcome: "opened_ui",
+          result: { status: "opened_ui", status_text: "opened panel", setting, state: params.state || "toggle" }
         };
       }
 
       case "find_file": {
-        if (!this.fileIndex) return { status: "error", error: "FileIndex unavailable" };
+        if (!this.fileIndex) {
+          return { status: "error", outcome: "unsupported", error: "FileIndex unavailable", result: { status: "unsupported", missing: "fileIndex" } };
+        }
         const matches = this.fileIndex.findFile(String(params.query || ""));
-        return { status: "ok", result: { matches } };
+        return { status: "ok", outcome: "done", result: { status: "done", matches } };
       }
 
       case "pc_file_and_system":
         return this._handlePcSystem(params);
 
       default:
-        return { status: "error", error: "unsupported" };
+        return { status: "error", outcome: "unsupported", error: "unsupported", result: { status: "unsupported", missing: action } };
     }
   }
 
@@ -200,9 +240,9 @@ class DesktopSkillExecutor {
     return new Promise((resolve) => {
       exec(cmd, { timeout: 8000 }, (err, stdout) => {
         if (err) {
-          resolve({ status: "error", error: err.message });
+          resolve({ status: "error", outcome: "failed", error: err.message, result: { status: "failed", error: err.message } });
         } else {
-          resolve({ status: "ok", result: { ...okData, stdout: (stdout || "").trim() } });
+          resolve({ status: "ok", outcome: "done", result: { status: "done", ...okData, stdout: (stdout || "").trim() } });
         }
       });
     });

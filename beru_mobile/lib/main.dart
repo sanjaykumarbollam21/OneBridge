@@ -632,6 +632,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       'type': 'result',
       'command_id': cmdId,
       'status': res['status'],
+      if (res['outcome'] != null) 'outcome': res['outcome'],
+      if (res['error'] != null) 'error': res['error'],
       'data': res['result'] ?? {},
     }));
   }

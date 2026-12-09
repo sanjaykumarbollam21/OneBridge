@@ -173,15 +173,78 @@ async def test_make_call_emergency_forces_dialer_only_and_whatsapp_reply_wording
     wa_reply = format_execution_reply(
         "send_whatsapp",
         "android",
-        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"opened_whatsapp": True}}}]},
+        {"status": "ok", "outcome": "opened_ui", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"opened_whatsapp": True, "status": "opened_ui"}}}]},
         confirmed=True,
     )
-    assert "Opened WhatsApp chat" in wa_reply
-    assert "sent" not in wa_reply.lower()
+    assert wa_reply == "Message is ready, tap send."
 
-    qs_reply = format_execution_reply(
+    wa_missing_reply = format_execution_reply(
+        "send_whatsapp",
+        "android",
+        {
+            "status": "failed",
+            "outcome": "unsupported",
+            "error": "WhatsApp is not installed",
+            "completed_steps": [{"result": {"status": "error", "outcome": "unsupported", "error": "WhatsApp is not installed", "data": {"status": "unsupported", "whatsapp_installed": False, "missing": "WhatsApp"}}}],
+        },
+        confirmed=True,
+    )
+    assert "WhatsApp is not installed" in wa_missing_reply
+
+    qs_wifi = format_execution_reply(
         "quick_settings",
         "android",
-        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"status_text": "opened panel", "setting": "wifi"}}}]},
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"status": "opened_ui", "status_text": "opened panel", "setting": "wifi"}}}]},
     )
-    assert "Opened wifi panel" in qs_reply
+    assert qs_wifi == "Opened the Wi-Fi panel, tap to switch."
+
+    qs_bt = format_execution_reply(
+        "quick_settings",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"status": "opened_ui", "status_text": "opened panel", "setting": "bluetooth"}}}]},
+    )
+    assert qs_bt == "Opened the Bluetooth panel, tap to switch."
+
+    qs_data = format_execution_reply(
+        "quick_settings",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"status": "opened_ui", "status_text": "opened panel", "setting": "mobile_data"}}}]},
+    )
+    assert qs_data == "Opened the Mobile Data panel, tap to switch."
+
+    bright_done = format_execution_reply(
+        "quick_settings",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "done", "data": {"status": "done", "setting": "brightness", "value": 80}}}]},
+    )
+    assert bright_done == "Brightness updated."
+
+    perm_reply = format_execution_reply(
+        "quick_settings",
+        "android",
+        {"status": "failed", "outcome": "permission_missing", "completed_steps": [{"result": {"status": "error", "outcome": "permission_missing", "error": "WRITE_SETTINGS permission missing", "data": {"status": "permission_missing", "missing": "WRITE_SETTINGS"}}}]},
+    )
+    assert "WRITE_SETTINGS" in perm_reply
+
+    unsup_reply = format_execution_reply(
+        "toggle_dnd",
+        "windows",
+        {"status": "failed", "outcome": "unsupported", "completed_steps": [{"result": {"status": "error", "outcome": "unsupported", "error": "Focus Assist unavailable", "data": {"status": "unsupported", "missing": "Focus Assist"}}}]},
+    )
+    assert "Focus Assist" in unsup_reply
+
+    failed_reply = format_execution_reply(
+        "set_timer",
+        "android",
+        {"status": "failed", "outcome": "failed", "error": "timeout"},
+    )
+    assert "timeout" in failed_reply
+
+    done_reply = format_execution_reply(
+        "set_volume",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "done", "data": {"status": "done", "volume_set": True}}}]},
+        confirmed=True,
+    )
+    assert "executed successfully" not in done_reply.lower()
+    assert done_reply.startswith("Done.")

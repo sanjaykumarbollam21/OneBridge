@@ -58,7 +58,7 @@ object BeruTelephonyActions {
         return when (setting.lowercase()) {
             "wifi" -> if (sdkInt >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
-            "data" -> if (sdkInt >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS
+            "data", "mobile_data" -> if (sdkInt >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS
             "brightness", "auto_rotate" -> Settings.ACTION_DISPLAY_SETTINGS
             "hotspot" -> Settings.ACTION_WIRELESS_SETTINGS
             "airplane_mode" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
@@ -67,17 +67,79 @@ object BeruTelephonyActions {
         }
     }
 
-    fun openQuickSettingsPanel(context: Context, setting: String): Pair<Boolean, String?> {
-        val action = quickSettingsIntentAction(setting)
-            ?: return false to "Unsupported quick_settings target: $setting"
+    fun brightnessQuickSettingsOutcome(canWriteSettings: Boolean): String {
+        return if (canWriteSettings) "done" else "permission_missing"
+    }
+
+    fun handleQuickSettings(context: Context, setting: String, value: Int? = null): Map<String, Any?> {
+        val target = setting.lowercase()
+        if (target == "brightness") {
+            val canWrite = Settings.System.canWrite(context)
+            if (!canWrite) {
+                return mapOf(
+                    "ok" to false,
+                    "result_status" to brightnessQuickSettingsOutcome(false),
+                    "missing" to "WRITE_SETTINGS",
+                    "error" to "WRITE_SETTINGS permission missing",
+                    "setting" to setting
+                )
+            }
+            return try {
+                val pct = (value ?: 60).coerceIn(0, 100)
+                val level255 = (pct * 255) / 100
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    level255
+                )
+                mapOf(
+                    "ok" to true,
+                    "result_status" to brightnessQuickSettingsOutcome(true),
+                    "setting" to "brightness",
+                    "value" to pct
+                )
+            } catch (e: Throwable) {
+                mapOf(
+                    "ok" to false,
+                    "result_status" to "failed",
+                    "error" to (e.message ?: "Failed to update brightness"),
+                    "setting" to "brightness"
+                )
+            }
+        }
+
+        val action = quickSettingsIntentAction(target)
+            ?: return mapOf(
+                "ok" to false,
+                "result_status" to "unsupported",
+                "missing" to setting,
+                "error" to "Unsupported quick_settings target: $setting",
+                "setting" to setting
+            )
         return try {
             val intent = Intent(action).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            true to null
+            mapOf(
+                "ok" to true,
+                "result_status" to "opened_ui",
+                "status_text" to "opened panel",
+                "setting" to target,
+                "error" to null
+            )
         } catch (e: Throwable) {
-            false to (e.message ?: "Failed to open settings panel")
+            mapOf(
+                "ok" to false,
+                "result_status" to "failed",
+                "error" to (e.message ?: "Failed to open settings panel"),
+                "setting" to target
+            )
         }
     }
 
@@ -336,7 +398,23 @@ object BeruTelephonyActions {
         }
     }
 
-    fun openWhatsApp(context: Context, recipient: String, message: String): Boolean {
+    fun openWhatsApp(context: Context, recipient: String, message: String): Map<String, Any?> {
+        val installed = try {
+            context.packageManager.getPackageInfo("com.whatsapp", 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+        if (!installed) {
+            return mapOf(
+                "ok" to false,
+                "opened_whatsapp" to false,
+                "whatsapp_installed" to false,
+                "result_status" to "unsupported",
+                "missing" to "WhatsApp",
+                "error" to "WhatsApp is not installed"
+            )
+        }
         val number = resolveContactNumber(context, recipient)?.replace(Regex("[^+0-9]"), "")
         val url = if (!number.isNullOrBlank()) {
             "https://wa.me/$number?text=${Uri.encode(message)}"
@@ -349,9 +427,19 @@ object BeruTelephonyActions {
         }
         return try {
             context.startActivity(intent)
-            true
-        } catch (_: Throwable) {
-            false
+            mapOf(
+                "ok" to true,
+                "opened_whatsapp" to true,
+                "whatsapp_installed" to true,
+                "result_status" to "opened_ui"
+            )
+        } catch (e: Throwable) {
+            mapOf(
+                "ok" to false,
+                "opened_whatsapp" to false,
+                "result_status" to "failed",
+                "error" to (e.message ?: "Failed to open WhatsApp")
+            )
         }
     }
 

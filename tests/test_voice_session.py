@@ -138,7 +138,7 @@ def test_voice_ws_complete_turn_flow(client):
             msg_reply = ws_voice.receive_json()
             assert msg_reply["type"] == "reply"
             assert msg_reply["speak"] is True
-            assert "Executed set_volume" in msg_reply["text"]
+            assert "50%" in msg_reply["text"]
 
             msg_done = ws_voice.receive_json()
             assert msg_done["type"] == "done"
@@ -194,10 +194,10 @@ def test_voice_ws_spoken_confirmation_flow(client):
                 "data": {"locked": True}
             })
 
-            # Phone receives confirmed reply
+            # Phone receives result-aware reply
             final_reply = ws_voice.receive_json()
             assert final_reply["type"] == "reply"
-            assert "Confirmed" in final_reply["text"]
+            assert "Locked windows." in final_reply["text"]
             assert final_reply["expect_reply"] is False
 
             done_msg = ws_voice.receive_json()
