@@ -131,8 +131,8 @@ class MainActivity : FlutterActivity() {
                     "makeCall" -> {
                         val recipient = call.argument<String>("recipient") ?: ""
                         val number = call.argument<String>("number")
-                        val (ok, err) = BeruTelephonyActions.makeCall(this, recipient, number)
-                        result.success(mapOf("ok" to ok, "error" to err))
+                        val dialOnly = call.argument<Boolean>("dial_only") ?: false
+                        result.success(BeruTelephonyActions.makeCall(this, recipient, number, dialOnly))
                     }
                     "sendSms" -> {
                         val recipient = call.argument<String>("recipient") ?: ""

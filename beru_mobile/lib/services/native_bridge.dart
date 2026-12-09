@@ -125,6 +125,17 @@ class BeruNativeBridgeService {
 
   Future<Map<String, dynamic>> executeSkillAction(String action, Map<String, dynamic> params) async {
     if (!_useAndroid) {
+      if (action == 'make_call') {
+        final dialOnly = params['dial_only'] == true;
+        return {
+          'status': 'ok',
+          'result': {
+            'called': !dialOnly,
+            'dialer_only': dialOnly,
+            'status': dialOnly ? 'opened_ui' : 'done',
+          }
+        };
+      }
       if (action == 'send_whatsapp' || action == 'send_message') {
         return {'status': 'ok', 'result': {'opened_whatsapp': true}};
       }
@@ -184,9 +195,20 @@ class BeruNativeBridgeService {
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('makeCall', {
             'recipient': (params['recipient'] ?? '').toString(),
             'number': params['number']?.toString(),
+            'dial_only': params['dial_only'] == true,
           });
           final ok = res?['ok'] == true;
-          return {'status': ok ? 'ok' : 'error', 'error': res?['error'], 'result': {'called': ok}};
+          final dialerOnly = res?['dialer_only'] == true;
+          final resStatus = (res?['result_status'] ?? (ok ? (dialerOnly ? 'opened_ui' : 'done') : 'failed')).toString();
+          return {
+            'status': ok ? 'ok' : 'error',
+            'error': res?['error'],
+            'result': {
+              'called': ok && !dialerOnly,
+              'dialer_only': dialerOnly,
+              'status': resStatus,
+            }
+          };
         case 'send_sms':
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('sendSms', {
             'recipient': (params['recipient'] ?? '').toString(),

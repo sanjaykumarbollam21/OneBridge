@@ -1,5 +1,6 @@
 package com.beru.assistant
 
+import android.content.Intent
 import android.provider.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,12 +24,24 @@ class BeruNativeTest {
 
     @Test
     fun emergencyNumbersAreBlocked() {
-        assertTrue(BeruTelephonyActions.isEmergencyNumber("112"))
-        assertTrue(BeruTelephonyActions.isEmergencyNumber("911"))
-        assertTrue(BeruTelephonyActions.isEmergencyNumber("100"))
-        assertTrue(BeruTelephonyActions.isEmergencyNumber("999"))
+        for (num in listOf("112", "911", "100", "101", "102", "108", "999")) {
+            assertTrue(BeruTelephonyActions.isEmergencyNumber(num))
+            assertTrue(BeruTelephonyActions.isEmergencyNumber("+91 $num"))
+            assertTrue(BeruTelephonyActions.isEmergencyNumber("+91-$num"))
+            assertEquals(num, BeruTelephonyActions.normalizeNumber("+91$num"))
+        }
         assertFalse(BeruTelephonyActions.isEmergencyNumber("+919876543210"))
         assertFalse(BeruTelephonyActions.isEmergencyNumber("Mom"))
+    }
+
+    @Test
+    fun callIntentActionUsesDialerForEmergencyAndDialOnly() {
+        assertEquals(Intent.ACTION_DIAL, BeruTelephonyActions.selectCallIntentAction("112", hasCallPermission = true))
+        assertEquals(Intent.ACTION_DIAL, BeruTelephonyActions.selectCallIntentAction("+91 100", hasCallPermission = true))
+        assertEquals(Intent.ACTION_DIAL, BeruTelephonyActions.selectCallIntentAction("911", hasCallPermission = true))
+        assertEquals(Intent.ACTION_DIAL, BeruTelephonyActions.selectCallIntentAction("+919876543210", hasCallPermission = true, dialOnly = true))
+        assertEquals(Intent.ACTION_DIAL, BeruTelephonyActions.selectCallIntentAction("+919876543210", hasCallPermission = false))
+        assertEquals(Intent.ACTION_CALL, BeruTelephonyActions.selectCallIntentAction("+919876543210", hasCallPermission = true, dialOnly = false))
     }
 
     @Test

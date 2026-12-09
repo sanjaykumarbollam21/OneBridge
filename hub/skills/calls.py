@@ -18,9 +18,27 @@ EMERGENCY_NUMBERS: set[str] = {
 }
 
 
+def normalize_call_number(value: str) -> str:
+    """Normalize a phone string and strip +91 / trunk zeros for emergency comparison."""
+    raw = (value or "").strip()
+    digits = re.sub(r"\D", "", raw)
+    if not digits:
+        return ""
+    if digits in EMERGENCY_NUMBERS:
+        return digits
+    no_zeros = digits.lstrip("0")
+    if no_zeros in EMERGENCY_NUMBERS:
+        return no_zeros
+    for candidate in (digits, no_zeros):
+        if candidate.startswith("91") and len(candidate) >= 5:
+            after_cc = candidate[2:].lstrip("0")
+            if after_cc in EMERGENCY_NUMBERS:
+                return after_cc
+    return digits
+
+
 def is_emergency_number(value: str) -> bool:
-    digits = re.sub(r"\D", "", value or "")
-    return digits in EMERGENCY_NUMBERS
+    return normalize_call_number(value) in EMERGENCY_NUMBERS
 
 
 class AnswerCallParams(BaseModel):

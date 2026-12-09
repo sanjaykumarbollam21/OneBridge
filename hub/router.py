@@ -152,16 +152,14 @@ class CommandRouter:
         cmd_id = command_id or f"cmd-{uuid.uuid4().hex[:8]}"
         dispatch_params = dict(params)
 
-        # Phase 8: Never auto-dial emergency numbers
+        # Phase 8 / Fix Pass: Never auto-dial emergency numbers; force dialer-only mode
         if action == "make_call":
-            from hub.skills.calls import is_emergency_number
+            from hub.skills.calls import is_emergency_number, normalize_call_number
             raw_call_target = str(dispatch_params.get("number") or dispatch_params.get("recipient") or "")
             if is_emergency_number(raw_call_target):
-                return {
-                    "command_id": cmd_id,
-                    "status": "error",
-                    "error": "Emergency numbers cannot be auto-dialed.",
-                }
+                dispatch_params["number"] = normalize_call_number(raw_call_target)
+                dispatch_params["dial_only"] = True
+                dispatch_params["action_mode"] = "open_dialer_only"
 
         # Phase 7: Read mirrored notifications directly from Hub store
         if action == "read_notifications":
@@ -268,10 +266,14 @@ class CommandRouter:
                 from hub.skills.sms import sms_rate_limiter
                 target_id = str(dispatch_params.get("number") or dispatch_params.get("recipient") or "")
                 sms_rate_limiter.record_sent(user_id, target_id)
+            res_data = dict(result.data or {})
+            if action == "make_call" and dispatch_params.get("dial_only"):
+                res_data["dialer_only"] = True
+                res_data.setdefault("status", "opened_ui")
             return {
                 "command_id": cmd_id,
                 "status": result.status,
-                "data": result.data
+                "data": res_data,
             }
         except TimeoutError:
             return {

@@ -97,20 +97,78 @@ async def test_phase8_intent_resolution_targets_and_confirmation():
 
 
 @pytest.mark.asyncio
-async def test_make_call_blocks_emergency_numbers_and_whatsapp_reply_wording():
+async def test_make_call_emergency_forces_dialer_only_and_whatsapp_reply_wording():
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from hub.registry import registry
     from hub.router import command_router
+    from hub.schemas import WSResultMessage
+    from hub.skills.calls import (
+        EMERGENCY_NUMBERS,
+        is_emergency_number,
+        normalize_call_number,
+    )
     from hub.voice.ws_voice import format_execution_reply
 
-    for emergency in ("112", "911", "100", "999"):
+    # Check required emergency numbers and +91 / trunk prefix variants
+    for num in ("112", "911", "100", "101", "102", "108", "999"):
+        assert num in EMERGENCY_NUMBERS
+        assert is_emergency_number(num)
+        assert is_emergency_number(f"+91 {num}")
+        assert is_emergency_number(f"+91-{num}")
+        assert normalize_call_number(f"+91{num}") == num
+
+    assert is_emergency_number("0112")
+    assert normalize_call_number("0112") == "112"
+    assert not is_emergency_number("+91 9876543210")
+    assert not is_emergency_number("Mom")
+
+    # Register fake online Android device and verify router forces dial_only=True
+    mock_ws = AsyncMock()
+    sent_payloads = []
+
+    async def fake_send(payload):
+        sent_payloads.append(payload)
+        if payload.get("type") == "execute":
+            asyncio.get_running_loop().call_soon(
+                lambda: asyncio.create_task(
+                    command_router.handle_result(
+                        WSResultMessage(
+                            command_id=payload["command_id"],
+                            status="ok",
+                            data={"status": "opened_ui", "dialer_only": True},
+                        )
+                    )
+                )
+            )
+
+    mock_ws.send_json = fake_send
+    await registry.register("phone-1", "u-emerg", "Pixel", "android", ["make_call"], mock_ws)
+    try:
         res = await command_router.execute_intent(
             user_id="u-emerg",
             sender_device_id="dev-1",
             target="android",
             action="make_call",
-            params={"recipient": emergency, "number": emergency},
+            params={"recipient": "+91-112", "number": "+91-112"},
         )
-        assert res["status"] == "error"
-        assert "Emergency" in res["error"]
+        assert res["status"] == "ok"
+        assert res["data"]["dialer_only"] is True
+        exec_msg = sent_payloads[-1]
+        assert exec_msg["params"]["number"] == "112"
+        assert exec_msg["params"]["dial_only"] is True
+        assert exec_msg["params"]["action_mode"] == "open_dialer_only"
+
+        dial_reply = format_execution_reply(
+            "make_call",
+            "android",
+            {"status": "ok", "completed_steps": [{"result": res}]},
+            confirmed=True,
+        )
+        assert dial_reply == "Opened the dialer. Tap call to confirm."
+    finally:
+        await registry.unregister("phone-1")
 
     wa_reply = format_execution_reply(
         "send_whatsapp",

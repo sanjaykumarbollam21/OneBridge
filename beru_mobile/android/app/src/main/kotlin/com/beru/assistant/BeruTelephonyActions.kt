@@ -28,9 +28,30 @@ object BeruTelephonyActions {
     private var flashlightOn = false
     private val EMERGENCY_NUMBERS = setOf("112", "911", "999", "100", "101", "102", "108", "181", "1091", "1098")
 
+    fun normalizeNumber(raw: String): String {
+        val digits = raw.trim().filter { it.isDigit() }
+        if (digits.isEmpty()) return ""
+        if (digits in EMERGENCY_NUMBERS) return digits
+        val noZeros = digits.trimStart('0')
+        if (noZeros in EMERGENCY_NUMBERS) return noZeros
+        for (candidate in listOf(digits, noZeros)) {
+            if (candidate.startsWith("91") && candidate.length >= 5) {
+                val afterCc = candidate.substring(2).trimStart('0')
+                if (afterCc in EMERGENCY_NUMBERS) return afterCc
+            }
+        }
+        return digits
+    }
+
     fun isEmergencyNumber(raw: String): Boolean {
-        val digits = raw.filter { it.isDigit() }
-        return digits in EMERGENCY_NUMBERS
+        return normalizeNumber(raw) in EMERGENCY_NUMBERS
+    }
+
+    fun selectCallIntentAction(numberOrRecipient: String, hasCallPermission: Boolean, dialOnly: Boolean = false): String {
+        if (dialOnly || isEmergencyNumber(numberOrRecipient)) {
+            return Intent.ACTION_DIAL
+        }
+        return if (hasCallPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL
     }
 
     fun quickSettingsIntentAction(setting: String, sdkInt: Int = Build.VERSION.SDK_INT): String? {
@@ -98,21 +119,35 @@ object BeruTelephonyActions {
         }
     }
 
-    fun makeCall(context: Context, recipient: String, number: String?): Pair<Boolean, String?> {
+    fun makeCall(context: Context, recipient: String, number: String?, dialOnly: Boolean = false): Map<String, Any?> {
         val resolved = number?.takeIf { it.isNotBlank() } ?: resolveContactNumber(context, recipient) ?: recipient
-        if (isEmergencyNumber(resolved)) {
-            return false to "Emergency numbers cannot be auto-dialed"
-        }
-        val uri = Uri.parse("tel:${Uri.encode(resolved)}")
         val hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-        val intent = Intent(if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri).apply {
+        val emergency = isEmergencyNumber(resolved)
+        val useDialOnly = dialOnly || emergency
+        val intentAction = selectCallIntentAction(resolved, hasCallPerm, useDialOnly)
+        val dialTarget = if (emergency) normalizeNumber(resolved) else resolved
+        val uri = Uri.parse("tel:${Uri.encode(dialTarget)}")
+        val intent = Intent(intentAction, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return try {
             context.startActivity(intent)
-            true to null
+            val openedDialer = intentAction == Intent.ACTION_DIAL
+            mapOf(
+                "ok" to true,
+                "error" to null,
+                "dialer_only" to openedDialer,
+                "intent_action" to intentAction,
+                "result_status" to if (openedDialer) "opened_ui" else "done"
+            )
         } catch (e: Throwable) {
-            false to (e.message ?: "Failed to initiate call")
+            mapOf(
+                "ok" to false,
+                "error" to (e.message ?: "Failed to initiate call"),
+                "dialer_only" to false,
+                "intent_action" to intentAction,
+                "result_status" to "failed"
+            )
         }
     }
 

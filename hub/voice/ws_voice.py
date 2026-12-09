@@ -28,6 +28,8 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
     steps = exec_res.get("completed_steps") or []
     last_data = (steps[-1].get("result", {}) or {}).get("data", {}) if steps else {}
     if isinstance(last_data, dict):
+        if last_data.get("dialer_only") or last_data.get("action_mode") == "open_dialer_only":
+            return "Opened the dialer. Tap call to confirm."
         if last_data.get("opened_whatsapp"):
             return "Opened WhatsApp chat on your phone. Review and tap send."
         if last_data.get("status_text") == "opened panel":
