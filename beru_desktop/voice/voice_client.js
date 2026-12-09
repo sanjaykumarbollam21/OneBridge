@@ -36,7 +36,7 @@ class DesktopVoiceClient {
         ticket = data.ticket;
       }
     } catch (e) {
-      console.error("[VoiceClient] Failed to acquire ticket:", e.message);
+      console.error("[VoiceClient] Failed to acquire ticket:", e && e.name ? e.name : "error");
     }
 
     const wsUrl = ticket ? `${this.hubUrl}/voice?ticket=${ticket}` : `${this.hubUrl}/voice`;
@@ -68,21 +68,23 @@ class DesktopVoiceClient {
   }
 
   handleControlMessage(msg) {
-    console.log("[VoiceClient] Received event:", msg && msg.type);
+    const eventType = msg ? msg.type : "unknown";
+    console.log("[VoiceClient] Received message type:", eventType);
     if (this.onEvent) this.onEvent(msg);
 
-    if (msg.type === "reply") {
+    if (eventType === "reply") {
       if (msg.speak && msg.tts === "client") {
         this.ttsPlayer.speak(msg.text);
       }
       if (msg.expect_reply) {
         console.log("[VoiceClient] Expecting reply from user, mic remains active...");
       }
-    } else if (msg.type === "done") {
+    } else if (eventType === "done") {
       this.inSession = false;
       this.audioCapture.stop();
-    } else if (msg.type === "error") {
-      console.error("[VoiceClient] Error:", msg.message);
+    } else if (eventType === "error") {
+      const errCode = msg && msg.code ? msg.code : "unknown";
+      console.error("[VoiceClient] Error type:", errCode);
       this.inSession = false;
       this.audioCapture.stop();
     }

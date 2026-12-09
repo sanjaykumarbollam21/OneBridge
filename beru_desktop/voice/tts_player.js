@@ -12,7 +12,7 @@ class TTSPlayer {
   }
 
   speak(text) {
-    console.log(`[TTSPlayer] Speaking (${String(text || "").length} chars)`);
+    console.log("[TTSPlayer] Speaking response");
     if (this.onSpeak) {
       this.onSpeak(text);
     } else if (typeof window !== "undefined" && window.speechSynthesis) {

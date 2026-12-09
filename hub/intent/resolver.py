@@ -126,6 +126,12 @@ class IntentResolver:
                                 user_id=user_id,
                             ))
                     if plan:
+                        logger.info(
+                            "Intent route=routine skill=%s confidence=%.2f text_len=%d",
+                            plan[0].skill.name,
+                            plan[0].confidence,
+                            len(raw_text),
+                        )
                         return plan
             except Exception as e:
                 logger.debug(f"Error checking routine match: {e}")
@@ -139,6 +145,12 @@ class IntentResolver:
                 sender_platform=sender_platform,
                 user_id=user_id,
                 skill_name=context_intent.skill.name
+            )
+            logger.info(
+                "Intent route=context skill=%s confidence=%.2f text_len=%d",
+                context_intent.skill.name,
+                0.95,
+                len(raw_text),
             )
             return [
                 self._build_resolved_intent(
@@ -189,10 +201,16 @@ class IntentResolver:
                         confidence=rule_match.confidence,
                         user_id=user_id,
                     )
+                    logger.info(
+                        "Intent route=rules skill=%s confidence=%.2f text_len=%d",
+                        skill.name,
+                        rule_match.confidence,
+                        len(raw_text),
+                    )
                     return [intent]
 
         # 2. LLM fallback
-        logger.info("Falling back to LLM router (chars=%d)", len(raw_text))
+        logger.info("Intent route=llm_fallback text_len=%d", len(raw_text))
         llm_steps = await llm_router.parse_intent(raw_text)
         if not llm_steps:
             # Fall back to best rule match if available
@@ -206,6 +224,12 @@ class IntentResolver:
                         sender_platform=sender_platform,
                         user_id=user_id,
                         skill_name=skill.name
+                    )
+                    logger.info(
+                        "Intent route=rules_fallback skill=%s confidence=%.2f text_len=%d",
+                        skill.name,
+                        rule_match.confidence,
+                        len(raw_text),
                     )
                     return [
                         self._build_resolved_intent(
@@ -245,6 +269,12 @@ class IntentResolver:
                 target_device=target_platform,
                 confidence=confidence,
                 user_id=user_id,
+            )
+            logger.info(
+                "Intent route=llm skill=%s confidence=%.2f text_len=%d",
+                skill.name,
+                confidence,
+                len(raw_text),
             )
             resolved_plan.append(intent)
 

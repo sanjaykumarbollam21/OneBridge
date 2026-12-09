@@ -26,6 +26,8 @@ SENSITIVE_ARG_NAMES = {
     "contact_name",
     "payload_text",
     "raw_text",
+    "msg",
+    "transcript",
 }
 
 LOGGER_METHODS = {"debug", "info", "warning", "error", "exception", "critical"}
@@ -152,8 +154,71 @@ def test_llm_fallback_does_not_log_raw_text(caplog):
     llm_orchestrator.mock_provider = mock
     canary_utterance = "CANARY_RAW_UTTERANCE_BODY_8844"
 
-    with caplog.at_level(logging.DEBUG):
-        asyncio.run(intent_resolver.resolve(f"can you somehow check {canary_utterance}", sender_platform="windows"))
+    resolver_logger = logging.getLogger("hub.intent.resolver")
+    was_disabled = resolver_logger.disabled
+    resolver_logger.disabled = False
+    resolver_logger.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.DEBUG, logger="hub.intent.resolver"):
+            asyncio.run(intent_resolver.resolve(f"can you somehow check {canary_utterance}", sender_platform="windows"))
+    finally:
+        resolver_logger.removeHandler(caplog.handler)
+        resolver_logger.disabled = was_disabled
 
     llm_orchestrator.mock_provider = None
     assert canary_utterance not in caplog.text
+    assert "route=llm_fallback" in caplog.text
+    assert "skill=web_search" in caplog.text
+    assert "confidence=0.90" in caplog.text
+    assert "text_len=" in caplog.text
+
+
+def _strip_js_strings_and_comments(src: str) -> str:
+    import re
+    no_comments = re.sub(r"//.*?$|/\*[\s\S]*?\*/", " ", src, flags=re.MULTILINE)
+    return re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`', '""', no_comments)
+
+
+def _scan_js_console_violations(src: str, filename: str = "snippet.js") -> list[str]:
+    import re
+
+    js_sensitive = {"raw_text", "text", "msg", "message", "transcript"}
+    console_call_re = re.compile(r"console\.(?:log|info|warn|error|debug)\s*\(([^;]*?)\)")
+    ident_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\b")
+    violations = []
+    for lineno, line in enumerate(src.splitlines(), start=1):
+        sanitized = _strip_js_strings_and_comments(line)
+        for match in console_call_re.finditer(sanitized):
+            args_str = match.group(1)
+            for ident in ident_re.findall(args_str):
+                if ident in js_sensitive:
+                    violations.append(f"{filename}:{lineno} logs sensitive var '{ident}'")
+    return violations
+
+
+def test_desktop_js_privacy_audit_no_sensitive_console_logging():
+    desktop_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "beru_desktop"))
+    violations = []
+
+    for root, dirs, filenames in os.walk(desktop_dir):
+        dirs[:] = [d for d in dirs if d not in ("node_modules", "test", "dist", "build")]
+        for fn in filenames:
+            if not fn.endswith(".js"):
+                continue
+            path = os.path.join(root, fn)
+            with open(path, encoding="utf-8") as f:
+                src = f.read()
+            violations.extend(_scan_js_console_violations(src, os.path.relpath(path)))
+
+    assert violations == [], f"Desktop JS privacy violations: {violations}"
+
+    # Verify the JS auditor catches all required sensitive variable names
+    for bad_var in ("raw_text", "text", "msg", "message", "transcript"):
+        caught = _scan_js_console_violations(f"console.log('evt', {bad_var});")
+        assert len(caught) == 1 and bad_var in caught[0]
+
+    # Verify Python AST auditor catches sensitive var names in logger calls
+    for bad_var in ("raw_text", "text", "msg", "message", "transcript"):
+        tree = ast.parse(f"logger.info('debug %s', {bad_var})")
+        call = tree.body[0].value
+        assert _expr_contains_sensitive_name(call.args[1]) == bad_var

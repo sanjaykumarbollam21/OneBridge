@@ -67,7 +67,7 @@ class DesktopLifecycleManager {
         autoUpdater.checkForUpdatesAndNotify();
       }, 4 * 60 * 60 * 1000); // every 4 hours
     } catch (e) {
-      console.log("electron-updater not initialized in dev mode:", e.message);
+      console.log("electron-updater not initialized in dev mode:", e && e.name ? e.name : "unavailable");
     }
   }
 

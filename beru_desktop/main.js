@@ -315,11 +315,11 @@ async function connectWebSocket() {
     });
 
     wsClient.on("error", (err) => {
-      console.error("[WS] Error:", err.message);
+      console.error("[WS] Error:", err && err.code ? err.code : "ws_error");
       handleWsDisconnect();
     });
   } catch (e) {
-    console.error("[WS] Connection attempt failed:", e.message);
+    console.error("[WS] Connection attempt failed:", e && e.code ? e.code : "ws_connect_failed");
     handleWsDisconnect();
   }
 }
