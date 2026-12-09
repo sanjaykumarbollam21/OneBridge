@@ -77,8 +77,28 @@ ttsPlayer.speak("Hello");
 assert.strictEqual(spokenText, "Hello");
 console.log("PASS: AudioCapture and TTSPlayer verified");
 
-// Test HotkeyManager primary registration & conflict fallback
+// Test HotkeyManager: primary succeeds, fallback succeeds, and both fail (user-visible warning)
 const HotkeyManager = require("../voice/hotkey");
+
+const fakeShortcutPrimaryOk = {
+  registered: [],
+  register(accel) {
+    this.registered.push(accel);
+    return true;
+  },
+  unregister() {}
+};
+const hkPrimary = new HotkeyManager(
+  { startSession() {}, endSession() {} },
+  "Super+Alt+B",
+  "CommandOrControl+Shift+Space",
+  fakeShortcutPrimaryOk
+);
+assert.strictEqual(hkPrimary.register(), true);
+assert.strictEqual(hkPrimary.conflictFallbackUsed, false);
+assert.strictEqual(hkPrimary.activeShortcut, "Super+Alt+B");
+assert.strictEqual(hkPrimary.warning, null);
+
 const fakeShortcutFailPrimary = {
   registered: [],
   register(accel) {
@@ -88,11 +108,35 @@ const fakeShortcutFailPrimary = {
   },
   unregister() {}
 };
-const hk = new HotkeyManager({ startSession() {}, endSession() {} }, "Super+Alt+B", "CommandOrControl+Shift+Space", fakeShortcutFailPrimary);
+const hk = new HotkeyManager(
+  { startSession() {}, endSession() {} },
+  "Super+Alt+B",
+  "CommandOrControl+Shift+Space",
+  fakeShortcutFailPrimary
+);
 assert.strictEqual(hk.register(), true);
 assert.strictEqual(hk.conflictFallbackUsed, true);
 assert.strictEqual(hk.activeShortcut, "CommandOrControl+Shift+Space");
-console.log("PASS: HotkeyManager conflict fallback verified");
+assert.strictEqual(hk.warning, null);
+
+let capturedWarning = null;
+const fakeShortcutAllFail = {
+  register() { return false; },
+  unregister() {}
+};
+const hkFail = new HotkeyManager(
+  { startSession() {}, endSession() {} },
+  "Super+Alt+B",
+  "CommandOrControl+Shift+Space",
+  fakeShortcutAllFail,
+  (w) => { capturedWarning = w; }
+);
+assert.strictEqual(hkFail.register(), false);
+assert.strictEqual(hkFail.activeShortcut, null);
+assert.strictEqual(hkFail.conflictFallbackUsed, false);
+assert(hkFail.warning && hkFail.warning.includes("failed"), "Should set user-visible warning");
+assert.strictEqual(capturedWarning, hkFail.warning);
+console.log("PASS: HotkeyManager primary, fallback, and failure warning verified");
 
 // Test DesktopClipboardWatcher loop prevention & 100 KB limit
 const DesktopClipboardWatcher = require("../clipboard/clipboard_watcher");

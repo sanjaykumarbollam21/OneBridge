@@ -865,9 +865,20 @@ app.whenReady().then(() => {
     }
     pushStateToRenderer();
   };
-  hotkeyManager = new HotkeyManager(voiceClient);
-  hotkeyManager.register();
-  appState.hotkeyLabel = hotkeyManager.activeShortcut || "Super+Alt+B";
+  hotkeyManager = new HotkeyManager(
+    voiceClient,
+    "Super+Alt+B",
+    "CommandOrControl+Shift+Space",
+    undefined,
+    (warnStr) => {
+      appState.lastReply = warnStr;
+      addActivity("Hotkey Warning", warnStr);
+      showNativeNotification("Beru Hotkey Warning", warnStr);
+    }
+  );
+  const hotkeyOk = hotkeyManager.register();
+  appState.hotkeyLabel = hotkeyManager.activeShortcut || (hotkeyOk ? "Super+Alt+B" : "Unavailable");
+  appState.hotkeyWarning = hotkeyManager.warning;
 
   wakeClaimClient = new DesktopWakeClaimClient({
     deviceId: appState.deviceId,

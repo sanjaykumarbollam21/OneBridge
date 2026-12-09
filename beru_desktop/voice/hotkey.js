@@ -15,19 +15,40 @@ class HotkeyManager {
     voiceClient,
     shortcut = "Super+Alt+B",
     fallbackShortcut = "CommandOrControl+Shift+Space",
-    globalShortcutImpl = electronGlobalShortcut
+    globalShortcutImpl = electronGlobalShortcut,
+    onWarning = null
   ) {
     this.voiceClient = voiceClient;
     this.shortcut = shortcut;
     this.fallbackShortcut = fallbackShortcut;
     this.globalShortcut = globalShortcutImpl;
+    this.onWarning = onWarning;
     this.activeShortcut = null;
     this.conflictFallbackUsed = false;
+    this.warning = null;
     this.isListening = false;
   }
 
+  _emitWarning(warnStr) {
+    this.warning = warnStr;
+    console.warn(warnStr);
+    if (typeof this.onWarning === "function") {
+      this.onWarning(warnStr);
+    }
+  }
+
   register() {
-    if (!this.globalShortcut) return false;
+    this.warning = null;
+    this.activeShortcut = null;
+    this.conflictFallbackUsed = false;
+
+    if (!this.globalShortcut) {
+      this._emitWarning(
+        `Global hotkey unavailable: could not register ${this.shortcut} or ${this.fallbackShortcut}.`
+      );
+      return false;
+    }
+
     let success = false;
     try {
       success = this.globalShortcut.register(this.shortcut, () => this.toggleVoice());
@@ -51,6 +72,10 @@ class HotkeyManager {
         return true;
       }
     } catch (_) {}
+
+    this._emitWarning(
+      `Global hotkey registration failed for both ${this.shortcut} and ${this.fallbackShortcut}.`
+    );
     return false;
   }
 
