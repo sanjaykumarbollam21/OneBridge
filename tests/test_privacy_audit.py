@@ -25,6 +25,7 @@ SENSITIVE_ARG_NAMES = {
     "caller_name",
     "contact_name",
     "payload_text",
+    "raw_text",
 }
 
 LOGGER_METHODS = {"debug", "info", "warning", "error", "exception", "critical"}
@@ -41,11 +42,20 @@ def _collect_hub_py_files() -> list[str]:
 
 
 def _expr_contains_sensitive_name(node: ast.AST) -> str | None:
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Name) and sub.id in SENSITIVE_ARG_NAMES:
-            return sub.id
-        if isinstance(sub, ast.Attribute) and sub.attr in SENSITIVE_ARG_NAMES:
-            return sub.attr
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "len"
+    ):
+        return None
+    for child in ast.iter_child_nodes(node):
+        bad = _expr_contains_sensitive_name(child)
+        if bad:
+            return bad
+    if isinstance(node, ast.Name) and node.id in SENSITIVE_ARG_NAMES:
+        return node.id
+    if isinstance(node, ast.Attribute) and node.attr in SENSITIVE_ARG_NAMES:
+        return node.attr
     return None
 
 
@@ -128,3 +138,22 @@ def test_e2e_canary_leak_audit(caplog):
         assert canary_notif not in serialized
 
     Base.metadata.drop_all(bind=engine)
+
+
+def test_llm_fallback_does_not_log_raw_text(caplog):
+    import asyncio
+
+    from hub.intent.resolver import intent_resolver
+    from hub.llm import MockLLMProvider, llm_orchestrator
+
+    init_skills()
+    mock = MockLLMProvider()
+    mock.set_response({"skill": "web_search", "params": {"query": "weather"}, "target": "self", "confidence": 0.9})
+    llm_orchestrator.mock_provider = mock
+    canary_utterance = "CANARY_RAW_UTTERANCE_BODY_8844"
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(intent_resolver.resolve(f"can you somehow check {canary_utterance}", sender_platform="windows"))
+
+    llm_orchestrator.mock_provider = None
+    assert canary_utterance not in caplog.text

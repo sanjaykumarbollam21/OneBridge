@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -11,6 +12,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'package:beru_mobile/clipboard/clipboard_action.dart';
+import 'package:beru_mobile/files/transfer_client.dart';
+import 'package:beru_mobile/handover/handover_client.dart';
 import 'package:beru_mobile/l10n/beru_localizations.dart';
 import 'package:beru_mobile/screens/onboarding_screen.dart';
 import 'package:beru_mobile/services/native_bridge.dart';
@@ -153,6 +157,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   // Native & WS
   final BeruNativeBridgeService _nativeBridge = BeruNativeBridgeService();
+  late final MobileClipboardAction _clipboardAction;
+  late final MobileHandoverClient _handoverClient;
   WebSocketChannel? _channel;
   bool _shouldReconnect = false;
   int _reconnectAttempts = 0;
@@ -166,6 +172,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
   @override
   void initState() {
     super.initState();
+    _clipboardAction = MobileClipboardAction(
+      sendWsMessage: (jsonMap) => _channel?.sink.add(jsonEncode(jsonMap)),
+      deviceId: _deviceId,
+    );
+    _handoverClient = MobileHandoverClient(
+      sendWsMessage: (jsonMap) => _channel?.sink.add(jsonEncode(jsonMap)),
+      deviceId: _deviceId,
+    );
     _loadStoredCredentials();
     _nativeBridge.listenEvents(_handleNativeEvent);
   }
@@ -199,6 +213,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
         _hubUrlController.text = _hubUrl;
         _deviceToken = savedToken?.trim() ?? '';
         _deviceId = savedId?.trim() ?? '';
+        _clipboardAction.deviceId = _deviceId;
+        _handoverClient.deviceId = _deviceId;
         _initializing = false;
         _orbState = _deviceToken.isEmpty ? BeruOrbState.disabled : BeruOrbState.idle;
       });
@@ -297,6 +313,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _hubUrlController.text = hubUrl;
       _deviceToken = token;
       _deviceId = deviceId;
+      _clipboardAction.deviceId = deviceId;
+      _handoverClient.deviceId = deviceId;
       _deviceRevoked = false;
       _orbState = BeruOrbState.idle;
     });
@@ -484,14 +502,57 @@ class _BeruHomePageState extends State<BeruHomePage> {
             setState(() => _commandStatus = status);
           } else {
             final err = msg['error']?.toString();
+            final dataMap = msg['data'] as Map<String, dynamic>?;
+            final steps = (dataMap?['completed_steps'] as List?) ?? const [];
+            final lastStepData = steps.isNotEmpty
+                ? ((steps.last as Map)['result']?['data'] as Map?)
+                : null;
+            String replyText;
+            if (status != 'ok') {
+              replyText = err ?? 'Command $status';
+            } else if (lastStepData?['opened_whatsapp'] == true) {
+              replyText = 'Opened WhatsApp chat. Tap send on your phone.';
+            } else if (lastStepData?['status_text'] == 'opened panel') {
+              replyText = 'Opened ${lastStepData?['setting'] ?? 'settings'} panel.';
+            } else if (lastStepData?['summary'] != null) {
+              replyText = lastStepData!['summary'].toString();
+            } else {
+              replyText = 'Action completed.';
+            }
             setState(() {
               _orbState = status == 'ok' ? BeruOrbState.executing : BeruOrbState.error;
-              _assistantReply = status == 'ok' ? 'Action completed.' : (err ?? 'Command $status');
+              _assistantReply = replyText;
             });
             _addActivity('Command', _assistantReply);
             Timer(const Duration(seconds: 2), () {
               if (mounted) setState(() => _orbState = BeruOrbState.idle);
             });
+          }
+          break;
+        case 'clipboard_push':
+          _clipboardAction.handleIncomingClipboardPush(msg);
+          final clipText = msg['text']?.toString();
+          if (clipText != null && clipText.isNotEmpty) {
+            Clipboard.setData(ClipboardData(text: clipText));
+            _addActivity('Clipboard', 'Synced from paired device');
+          }
+          break;
+        case 'file_ready':
+          _handleIncomingFileReady(msg);
+          break;
+        case 'handover_request':
+          _handoverClient.handleHandoverRequest(msg);
+          final hoId = msg['handover_id']?.toString();
+          if (hoId != null && hoId.isNotEmpty) {
+            _handoverClient.acceptHandover(hoId);
+          }
+          break;
+        case 'handover_state':
+          _handoverClient.handleHandoverState(msg);
+          final stateObj = msg['state'] as Map<String, dynamic>?;
+          final url = stateObj?['url']?.toString();
+          if (url != null && url.isNotEmpty) {
+            _nativeBridge.openUrl(url);
           }
           break;
         case 'execute':
@@ -529,6 +590,35 @@ class _BeruHomePageState extends State<BeruHomePage> {
       'status': res['status'],
       'error': res['error'],
     }));
+  }
+
+  Future<void> _handleIncomingFileReady(Map<String, dynamic> msg) async {
+    if (_hubUrl.isEmpty || _deviceToken.isEmpty) return;
+    try {
+      final transferClient = MobileTransferClient(
+        hubBaseUrl: _hubUrl,
+        deviceToken: _deviceToken,
+      );
+      final file = await transferClient.downloadAndVerifyFile(
+        transferId: msg['transfer_id'].toString(),
+        expectedSha256: msg['sha256'].toString(),
+        fileName: msg['name'].toString(),
+      );
+      _addActivity('File Received', '${msg['name']} saved to ${file.path}');
+    } catch (e) {
+      _addActivity('File Transfer Failed', e.toString());
+    }
+  }
+
+  Future<void> _pushLocalClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.isEmpty) {
+      _showSnack('Clipboard is empty');
+      return;
+    }
+    _clipboardAction.pushCurrentClipboard(text);
+    _addActivity('Clipboard', 'Pushed to paired devices');
   }
 
   Future<void> _handleExecuteCommand(Map<String, dynamic> msg) async {
@@ -1003,6 +1093,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
               _quickChip(palette, 'Set volume to 50'),
               _quickChip(palette, 'Take a screenshot'),
               _quickChip(palette, 'Read my notifications'),
+              ActionChip(
+                backgroundColor: palette.surface,
+                side: BorderSide(color: palette.border),
+                label: Text('Sync Clipboard', style: TextStyle(color: palette.textPrimary)),
+                onPressed: _pushLocalClipboard,
+              ),
             ],
           ),
           const SizedBox(height: 14),

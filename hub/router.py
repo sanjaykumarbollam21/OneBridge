@@ -152,6 +152,44 @@ class CommandRouter:
         cmd_id = command_id or f"cmd-{uuid.uuid4().hex[:8]}"
         dispatch_params = dict(params)
 
+        # Phase 8: Never auto-dial emergency numbers
+        if action == "make_call":
+            from hub.skills.calls import is_emergency_number
+            raw_call_target = str(dispatch_params.get("number") or dispatch_params.get("recipient") or "")
+            if is_emergency_number(raw_call_target):
+                return {
+                    "command_id": cmd_id,
+                    "status": "error",
+                    "error": "Emergency numbers cannot be auto-dialed.",
+                }
+
+        # Phase 7: Read mirrored notifications directly from Hub store
+        if action == "read_notifications":
+            from hub.notifications.store import notification_store
+            app_filter = str(dispatch_params.get("app_name") or "").strip().lower()
+            limit = int(dispatch_params.get("limit") or 5)
+            items = notification_store.list_for_user(user_id, include_dismissed=False, limit=50)
+            if app_filter:
+                items = [
+                    n for n in items
+                    if app_filter in n.app_name.lower() or app_filter in n.package_name.lower()
+                ]
+            items = items[:limit]
+            if not items:
+                summary = "You have no mirrored notifications."
+            else:
+                parts = [f"{n.app_name} from {n.title or 'notification'}" for n in items]
+                summary = f"You have {len(items)} notification(s): " + "; ".join(parts) + "."
+            return {
+                "command_id": cmd_id,
+                "status": "ok",
+                "data": {
+                    "count": len(items),
+                    "summary": summary,
+                    "notifications": [n.model_dump() for n in items],
+                },
+            }
+
         # Phase 7: Enforce SMS rate limits, short-code blocking, and E.164 normalization
         if action == "send_sms":
             from hub.skills.sms import normalize_e164, sms_rate_limiter

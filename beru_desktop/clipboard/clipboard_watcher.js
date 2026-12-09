@@ -4,7 +4,13 @@
  * and broadcasts updates via WebSocket with loop prevention.
  */
 
-const { clipboard } = require("electron");
+let clipboard = {
+  readText: () => "",
+  writeText: () => {}
+};
+try {
+  ({ clipboard } = require("electron"));
+} catch (_) {}
 const crypto = require("crypto");
 
 class DesktopClipboardWatcher {
@@ -26,31 +32,37 @@ class DesktopClipboardWatcher {
     if (!this.autoSyncEnabled) return;
 
     try {
-      const text = clipboard.readText();
-      if (!text || text.length === 0) return;
+      this.onClipboardChanged(clipboard.readText());
+    } catch (e) {
+      // Ignore clipboard read errors
+    }
+  }
 
-      const bytes = Buffer.from(text, "utf-8");
-      if (bytes.length > 102400) {
-        // Skip items exceeding 100 KB
-        return;
-      }
+  onClipboardChanged(text) {
+    if (!this.autoSyncEnabled) return;
+    if (!text || text.length === 0) return;
 
-      const hash = crypto.createHash("sha256").update(bytes).digest("hex");
+    const bytes = Buffer.from(text, "utf-8");
+    if (bytes.length > 102400) {
+      // Skip items exceeding 100 KB
+      return;
+    }
 
-      // Loop prevention: do not re-send clip just received or already sent
-      if (hash === this.lastReceivedHash || hash === this.lastSentHash) {
-        return;
-      }
+    const hash = crypto.createHash("sha256").update(bytes).digest("hex");
 
-      this.lastSentHash = hash;
+    // Loop prevention: do not re-send clip just received or already sent
+    if (hash === this.lastReceivedHash || hash === this.lastSentHash) {
+      return;
+    }
+
+    this.lastSentHash = hash;
+    if (this.wsClient && typeof this.wsClient.send === "function") {
       this.wsClient.send(JSON.stringify({
         type: "clipboard_update",
         hash: hash,
         text: text,
         origin_device: this.deviceId
       }));
-    } catch (e) {
-      // Ignore clipboard read errors
     }
   }
 

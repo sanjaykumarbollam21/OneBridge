@@ -11,7 +11,7 @@ typedef SendWsJson = void Function(Map<String, dynamic> json);
 
 class MobileClipboardAction {
   final SendWsJson sendWsMessage;
-  final String deviceId;
+  String deviceId;
   String? _lastReceivedHash;
 
   MobileClipboardAction({

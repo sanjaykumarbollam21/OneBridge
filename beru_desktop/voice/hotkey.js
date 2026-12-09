@@ -3,23 +3,34 @@
  * UX_SPEC Section 7: Defaults to Super+Alt+B (Win+Alt+B) with conflict fallback to CommandOrControl+Shift+Space.
  */
 
-const { globalShortcut } = require("electron");
+let electronGlobalShortcut = null;
+try {
+  ({ globalShortcut: electronGlobalShortcut } = require("electron"));
+} catch (_) {
+  electronGlobalShortcut = null;
+}
 
 class HotkeyManager {
-  constructor(voiceClient, shortcut = "Super+Alt+B", fallbackShortcut = "CommandOrControl+Shift+Space") {
+  constructor(
+    voiceClient,
+    shortcut = "Super+Alt+B",
+    fallbackShortcut = "CommandOrControl+Shift+Space",
+    globalShortcutImpl = electronGlobalShortcut
+  ) {
     this.voiceClient = voiceClient;
     this.shortcut = shortcut;
     this.fallbackShortcut = fallbackShortcut;
+    this.globalShortcut = globalShortcutImpl;
     this.activeShortcut = null;
     this.conflictFallbackUsed = false;
     this.isListening = false;
   }
 
   register() {
-    if (!globalShortcut) return false;
+    if (!this.globalShortcut) return false;
     let success = false;
     try {
-      success = globalShortcut.register(this.shortcut, () => this.toggleVoice());
+      success = this.globalShortcut.register(this.shortcut, () => this.toggleVoice());
     } catch (_) {
       success = false;
     }
@@ -33,7 +44,7 @@ class HotkeyManager {
 
     console.warn(`Hotkey ${this.shortcut} conflicted; falling back to ${this.fallbackShortcut}`);
     try {
-      const fbSuccess = globalShortcut.register(this.fallbackShortcut, () => this.toggleVoice());
+      const fbSuccess = this.globalShortcut.register(this.fallbackShortcut, () => this.toggleVoice());
       if (fbSuccess) {
         this.activeShortcut = this.fallbackShortcut;
         this.conflictFallbackUsed = true;
@@ -59,8 +70,8 @@ class HotkeyManager {
   }
 
   unregister() {
-    if (globalShortcut && this.activeShortcut) {
-      globalShortcut.unregister(this.activeShortcut);
+    if (this.globalShortcut && this.activeShortcut) {
+      this.globalShortcut.unregister(this.activeShortcut);
     }
   }
 }

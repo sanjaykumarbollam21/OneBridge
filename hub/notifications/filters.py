@@ -51,15 +51,51 @@ OTP_PATTERNS: tuple[re.Pattern[str], ...] = (
 class NotificationFilter:
     """
     Default-deny notification filter with hard-blocked banking/authenticator exclusions
-    and OTP/2FA content filtering.
+    and OTP/2FA content filtering. Persists opt-in allowlists in SQLite when available.
     """
 
     def __init__(self):
         # user_id -> set of explicitly allowed Android package names
         self._allowlists: dict[str, set[str]] = {}
 
+    def _persist(self, user_id: str) -> None:
+        try:
+            from hub.db import NotificationAllowlist, SessionLocal, User, utcnow
+            with SessionLocal() as db:
+                if not db.get(User, user_id):
+                    return
+                pkgs = sorted(self._allowlists.get(user_id, set()))
+                rec = db.get(NotificationAllowlist, user_id)
+                if rec:
+                    rec.packages = pkgs
+                    rec.updated_at = utcnow()
+                else:
+                    db.add(NotificationAllowlist(user_id=user_id, packages=pkgs))
+                db.commit()
+        except Exception:
+            pass
+
+    def _load_if_missing(self, user_id: str) -> set[str]:
+        if user_id in self._allowlists:
+            return self._allowlists[user_id]
+        try:
+            from hub.db import NotificationAllowlist, SessionLocal
+            with SessionLocal() as db:
+                rec = db.get(NotificationAllowlist, user_id)
+                if rec and isinstance(rec.packages, list):
+                    loaded = {
+                        str(p).strip()
+                        for p in rec.packages
+                        if p and not self.is_hard_blocked_package(str(p))
+                    }
+                    self._allowlists[user_id] = loaded
+                    return loaded
+        except Exception:
+            pass
+        return set()
+
     def get_allowlist(self, user_id: str) -> list[str]:
-        return sorted(self._allowlists.get(user_id, set()))
+        return sorted(self._load_if_missing(user_id))
 
     def set_allowlist(self, user_id: str, packages: list[str]) -> list[str]:
         cleaned: set[str] = set()
@@ -68,24 +104,39 @@ class NotificationFilter:
             if p and not self.is_hard_blocked_package(p):
                 cleaned.add(p)
         self._allowlists[user_id] = cleaned
+        self._persist(user_id)
         return sorted(cleaned)
 
     def allow_package(self, user_id: str, package_name: str) -> bool:
         p = (package_name or "").strip()
         if not p or self.is_hard_blocked_package(p):
             return False
-        self._allowlists.setdefault(user_id, set()).add(p)
+        current = self._load_if_missing(user_id)
+        current.add(p)
+        self._allowlists[user_id] = current
+        self._persist(user_id)
         return True
 
     def remove_package(self, user_id: str, package_name: str) -> bool:
-        pkgs = self._allowlists.get(user_id)
-        if not pkgs or package_name not in pkgs:
+        pkgs = self._load_if_missing(user_id)
+        if package_name not in pkgs:
             return False
         pkgs.discard(package_name)
+        self._allowlists[user_id] = pkgs
+        self._persist(user_id)
         return True
 
     def clear_user(self, user_id: str) -> None:
         self._allowlists.pop(user_id, None)
+        try:
+            from hub.db import NotificationAllowlist, SessionLocal
+            with SessionLocal() as db:
+                rec = db.get(NotificationAllowlist, user_id)
+                if rec:
+                    db.delete(rec)
+                    db.commit()
+        except Exception:
+            pass
 
     @staticmethod
     def is_hard_blocked_package(package_name: str) -> bool:
@@ -109,7 +160,7 @@ class NotificationFilter:
             return False, "invalid"
         if self.is_hard_blocked_package(pkg):
             return False, "blocked_app"
-        allowed = self._allowlists.get(user_id, set())
+        allowed = self._load_if_missing(user_id)
         if pkg not in allowed:
             return False, "not_allowlisted"
         if self.contains_otp(title, body):

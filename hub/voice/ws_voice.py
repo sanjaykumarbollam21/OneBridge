@@ -22,6 +22,24 @@ from hub.security.tickets import ticket_manager
 
 router = APIRouter(tags=["voice"])
 
+def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, confirmed: bool = False) -> str:
+    if exec_res.get("status") != "ok":
+        return f"Command failed: {exec_res.get('error', 'unknown error')}."
+    steps = exec_res.get("completed_steps") or []
+    last_data = (steps[-1].get("result", {}) or {}).get("data", {}) if steps else {}
+    if isinstance(last_data, dict):
+        if last_data.get("opened_whatsapp"):
+            return "Opened WhatsApp chat on your phone. Review and tap send."
+        if last_data.get("status_text") == "opened panel":
+            setting = last_data.get("setting", "settings")
+            return f"Opened {setting} panel."
+        if skill_name == "read_notifications" and last_data.get("summary"):
+            return str(last_data["summary"])
+    if confirmed:
+        return f"Confirmed. {skill_name} executed successfully."
+    return f"Done. Executed {skill_name} on {target_device}."
+
+
 @router.websocket("/voice")
 async def voice_websocket_endpoint(
     websocket: WebSocket,
@@ -147,7 +165,12 @@ async def voice_websocket_endpoint(
                         sender_device_id=device_id,
                         plan=plan
                     )
-                    reply_msg = f"Confirmed. {record.intent.skill.name} executed successfully."
+                    reply_msg = format_execution_reply(
+                        record.intent.skill.name,
+                        record.intent.target_device,
+                        exec_res,
+                        confirmed=True,
+                    )
                 else:
                     reply_msg = f"Could not confirm: {msg}"
                 session.clear_pending()
@@ -218,10 +241,12 @@ async def voice_websocket_endpoint(
                     sender_device_id=device_id,
                     plan=turn_result.plan or [intent]
                 )
-                if exec_res.get("status") == "ok":
-                    reply_msg = f"Done. Executed {intent.skill.name} on {intent.target_device}."
-                else:
-                    reply_msg = f"Command failed: {exec_res.get('error', 'unknown error')}."
+                reply_msg = format_execution_reply(
+                    intent.skill.name,
+                    intent.target_device,
+                    exec_res,
+                    confirmed=False,
+                )
                 await send_spoken_reply(reply_msg, expect_reply=False)
                 return
 

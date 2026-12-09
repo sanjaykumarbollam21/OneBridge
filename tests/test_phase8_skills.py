@@ -56,6 +56,8 @@ def test_yaml_patterns_loaded():
         ("turn on do not disturb", "toggle_dnd", {"state": "on"}),
         ("dnd band karo", "toggle_dnd", {"state": "off"}),
         ("turn on wifi", "quick_settings", {"setting": "wifi", "state": "on"}),
+        ("turn on mobile data", "quick_settings", {"setting": "data", "state": "on"}),
+        ("mobile data off karo", "quick_settings", {"setting": "data", "state": "off"}),
         ("set brightness to 75", "quick_settings", {"setting": "brightness", "value": 75}),
         ("pause music", "media_control", {"command": "pause"}),
         ("agla gaana", "media_control", {"command": "next"}),
@@ -92,3 +94,36 @@ async def test_phase8_intent_resolution_targets_and_confirmation():
     res_nav = await intent_resolver.resolve("navigate to MG Road", sender_platform="windows")
     assert len(res_nav) == 1
     assert res_nav[0].target_platform == "android"
+
+
+@pytest.mark.asyncio
+async def test_make_call_blocks_emergency_numbers_and_whatsapp_reply_wording():
+    from hub.router import command_router
+    from hub.voice.ws_voice import format_execution_reply
+
+    for emergency in ("112", "911", "100", "999"):
+        res = await command_router.execute_intent(
+            user_id="u-emerg",
+            sender_device_id="dev-1",
+            target="android",
+            action="make_call",
+            params={"recipient": emergency, "number": emergency},
+        )
+        assert res["status"] == "error"
+        assert "Emergency" in res["error"]
+
+    wa_reply = format_execution_reply(
+        "send_whatsapp",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"opened_whatsapp": True}}}]},
+        confirmed=True,
+    )
+    assert "Opened WhatsApp chat" in wa_reply
+    assert "sent" not in wa_reply.lower()
+
+    qs_reply = format_execution_reply(
+        "quick_settings",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"status_text": "opened panel", "setting": "wifi"}}}]},
+    )
+    assert "Opened wifi panel" in qs_reply

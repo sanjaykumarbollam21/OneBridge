@@ -5,7 +5,7 @@
  * Single WebSocket router multiplexes commands, notifications, calls, clipboard, wake, and handover.
  */
 
-const { app, BrowserWindow, ipcMain, safeStorage, shell, Notification, clipboard } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, Notification, clipboard, screen } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -52,6 +52,7 @@ const WINDOWS_CAPABILITIES = [
 ];
 
 let mainWindow = null;
+let overlayWindow = null;
 let wsClient = null;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
@@ -212,8 +213,50 @@ function buildRendererState() {
 }
 
 function pushStateToRenderer() {
+  const snapshot = buildRendererState();
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send("beru:state-changed", buildRendererState());
+    mainWindow.webContents.send("beru:state-changed", snapshot);
+  }
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.webContents.send("beru:state-changed", snapshot);
+  }
+}
+
+function showOverlayWindow() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) {
+    const disp = screen.getPrimaryDisplay();
+    const w = 440, h = 170;
+    const x = Math.round((disp.workAreaSize.width - w) / 2);
+    const y = Math.max(20, disp.workAreaSize.height - h - 24);
+    overlayWindow = new BrowserWindow({
+      width: w,
+      height: h,
+      x,
+      y,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      resizable: false,
+      skipTaskbar: true,
+      show: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        preload: path.join(__dirname, "preload.js")
+      }
+    });
+    overlayWindow.loadFile(path.join(__dirname, "renderer", "overlay.html"));
+    overlayWindow.on("closed", () => { overlayWindow = null; });
+  }
+  if (!overlayWindow.isVisible()) {
+    overlayWindow.showInactive();
+  }
+}
+
+function hideOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
+    overlayWindow.hide();
   }
 }
 
@@ -325,11 +368,16 @@ function handleWsMessage(raw) {
       pushStateToRenderer();
     } else if (type === "call_state") {
       callOverlay.handleCallState(msg);
-      if (msg.state === "ringing" && Notification.isSupported()) {
-        new Notification({
-          title: "Incoming Call",
-          body: msg.caller_display || "Incoming call on phone"
-        }).show();
+      if (msg.state === "ringing") {
+        showOverlayWindow();
+        if (Notification.isSupported()) {
+          new Notification({
+            title: "Incoming Call",
+            body: msg.caller_display || "Incoming call on phone"
+          }).show();
+        }
+      } else if (msg.state === "ended") {
+        hideOverlayWindow();
       }
       pushStateToRenderer();
     } else if (type === "call_action_status") {
@@ -357,8 +405,22 @@ function handleWsMessage(raw) {
         appState.commandStatus = msg.status || "unknown";
       } else {
         const ok = msg.status === "ok";
+        const steps = (msg.data && msg.data.completed_steps) || [];
+        const lastStepData = steps.length ? ((steps[steps.length - 1].result || {}).data || {}) : {};
+        let replyText;
+        if (!ok) {
+          replyText = msg.error || `Command ${msg.status}`;
+        } else if (lastStepData.opened_whatsapp) {
+          replyText = "Opened WhatsApp chat on phone. Tap send to complete.";
+        } else if (lastStepData.status_text === "opened panel") {
+          replyText = `Opened ${lastStepData.setting || "settings"} panel.`;
+        } else if (lastStepData.summary) {
+          replyText = String(lastStepData.summary);
+        } else {
+          replyText = "Action completed.";
+        }
         appState.orbState = ok ? "executing" : "error";
-        appState.lastReply = ok ? "Action completed." : (msg.error || `Command ${msg.status}`);
+        appState.lastReply = replyText;
         addActivity("Command", appState.lastReply);
         setTimeout(() => {
           appState.orbState = "idle";
@@ -672,9 +734,28 @@ ipcMain.handle("beru:toggle-voice", () => {
   if (hotkeyManager) {
     hotkeyManager.toggleVoice();
     appState.orbState = hotkeyManager.isListening ? "listening" : "thinking";
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("beru:audio-control", hotkeyManager.isListening);
+    }
+    if (hotkeyManager.isListening) showOverlayWindow();
     pushStateToRenderer();
   }
   return { ok: true };
+});
+
+ipcMain.handle("beru:hide-overlay", () => {
+  hideOverlayWindow();
+  return { ok: true };
+});
+
+ipcMain.on("beru:audio-chunk", (event, arrayBuffer) => {
+  if (audioCapture && arrayBuffer) {
+    const buf = Buffer.from(arrayBuffer);
+    audioCapture.pushChunk(buf);
+    if (appState.wakeWordEnabled && wakeWordDetector) {
+      wakeWordDetector.processAudioChunk(buf);
+    }
+  }
 });
 
 ipcMain.handle("beru:toggle-clipboard", (event, enabled) => {
@@ -686,6 +767,9 @@ ipcMain.handle("beru:toggle-clipboard", (event, enabled) => {
 ipcMain.handle("beru:toggle-wake-word", (event, enabled) => {
   appState.wakeWordEnabled = !!enabled;
   if (wakeWordDetector) wakeWordDetector.setEnabled(appState.wakeWordEnabled);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("beru:audio-control", appState.wakeWordEnabled);
+  }
   pushStateToRenderer();
   return { ok: true };
 });
@@ -751,10 +835,35 @@ app.whenReady().then(() => {
   clipboardWatcher = new DesktopClipboardWatcher(wsWrapper, appState.deviceId);
   handoverClient = new DesktopHandoverClient(wsWrapper, appState.deviceId);
   audioCapture = new AudioCapture();
-  ttsPlayer = new TTSPlayer();
+  ttsPlayer = new TTSPlayer({
+    onSpeak: (text) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("beru:speak-tts", text);
+      }
+    },
+    onPlayChunk: (chunk) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("beru:play-pcm", chunk);
+      }
+    }
+  });
 
   const token = loadToken();
   voiceClient = new DesktopVoiceClient(appState.hubUrl || "http://127.0.0.1:8000", token || "", audioCapture, ttsPlayer);
+  voiceClient.onEvent = (msg) => {
+    if (msg.type === "final_transcript") appState.lastTranscript = msg.text || "";
+    else if (msg.type === "reply") { appState.lastReply = msg.text || ""; appState.orbState = "speaking"; }
+    else if (msg.type === "done") {
+      appState.orbState = "idle";
+      if (hotkeyManager) hotkeyManager.reset();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("beru:audio-control", false);
+    } else if (msg.type === "error") {
+      appState.orbState = "error";
+      appState.lastReply = msg.message || "Voice error";
+      if (hotkeyManager) hotkeyManager.reset();
+    }
+    pushStateToRenderer();
+  };
   hotkeyManager = new HotkeyManager(voiceClient);
   hotkeyManager.register();
   appState.hotkeyLabel = hotkeyManager.activeShortcut || "Super+Alt+B";

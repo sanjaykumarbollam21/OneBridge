@@ -1,6 +1,6 @@
 /**
  * Unit test for Beru Desktop modules.
- * Verifies module exports, instantiation, and basic behavior.
+ * Verifies module exports, instantiation, and core behaviors.
  */
 
 const assert = require("assert");
@@ -38,12 +38,22 @@ assert.strictEqual(sentMsgs.length, 1);
 assert.strictEqual(sentMsgs[0].type, "handover_accept");
 console.log("PASS: DesktopHandoverClient verified");
 
-// Test WakeWord & WakeClaimClient
+// Test WakeWord & WakeClaimClient (including PCM frame scoring)
 const { DesktopWakeWordDetector } = require("../wake/wake_word");
-const wakeWord = new DesktopWakeWordDetector({ enabled: false });
+let wakeEvents = 0;
+const wakeWord = new DesktopWakeWordDetector({
+  enabled: false,
+  detectorFn: (_chunk, level) => (level > 0.1 ? 0.91 : 0.1),
+  onDetected: () => { wakeEvents++; }
+});
 assert.strictEqual(wakeWord.enabled, false);
 wakeWord.setEnabled(true);
 assert.strictEqual(wakeWord.enabled, true);
+const pcmBuf = Buffer.alloc(64);
+for (let i = 0; i < pcmBuf.length; i += 2) pcmBuf.writeInt16LE(12000, i);
+const wakeRes = wakeWord.processAudioChunk(pcmBuf);
+assert(wakeRes && wakeRes.detectorScore >= 0.9);
+assert.strictEqual(wakeEvents, 1);
 
 const { DesktopWakeClaimClient } = require("../wake/wake_claim_client");
 const wakeClaimClient = new DesktopWakeClaimClient({
@@ -59,10 +69,44 @@ const AudioCapture = require("../voice/audio_capture");
 const audioCapture = new AudioCapture();
 assert.strictEqual(audioCapture.sampleRate, 16000);
 
+let spokenText = "";
 const TTSPlayer = require("../voice/tts_player");
-const ttsPlayer = new TTSPlayer();
+const ttsPlayer = new TTSPlayer({ onSpeak: (t) => { spokenText = t; } });
 assert.strictEqual(ttsPlayer.isPlaying, false);
+ttsPlayer.speak("Hello");
+assert.strictEqual(spokenText, "Hello");
 console.log("PASS: AudioCapture and TTSPlayer verified");
+
+// Test HotkeyManager primary registration & conflict fallback
+const HotkeyManager = require("../voice/hotkey");
+const fakeShortcutFailPrimary = {
+  registered: [],
+  register(accel) {
+    if (accel === "Super+Alt+B") return false;
+    this.registered.push(accel);
+    return true;
+  },
+  unregister() {}
+};
+const hk = new HotkeyManager({ startSession() {}, endSession() {} }, "Super+Alt+B", "CommandOrControl+Shift+Space", fakeShortcutFailPrimary);
+assert.strictEqual(hk.register(), true);
+assert.strictEqual(hk.conflictFallbackUsed, true);
+assert.strictEqual(hk.activeShortcut, "CommandOrControl+Shift+Space");
+console.log("PASS: HotkeyManager conflict fallback verified");
+
+// Test DesktopClipboardWatcher loop prevention & 100 KB limit
+const DesktopClipboardWatcher = require("../clipboard/clipboard_watcher");
+const crypto = require("crypto");
+const clipMsgs = [];
+const clipWatcher = new DesktopClipboardWatcher({ send: (m) => clipMsgs.push(JSON.parse(m)) }, "test-pc");
+clipWatcher.onClipboardChanged("hello world");
+assert.strictEqual(clipMsgs.length, 1);
+const phoneHash = crypto.createHash("sha256").update(Buffer.from("from phone", "utf-8")).digest("hex");
+clipWatcher.handleIncomingClipboardPush({ text: "from phone", hash: phoneHash, from_device: "phone" });
+clipWatcher.onClipboardChanged("from phone"); // same text/hash suppressed by loop prevention
+clipWatcher.onClipboardChanged("x".repeat(120 * 1024)); // oversize ignored
+assert.strictEqual(clipMsgs.length, 1);
+console.log("PASS: DesktopClipboardWatcher verified");
 
 // Test PersonalizationViewController
 const { PersonalizationViewController } = require("../settings/personalization_view");
@@ -85,6 +129,12 @@ console.log("PASS: PersonalizationViewController verified");
   const searchRes = await executor.execute("web_search", { query: "Beru Assistant", engine: "google" });
   assert.strictEqual(searchRes.status, "ok");
   assert(openedUrl.includes("google.com/search"));
+
+  for (const setting of ["wifi", "bluetooth", "data"]) {
+    const qsRes = await executor.execute("quick_settings", { setting });
+    assert.strictEqual(qsRes.status, "ok");
+    assert.strictEqual(qsRes.result.status_text, "opened panel");
+  }
 
   const dndRes = await executor.execute("toggle_dnd", { state: "on" });
   assert.strictEqual(dndRes.result.dnd, true);

@@ -1,17 +1,21 @@
 /**
  * Desktop TTS audio player.
- * Supports playing local audio chunks (16kHz PCM) or desktop Web Speech synthesis.
+ * Supports streaming local 16kHz PCM chunks or Web Speech synthesis via renderer IPC.
  */
 
 class TTSPlayer {
-  constructor() {
+  constructor({ onSpeak = null, onPlayChunk = null } = {}) {
     this.audioQueue = [];
     this.isPlaying = false;
+    this.onSpeak = onSpeak;
+    this.onPlayChunk = onPlayChunk;
   }
 
   speak(text) {
-    console.log(`[TTSPlayer] Speaking: "${text}"`);
-    if (typeof window !== "undefined" && window.speechSynthesis) {
+    console.log(`[TTSPlayer] Speaking (${String(text || "").length} chars)`);
+    if (this.onSpeak) {
+      this.onSpeak(text);
+    } else if (typeof window !== "undefined" && window.speechSynthesis) {
       const utterance = new SpeechSynthesisUtterance(text);
       window.speechSynthesis.speak(utterance);
     }
@@ -31,7 +35,9 @@ class TTSPlayer {
     }
     this.isPlaying = true;
     const chunk = this.audioQueue.shift();
-    // Streams chunk to speaker / Web Audio AudioBufferSourceNode
+    if (this.onPlayChunk && chunk) {
+      this.onPlayChunk(chunk);
+    }
     setTimeout(() => this._playQueue(), 30);
   }
 

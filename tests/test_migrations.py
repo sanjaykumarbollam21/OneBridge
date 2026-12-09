@@ -35,6 +35,7 @@ def test_alembic_migrations_apply_on_fresh_database():
             "user_routines",
             "command_corrections",
             "skill_sequence_logs",
+            "notification_allowlists",
         }
 
         assert expected_tables.issubset(table_names), f"Missing tables: {expected_tables - table_names}"

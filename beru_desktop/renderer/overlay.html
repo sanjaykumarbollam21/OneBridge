@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+  <title>Beru Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #D5C4AE;
+      padding: 8px;
+      user-select: none;
+    }
+    .pill {
+      background: rgba(58, 36, 24, 0.96);
+      border: 1.5px solid #A88462;
+      border-radius: 22px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .state { font-size: 12px; font-weight: 800; color: #A88462; text-transform: uppercase; letter-spacing: 0.7px; }
+    .text { font-size: 14px; font-weight: 600; color: #D5C4AE; }
+    button {
+      border: none;
+      border-radius: 9999px;
+      padding: 7px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary { background: #A88462; color: #1A120E; }
+    .secondary { background: #48372D; color: #D5C4AE; border: 1px solid #4A4A46; }
+  </style>
+</head>
+<body>
+  <div class="pill" role="dialog" aria-label="Beru Floating Voice Overlay">
+    <div class="row">
+      <span class="state" id="ovState">IDLE</span>
+      <button class="secondary" id="closeOvBtn" aria-label="Close overlay">✕</button>
+    </div>
+    <div class="text" id="ovText">Listening...</div>
+    <div class="row" id="ovActions" style="display:none;">
+      <button class="secondary" id="ovSecondaryBtn">Cancel</button>
+      <button class="primary" id="ovPrimaryBtn">Confirm</button>
+    </div>
+  </div>
+  <script>
+    let current = {};
+    function render(st) {
+      current = st || {};
+      const stateEl = document.getElementById("ovState");
+      const textEl = document.getElementById("ovText");
+      const actionsEl = document.getElementById("ovActions");
+      const secBtn = document.getElementById("ovSecondaryBtn");
+      const priBtn = document.getElementById("ovPrimaryBtn");
+
+      if (current.activeCall) {
+        stateEl.innerText = "INCOMING CALL";
+        textEl.innerText = current.activeCall.callerDisplay;
+        actionsEl.style.display = "flex";
+        secBtn.innerText = "Decline";
+        priBtn.innerText = "Answer";
+        priBtn.style.display = current.activeCall.state === "ringing" ? "inline-block" : "none";
+        secBtn.onclick = () => window.beruApi.callAction("reject");
+        priBtn.onclick = () => window.beruApi.callAction("answer");
+      } else if (current.pendingConfirm) {
+        stateEl.innerText = "CONFIRMATION";
+        textEl.innerText = current.pendingConfirm.prompt;
+        actionsEl.style.display = "flex";
+        secBtn.innerText = "Cancel";
+        priBtn.innerText = "Confirm";
+        priBtn.style.display = "inline-block";
+        secBtn.onclick = () => window.beruApi.cancelPending(current.pendingConfirm.confirmationId);
+        priBtn.onclick = () => window.beruApi.confirmPending(current.pendingConfirm.confirmationId);
+      } else {
+        actionsEl.style.display = "none";
+        stateEl.innerText = (current.orbState || "idle").toUpperCase();
+        textEl.innerText = current.lastReply || current.lastTranscript || "Speak your command...";
+      }
+    }
+    document.getElementById("closeOvBtn").addEventListener("click", () => window.beruApi.hideOverlay());
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.beruApi.hideOverlay();
+    });
+    window.beruApi.getInitialState().then(render);
+    window.beruApi.onStateChange(render);
+  </script>
+</body>
+</html>

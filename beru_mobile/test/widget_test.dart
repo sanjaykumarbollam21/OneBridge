@@ -1,9 +1,16 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:beru_mobile/l10n/beru_localizations.dart';
 import 'package:beru_mobile/main.dart';
+import 'package:beru_mobile/screens/onboarding_screen.dart';
+import 'package:beru_mobile/services/native_bridge.dart';
+import 'package:beru_mobile/settings/personalization_screen.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
+import 'package:beru_mobile/voice/audio_capture.dart';
+import 'package:beru_mobile/voice/tts_player.dart';
+import 'package:beru_mobile/voice/voice_client.dart';
 import 'package:beru_mobile/widgets/beru_floating_nav_bar.dart';
 import 'package:beru_mobile/widgets/beru_loaders.dart';
 import 'package:beru_mobile/widgets/beru_orb.dart';
@@ -20,6 +27,43 @@ void main() {
     expect(find.text('Beru Assistant'), findsOneWidget);
     expect(find.text('Your Private Cross-Device Assistant'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
+  });
+
+  testWidgets('OnboardingScreen advances to Hub URL step', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: OnboardingScreen(
+          initialHubUrl: 'http://192.168.1.10:8000',
+          strings: const BeruStrings('en'),
+          nativeBridge: BeruNativeBridgeService(),
+          onSaveHubUrl: (_) async {},
+          onRegisterFirst: (_) async => true,
+          onPairWithCode: (_, __) async => true,
+          onScanQr: () async => null,
+          onComplete: () {},
+        ),
+      ),
+    );
+    expect(find.text('Step 1 of 4'), findsOneWidget);
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 4'), findsOneWidget);
+    expect(find.text('Connect to Beru Hub'), findsOneWidget);
+  });
+
+  testWidgets('PersonalizationScreen renders read-only offline state cleanly', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: const PersonalizationScreen(hubBaseUrl: '', deviceToken: ''),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Personalization & Memory'), findsOneWidget);
+    expect(find.textContaining('Read-only mode'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Delete Everything'), 200.0);
+    expect(find.text('Delete Everything'), findsOneWidget);
   });
 
   testWidgets('BeruOrb renders all states and TalkBack semantics', (WidgetTester tester) async {
@@ -112,5 +156,27 @@ void main() {
     const hi = BeruStrings('hi');
     expect(hi.appTitle, 'बेरू असिस्टेंट');
     expect(hi.smsConfirmPrompt('Mom', '4321', 'Hi'), contains('4321'));
+  });
+
+  test('BeruVoiceClient and BeruNativeBridgeService handle state and actions cleanly', () async {
+    final states = <String>[];
+    final voiceClient = BeruVoiceClient(
+      hubBaseUrl: 'http://127.0.0.1:8000',
+      deviceToken: 'tok',
+      audioCapture: AudioCapture(),
+      ttsPlayer: TTSPlayer(),
+    )..onStateChange = states.add;
+
+    voiceClient.handleIncomingMessage(jsonEncode({'type': 'listening'}));
+    voiceClient.handleIncomingMessage(jsonEncode({'type': 'thinking'}));
+    voiceClient.handleIncomingMessage(jsonEncode({'type': 'done'}));
+    await Future<void>.delayed(Duration.zero);
+    expect(states, ['listening', 'thinking', 'idle']);
+
+    final bridge = BeruNativeBridgeService();
+    final wa = await bridge.executeSkillAction('send_whatsapp', {'recipient': 'Mom', 'message': 'Hi'});
+    expect(wa['result']['opened_whatsapp'], true);
+    final qs = await bridge.executeSkillAction('quick_settings', {'setting': 'wifi'});
+    expect(qs['result']['status_text'], 'opened panel');
   });
 }

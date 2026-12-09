@@ -728,6 +728,68 @@
 
     window.beruApi.getInitialState().then(updateUI);
     window.beruApi.onStateChange(updateUI);
+
+    // Renderer Web Audio 16kHz mono PCM capture + TTS/PCM playback
+    let micStream = null;
+    let audioCtx = null;
+    let processorNode = null;
+
+    async function startMicCapture() {
+      if (micStream) return;
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, sampleRate: 16000 } });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const source = audioCtx.createMediaStreamSource(micStream);
+        processorNode = audioCtx.createScriptProcessor(1024, 1, 1);
+        processorNode.onaudioprocess = (e) => {
+          const input = e.inputBuffer.getChannelData(0);
+          const int16 = new Int16Array(input.length);
+          for (let i = 0; i < input.length; i++) {
+            const s = Math.max(-1, Math.min(1, input[i]));
+            int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          }
+          window.beruApi.sendAudioChunk(int16.buffer);
+        };
+        source.connect(processorNode);
+        processorNode.connect(audioCtx.destination);
+      } catch (err) {
+        console.warn("[Renderer Audio] Mic unavailable:", err.message);
+      }
+    }
+
+    function stopMicCapture() {
+      if (processorNode) { processorNode.disconnect(); processorNode = null; }
+      if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    }
+
+    window.beruApi.onAudioControl((active) => {
+      if (active) startMicCapture();
+      else stopMicCapture();
+    });
+
+    window.beruApi.onSpeakTts((text) => {
+      if (window.speechSynthesis && text) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      }
+    });
+
+    window.beruApi.onPlayPcm((rawBuf) => {
+      try {
+        const bytes = new Uint8Array(rawBuf);
+        const int16 = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+        const playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const buffer = playCtx.createBuffer(1, int16.length, 16000);
+        const ch = buffer.getChannelData(0);
+        for (let i = 0; i < int16.length; i++) ch[i] = int16[i] / 32768.0;
+        const src = playCtx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(playCtx.destination);
+        src.onended = () => playCtx.close().catch(() => {});
+        src.start();
+      } catch (_) {}
+    });
   </script>
 </body>
 </html>

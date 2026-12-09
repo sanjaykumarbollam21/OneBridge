@@ -116,16 +116,23 @@ class DesktopSkillExecutor {
         const uriMap = {
           wifi: "ms-settings:network-wifi",
           bluetooth: "ms-settings:bluetooth",
+          data: "ms-settings:network-cellular",
           brightness: "ms-settings:display",
           hotspot: "ms-settings:network-mobilehotspot",
           airplane_mode: "ms-settings:network-airplanemode",
           battery_saver: "ms-settings:batterysaver"
         };
         const uri = uriMap[setting];
-        if (uri && this.openExternal) {
+        if (!uri) {
+          return { status: "error", error: `Unsupported quick_settings target: ${setting}` };
+        }
+        if (this.openExternal) {
           await this.openExternal(uri);
         }
-        return { status: "ok", result: { setting, state: params.state || "toggle" } };
+        return {
+          status: "ok",
+          result: { status_text: "opened panel", setting, state: params.state || "toggle" }
+        };
       }
 
       case "find_file": {

@@ -68,7 +68,8 @@ class DesktopVoiceClient {
   }
 
   handleControlMessage(msg) {
-    console.log("[VoiceClient] Received:", msg);
+    console.log("[VoiceClient] Received event:", msg && msg.type);
+    if (this.onEvent) this.onEvent(msg);
 
     if (msg.type === "reply") {
       if (msg.speak && msg.tts === "client") {

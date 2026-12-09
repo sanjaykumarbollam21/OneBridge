@@ -104,6 +104,14 @@ class SkillSequenceLog(Base):
     timestamp = Column(DateTime, default=utcnow)
 
 
+class NotificationAllowlist(Base):
+    __tablename__ = "notification_allowlists"
+
+    user_id = Column(String(36), ForeignKey("users.id"), primary_key=True)
+    packages = Column(JSON, default=list, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

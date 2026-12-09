@@ -17,7 +17,7 @@
 | Voice Activity Detection | Silero VAD + energy fallback |
 | LLM | Groq → Gemini → Ollama local fallback |
 | Encryption | `cryptography` (Fernet / AES-128-CBC + HMAC) |
-| Testing | pytest (**130** tests across 23 files), Flutter (**4** widget tests), Android (**1** JUnit test in `BeruNativeTest.kt`), Electron (**7** Node test blocks in `test_modules.js`) |
+| Testing | pytest (**135** tests across 23 files), Flutter (**7** tests), Android (**3** JUnit tests in `BeruNativeTest.kt`), Electron (**9** Node test blocks in `test_modules.js`) |
 | Packaging | Docker Compose + Caddy TLS, Electron-builder NSIS (`beru_desktop/electron-builder.yml`), GitHub Actions CI/CD |
 
 ---
@@ -39,7 +39,7 @@
 | `hub/router.py` | Command routing: target resolution, capability allowlist, 10s timeout |
 | `hub/ws.py` | WebSocket gateway (`/ws`), heartbeat liveness, device list broadcasts |
 | `hub/schemas.py` | Pydantic message models for HTTP & WS frames |
-| `migrations/versions/001_baseline_schema.py` | Alembic baseline schema migration (no `002` migration exists) |
+| `migrations/versions/001_baseline_schema.py`, `002_notification_allowlist.py` | Alembic baseline schema + persisted notification allowlist migration |
 
 ### HTTP API & WebSocket (`/ws`)
 - `POST /register-first-device`, `POST /pair/start` (60s expiry + QR), `POST /pair/complete`
@@ -81,8 +81,8 @@
 | `hub/voice/ws_voice.py` | Full-duplex `/voice` WebSocket with ticket auth |
 | `hub/voice/stt/` (`base.py`, `groq_stt.py`, `local_whisper.py`) | Groq Whisper primary + `faster-whisper` local fallback |
 | `hub/voice/tts/` (`base.py`, `piper_tts.py`) | Piper neural TTS for hub/desktop |
-| `beru_desktop/voice/` (`audio_capture.js`, `hotkey.js`, `tts_player.js`, `voice_client.js`) | Desktop audio capture, `Super+Alt+B` hotkey (with `CommandOrControl+Shift+Space` fallback), TTS player, `/voice` WS client |
-| `beru_mobile/lib/voice/` (`audio_capture.dart`, `tts_player.dart`, `voice_client.dart`, `wake_word_service.dart`) | Mobile push-to-talk policy & `/voice` ticket-authenticated WS client |
+| `beru_desktop/voice/` (`audio_capture.js`, `hotkey.js`, `tts_player.js`, `voice_client.js`) | Desktop audio capture (renderer Web Audio PCM), `Super+Alt+B` hotkey (with `CommandOrControl+Shift+Space` fallback), TTS player, `/voice` WS client |
+| `beru_mobile/lib/voice/` (`audio_capture.dart`, `tts_player.dart`, `voice_client.dart`, `wake_word_service.dart`) | Mobile push-to-talk policy, Android `AudioRecord`/`TextToSpeech`/`AudioTrack` native bridge, `/voice` ticket-authenticated WS client |
 
 ---
 
@@ -141,7 +141,7 @@
 | **Hub Notifications** | `hub/notifications/{models.py, filters.py, store.py, relay.py}`, `hub/skills/notifications.py` | 200-item in-memory ring buffer per user, default-deny allowlist, banking/authenticator blocklist, OTP regex filter, reconnect snapshot, `read_notifications`, `reply_to_notification`, `dismiss_notification`, `clear_notifications` |
 | **Hub Calls** | `hub/calls/relay.py`, `hub/skills/calls.py` | Call state relay (`ringing`/`active`/`ended`), `caller_display` masking (`••••• <last4>`), `answer_call`, `reject_call`, `make_call` |
 | **Hub SMS** | `hub/skills/sms.py`, `hub/router.py`, `hub/confirm.py` | E.164 normalization (`+91` default), blocked short codes/prefixes, 5/hr & 20/day rate limits, `GET /sms/quota`, ephemeral-salted HMAC repeat-recipient tracking (`hard` vs `soft` confirmation) |
-| **Android Native Engine** | `BeruNotificationListener.kt`, `BeruCallMonitor.kt`, `BeruTelephonyActions.kt`, `BeruNativeBridge.kt`, `BeruForegroundService.kt`, `MainActivity.kt`, `AndroidManifest.xml` | Native `NotificationListenerService`, `TelephonyCallback`/`PhoneStateListener`, `TelecomManager`, multipart `SmsManager`, unified `specialUse\|microphone` foreground service with `"Tap to Talk"` action (wired directly via `MethodChannel`/`EventChannel`, without `flutter_foreground_task`) |
+| **Android Native Engine** | `BeruNotificationListener.kt`, `BeruCallMonitor.kt`, `BeruTelephonyActions.kt`, `BeruNativeBridge.kt`, `BeruAudioEngine.kt`, `BeruForegroundService.kt`, `MainActivity.kt`, `AndroidManifest.xml` | Native `NotificationListenerService`, `TelephonyCallback`/`PhoneStateListener`, `TelecomManager` (with emergency number blocklist), multipart `SmsManager`, `AudioRecord`/`TextToSpeech`/`AudioTrack`, `Settings.Panel` quick settings, unified `specialUse\|microphone` foreground service with `"Tap to Talk"` action (wired via `MethodChannel`/`EventChannel`, without `flutter_foreground_task`) |
 | **Desktop Companion** | `beru_desktop/notifications/notification_client.js`, `beru_desktop/calls/call_overlay.js` | Mirrored notification cards with inline reply, incoming call banner with Answer/Decline |
 | **Metrics & Privacy Audit** | `hub/reliability/health.py`, `tests/test_privacy_audit.py` | Prometheus counters (`notifications_relayed_total`, `notifications_filtered_total`, `notification_actions_total`, `call_actions_total`, `sms_sent_total`, `sms_blocked_total`) + AST/canary privacy audit |
 
@@ -156,14 +156,14 @@
 | Layer | Files | Purpose |
 |---|---|---|
 | **Hub Phase 8 Skills & Rules** | `hub/skills/productivity.py`, `hub/skills/device_control.py`, `hub/skills/messaging.py`, `hub/skills/calls.py`, `hub/skills/data/patterns.yaml`, `docs/SKILLS_REFERENCE.md` | `make_call`, `send_whatsapp`, `set_timer`, `toggle_dnd`, `quick_settings`, `media_control`, `add_calendar_event`, `navigate_to`, `web_search`, `pc_file_and_system`, plus declarative EN + Hinglish YAML patterns |
-| **Desktop Handlers & UX** | `beru_desktop/skills/desktop_skills.js`, `beru_desktop/locales/en.json`, `beru_desktop/main.js`, `beru_desktop/preload.js`, `beru_desktop/renderer/index.html` | Windows skill execution handlers, floating collapsible sidebar, HTML5 Canvas Ember Orb, call/notification/confirmation cards, file dropzone, personalization & Danger Zone |
+| **Desktop Handlers & UX** | `beru_desktop/skills/desktop_skills.js`, `beru_desktop/locales/en.json`, `beru_desktop/main.js`, `beru_desktop/preload.js`, `beru_desktop/renderer/{index.html, overlay.html}` | Windows skill execution handlers, floating collapsible sidebar, floating voice/call overlay window, HTML5 Canvas Ember Orb, call/notification/confirmation cards, file dropzone, personalization & Danger Zone |
 | **Mobile UX_SPEC v1.0** | `beru_mobile/lib/theme/beru_theme.dart`, `beru_mobile/lib/l10n/{app_en.arb, app_hi.arb, beru_localizations.dart}`, `beru_mobile/lib/widgets/{beru_orb.dart, beru_loaders.dart, beru_floating_nav_bar.dart, confirmation_card.dart}`, `beru_mobile/lib/screens/onboarding_screen.dart`, `beru_mobile/lib/services/native_bridge.dart`, `beru_mobile/lib/main.dart`, `beru_mobile/lib/settings/personalization_screen.dart` | Espresso/Caramel/Sand dark & light themes, 9-state `BeruOrb`, 7 `BeruLoaders`, 4-tab `BeruFloatingNavBar`, 4-step onboarding wizard, soft/hard confirmation cards, EN/HI localization |
 
 ---
 
 ## Actual Test Coverage
 
-### Hub Python (`pytest tests/ -q` — **130 tests** across 23 files)
+### Hub Python (`pytest tests/ -q` — **135 tests** across 23 files)
 
 | Test File | Phase | Tests | Coverage |
 |---|---|---:|---|
@@ -187,11 +187,11 @@
 | `tests/test_reliability.py` | 6 | 6 | Idempotency, circuit breaker, health, metrics |
 | `tests/test_backup.py` | 6 | 4 | Encrypted backup, retention, restore integrity |
 | `tests/e2e/test_e2e_flow.py` | 6 | 1 | Full cross-device simulation with hardening |
-| `tests/test_phase7_notifications_calls_sms.py` | 7 | 4 | Notification filtering, SMS limits/masking, E2E relay & metrics |
-| `tests/test_phase8_skills.py` | 8 | 21 | Phase 8 skills, YAML EN/Hinglish rule matching, target/confirm resolution |
-| `tests/test_privacy_audit.py` | 7 | 2 | AST logger audit & E2E canary leak audit |
+| `tests/test_phase7_notifications_calls_sms.py` | 7 | 5 | Notification filtering, DB allowlist persistence, `read_notifications`, SMS limits/masking, E2E relay & metrics |
+| `tests/test_phase8_skills.py` | 8 | 24 | Phase 8 skills, YAML EN/Hinglish rule matching, emergency guard, WhatsApp/panel wording |
+| `tests/test_privacy_audit.py` | 7 | 3 | AST logger audit, E2E canary leak audit, LLM-fallback log audit |
 
 ### Client Test Suites
-- **Flutter Mobile (`beru_mobile/test/widget_test.dart`)**: **4** widget tests (`BeruApp`, `BeruOrb`, `ConfirmationCard`, `BeruFloatingNavBar` / `BeruLoaders` / `BeruStrings`).
-- **Desktop Electron (`beru_desktop/test/test_modules.js`)**: **7** Node unit test sections (`DesktopFileIndex`, `DesktopTransferClient`, `DesktopHandoverClient`, `WakeWord` + `WakeClaimClient`, `AudioCapture` + `TTSPlayer`, `PersonalizationViewController`, `DesktopSkillExecutor` + `DesktopNotificationClient` + `DesktopCallOverlayController`).
-- **Android Native (`beru_mobile/android/app/src/test/kotlin/com/beru/assistant/BeruNativeTest.kt`)**: **1** JUnit test (`foregroundServiceActionsAreUnique`).
+- **Flutter Mobile (`beru_mobile/test/widget_test.dart`)**: **7** tests (`BeruApp`, `OnboardingScreen`, `PersonalizationScreen`, `BeruOrb`, `ConfirmationCard`, `BeruFloatingNavBar`/`BeruLoaders`/`BeruStrings`, `BeruVoiceClient` & `BeruNativeBridgeService`).
+- **Desktop Electron (`beru_desktop/test/test_modules.js`)**: **9** Node unit test sections (`DesktopFileIndex`, `DesktopTransferClient`, `DesktopHandoverClient`, `WakeWord` + `WakeClaimClient`, `AudioCapture` + `TTSPlayer`, `HotkeyManager` fallback, `DesktopClipboardWatcher`, `PersonalizationViewController`, `DesktopSkillExecutor` + `NotificationClient` + `CallOverlayController`).
+- **Android Native (`beru_mobile/android/app/src/test/kotlin/com/beru/assistant/BeruNativeTest.kt`)**: **3** JUnit tests (`foregroundServiceActionsAreUnique`, `emergencyNumbersAreBlocked`, `quickSettingsPanelActionsResolveForWifiBluetoothData`).

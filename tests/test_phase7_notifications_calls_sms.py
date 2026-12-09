@@ -268,3 +268,46 @@ async def test_phase7_intent_resolution():
     assert notif_intents[0].skill.name == "clear_notifications"
     assert notification_store.list_for_user("nonexistent") == []
     assert call_relay.get_active_call("nonexistent") is None
+
+
+@pytest.mark.asyncio
+async def test_read_notifications_and_allowlist_persistence(client):
+    from hub.notifications.filters import NotificationFilter
+    from hub.notifications.models import NotificationItem
+    from hub.router import command_router
+
+    phone, _ = register_phone_and_pc(client)
+    uid = phone["user_id"]
+
+    # Allowlist persists to DB across NotificationFilter instances
+    client.put(
+        "/notifications/allowlist",
+        headers={"Authorization": f"Bearer {phone['token']}"},
+        json={"packages": ["com.whatsapp"]},
+    )
+    fresh_filter = NotificationFilter()
+    assert fresh_filter.get_allowlist(uid) == ["com.whatsapp"]
+
+    # read_notifications summarizes stored notifications on Hub
+    notification_store.add(
+        uid,
+        NotificationItem(
+            id="n-read-1",
+            user_id=uid,
+            device_id=phone["device_id"],
+            package_name="com.whatsapp",
+            app_name="WhatsApp",
+            title="Mom",
+            body="Dinner ready",
+        ),
+    )
+    res = await command_router.execute_intent(
+        user_id=uid,
+        sender_device_id=phone["device_id"],
+        target="self",
+        action="read_notifications",
+        params={"limit": 5},
+    )
+    assert res["status"] == "ok"
+    assert res["data"]["count"] == 1
+    assert "WhatsApp" in res["data"]["summary"]

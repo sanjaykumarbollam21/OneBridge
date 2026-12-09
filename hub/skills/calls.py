@@ -1,6 +1,26 @@
+import re
+
 from pydantic import BaseModel, Field
 
 from hub.skills.base import Skill, skill_registry
+
+EMERGENCY_NUMBERS: set[str] = {
+    "112",
+    "911",
+    "999",
+    "100",
+    "101",
+    "102",
+    "108",
+    "181",
+    "1091",
+    "1098",
+}
+
+
+def is_emergency_number(value: str) -> bool:
+    digits = re.sub(r"\D", "", value or "")
+    return digits in EMERGENCY_NUMBERS
 
 
 class AnswerCallParams(BaseModel):

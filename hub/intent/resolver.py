@@ -192,7 +192,7 @@ class IntentResolver:
                     return [intent]
 
         # 2. LLM fallback
-        logger.info(f"Falling back to LLM router for: '{raw_text}'")
+        logger.info("Falling back to LLM router (chars=%d)", len(raw_text))
         llm_steps = await llm_router.parse_intent(raw_text)
         if not llm_steps:
             # Fall back to best rule match if available

@@ -95,8 +95,12 @@ def extract_explicit_target(text: str) -> tuple[str | None, str]:
         target = "pc"
         cleaned = cleaned[:pc_match.start()] + cleaned[pc_match.end():]
 
-    # Phone / Mobile / Android
-    phone_match = re.search(r"\b(?:(?:on|to)\s+(?:my\s+)?(?:phone|mobile|android))\b", cleaned, re.IGNORECASE)
+    # Phone / Mobile / Android (avoid matching "on mobile data" / "on mobile hotspot")
+    phone_match = re.search(
+        r"\b(?:(?:on|to)\s+(?:my\s+)?(?:phone|mobile|android))\b(?!\s+(?:data|hotspot)\b)",
+        cleaned,
+        re.IGNORECASE,
+    )
     if phone_match:
         target = "phone"
         cleaned = cleaned[:phone_match.start()] + cleaned[phone_match.end():]

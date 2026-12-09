@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld("beruApi", {
   callAction: (action) => ipcRenderer.invoke("beru:call-action", action),
   uploadFile: (filePath, toDevice) => ipcRenderer.invoke("beru:upload-file", { filePath, toDevice }),
   toggleVoice: () => ipcRenderer.invoke("beru:toggle-voice"),
+  hideOverlay: () => ipcRenderer.invoke("beru:hide-overlay"),
+  sendAudioChunk: (pcmArrayBuffer) => ipcRenderer.send("beru:audio-chunk", pcmArrayBuffer),
   toggleClipboardSync: (enabled) => ipcRenderer.invoke("beru:toggle-clipboard", enabled),
   toggleWakeWord: (enabled) => ipcRenderer.invoke("beru:toggle-wake-word", enabled),
   getPersonalization: () => ipcRenderer.invoke("beru:get-personalization"),
@@ -36,5 +38,20 @@ contextBridge.exposeInMainWorld("beruApi", {
     const handler = (event, data) => callback(data);
     ipcRenderer.on("beru:state-changed", handler);
     return () => ipcRenderer.removeListener("beru:state-changed", handler);
+  },
+  onAudioControl: (callback) => {
+    const handler = (event, active) => callback(active);
+    ipcRenderer.on("beru:audio-control", handler);
+    return () => ipcRenderer.removeListener("beru:audio-control", handler);
+  },
+  onSpeakTts: (callback) => {
+    const handler = (event, text) => callback(text);
+    ipcRenderer.on("beru:speak-tts", handler);
+    return () => ipcRenderer.removeListener("beru:speak-tts", handler);
+  },
+  onPlayPcm: (callback) => {
+    const handler = (event, chunk) => callback(chunk);
+    ipcRenderer.on("beru:play-pcm", handler);
+    return () => ipcRenderer.removeListener("beru:play-pcm", handler);
   }
 });

@@ -25,6 +25,7 @@ class QuickSettingsParams(BaseModel):
     setting: Literal[
         "wifi",
         "bluetooth",
+        "data",
         "brightness",
         "hotspot",
         "airplane_mode",

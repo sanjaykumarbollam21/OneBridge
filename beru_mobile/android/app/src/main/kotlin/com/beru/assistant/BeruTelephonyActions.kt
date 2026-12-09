@@ -26,6 +26,39 @@ import java.util.UUID
 object BeruTelephonyActions {
     private const val ACTION_SMS_SENT = "com.beru.assistant.SMS_SENT"
     private var flashlightOn = false
+    private val EMERGENCY_NUMBERS = setOf("112", "911", "999", "100", "101", "102", "108", "181", "1091", "1098")
+
+    fun isEmergencyNumber(raw: String): Boolean {
+        val digits = raw.filter { it.isDigit() }
+        return digits in EMERGENCY_NUMBERS
+    }
+
+    fun quickSettingsIntentAction(setting: String, sdkInt: Int = Build.VERSION.SDK_INT): String? {
+        return when (setting.lowercase()) {
+            "wifi" -> if (sdkInt >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            "data" -> if (sdkInt >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS
+            "brightness", "auto_rotate" -> Settings.ACTION_DISPLAY_SETTINGS
+            "hotspot" -> Settings.ACTION_WIRELESS_SETTINGS
+            "airplane_mode" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+            "battery_saver" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+            else -> null
+        }
+    }
+
+    fun openQuickSettingsPanel(context: Context, setting: String): Pair<Boolean, String?> {
+        val action = quickSettingsIntentAction(setting)
+            ?: return false to "Unsupported quick_settings target: $setting"
+        return try {
+            val intent = Intent(action).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true to null
+        } catch (e: Throwable) {
+            false to (e.message ?: "Failed to open settings panel")
+        }
+    }
 
     fun answerCall(context: Context): Pair<Boolean, String?> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
@@ -67,6 +100,9 @@ object BeruTelephonyActions {
 
     fun makeCall(context: Context, recipient: String, number: String?): Pair<Boolean, String?> {
         val resolved = number?.takeIf { it.isNotBlank() } ?: resolveContactNumber(context, recipient) ?: recipient
+        if (isEmergencyNumber(resolved)) {
+            return false to "Emergency numbers cannot be auto-dialed"
+        }
         val uri = Uri.parse("tel:${Uri.encode(resolved)}")
         val hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val intent = Intent(if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri).apply {

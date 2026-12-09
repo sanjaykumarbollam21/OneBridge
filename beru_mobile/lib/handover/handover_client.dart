@@ -8,7 +8,7 @@ typedef SendWsJson = void Function(Map<String, dynamic> json);
 
 class MobileHandoverClient {
   final SendWsJson sendWsMessage;
-  final String deviceId;
+  String deviceId;
 
   MobileHandoverClient({
     required this.sendWsMessage,

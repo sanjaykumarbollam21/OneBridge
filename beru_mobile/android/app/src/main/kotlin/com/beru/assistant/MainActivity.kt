@@ -19,13 +19,16 @@ class MainActivity : FlutterActivity() {
     private val PERM_CHANNEL = "com.beru.assistant/permissions"
     private val NATIVE_CHANNEL = "com.beru.assistant/native"
     private val EVENT_CHANNEL = "com.beru.assistant/events"
+    private val AUDIO_CHANNEL = "com.beru.assistant/audio"
 
     private var pendingPermResult: MethodChannel.Result? = null
     private var callMonitor: BeruCallMonitor? = null
+    private var audioEngine: BeruAudioEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         callMonitor = BeruCallMonitor(this).also { it.start() }
+        audioEngine = BeruAudioEngine(this)
         handleTapToTalkIntent(intent)
     }
 
@@ -36,6 +39,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         callMonitor?.stop()
+        audioEngine?.dispose()
         super.onDestroy()
     }
 
@@ -56,6 +60,17 @@ class MainActivity : FlutterActivity() {
 
                 override fun onCancel(arguments: Any?) {
                     BeruNativeBridge.attachSink(null)
+                }
+            })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    audioEngine?.attachAudioSink(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    audioEngine?.attachAudioSink(null)
                 }
             })
 
@@ -167,6 +182,42 @@ class MainActivity : FlutterActivity() {
                         val title = call.argument<String>("title") ?: "Beru Event"
                         val location = call.argument<String>("location")
                         result.success(BeruTelephonyActions.addCalendarEvent(this, title, location))
+                    }
+                    "openQuickSettings" -> {
+                        val setting = call.argument<String>("setting") ?: ""
+                        val (ok, err) = BeruTelephonyActions.openQuickSettingsPanel(this, setting)
+                        result.success(mapOf("ok" to ok, "error" to err))
+                    }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        val opened = try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                            true
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        result.success(opened)
+                    }
+                    "startAudioCapture" -> {
+                        result.success(audioEngine?.startCapture() ?: false)
+                    }
+                    "stopAudioCapture" -> {
+                        audioEngine?.stopCapture()
+                        result.success(true)
+                    }
+                    "speakTts" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        result.success(audioEngine?.speak(text) ?: false)
+                    }
+                    "stopTts" -> {
+                        audioEngine?.stopTts()
+                        result.success(true)
+                    }
+                    "playPcmChunk" -> {
+                        val bytes = call.argument<ByteArray>("chunk") ?: ByteArray(0)
+                        result.success(audioEngine?.playPcmChunk(bytes) ?: false)
                     }
                     else -> result.notImplemented()
                 }
