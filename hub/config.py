@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "Beru Hub"
+    APP_NAME: str = "OneBridge Hub"
     DEBUG: bool = False
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./beru.db")
     HUB_BASE_URL: str = os.getenv("HUB_BASE_URL", "http://localhost:8000")
@@ -15,9 +15,10 @@ class Settings(BaseSettings):
     CONFIRMATION_TIMEOUT_SECONDS: float = 30.0
     INTENT_CONFIDENCE_THRESHOLD: float = 0.75
 
-    # Assistant Identity
-    ASSISTANT_NAME: str = os.getenv("ASSISTANT_NAME", "Beru")
-    WAKE_PHRASE: str = "Hey Beru"
+    # Assistant Identity (supports legacy "Beru" wake alias during transition)
+    ASSISTANT_NAME: str = os.getenv("ASSISTANT_NAME", "OneBridge")
+    WAKE_PHRASE: str = "Hey OneBridge"
+    ASSISTANT_ALIASES: list[str] = ["onebridge", "beru"]
 
     # Voice & VAD settings
     VAD_SILENCE_TIMEOUT_MS: int = 800

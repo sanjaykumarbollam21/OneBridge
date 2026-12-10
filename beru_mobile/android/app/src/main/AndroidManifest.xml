@@ -25,7 +25,7 @@
     <uses-permission android:name="android.permission.SET_ALARM"/>
 
     <application
-        android:label="Beru"
+        android:label="OneBridge"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 
@@ -57,7 +57,7 @@
         <!-- Phase 7: Notification Listener Service for opt-in notification mirroring -->
         <service
             android:name=".BeruNotificationListener"
-            android:label="Beru Notification Bridge"
+            android:label="OneBridge Notification Bridge"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>

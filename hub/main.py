@@ -45,12 +45,12 @@ async def heartbeat_watcher():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    logger.info("Initializing Beru database...")
+    logger.info("Initializing OneBridge database...")
     init_db()
     init_skills()
     watcher_task = asyncio.create_task(heartbeat_watcher())
     sweeper_task = asyncio.create_task(transfer_sweeper())
-    logger.info("Beru Hub started.")
+    logger.info("OneBridge Hub started.")
     try:
         yield
     finally:
@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
                 await t
             except asyncio.CancelledError:
                 pass
-        logger.info("Beru Hub shut down.")
+        logger.info("OneBridge Hub shut down.")
 
 app = FastAPI(
     title=settings.APP_NAME,

@@ -25,7 +25,7 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(const BeruApp());
     await tester.pumpAndSettle();
-    expect(find.text('Beru Assistant'), findsOneWidget);
+    expect(find.text('OneBridge'), findsOneWidget);
     expect(find.text('Your Private Cross-Device Assistant'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
   });
@@ -165,7 +165,7 @@ void main() {
     expect(find.text('65%'), findsOneWidget);
 
     const hi = BeruStrings('hi');
-    expect(hi.appTitle, 'बेरू असिस्टेंट');
+    expect(hi.appTitle, 'वनब्रिज असिस्टेंट');
     expect(hi.smsConfirmPrompt('Mom', '4321', 'Hi'), contains('4321'));
   });
 

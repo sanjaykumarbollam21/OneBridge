@@ -5,7 +5,7 @@ class BeruStrings {
 
   bool get isHindi => localeCode == 'hi';
 
-  String get appTitle => isHindi ? 'बेरू असिस्टेंट' : 'Beru Assistant';
+  String get appTitle => isHindi ? 'वनब्रिज असिस्टेंट' : 'OneBridge';
   String get statusConnected => isHindi ? 'कनेक्टेड' : 'Connected';
   String get statusDisconnected => isHindi ? 'डिस्कनेक्टेड' : 'Disconnected';
   String get statusOffline => isHindi ? 'ऑफ़लाइन' : 'Offline';

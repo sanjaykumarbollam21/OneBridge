@@ -80,10 +80,10 @@ class BeruForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Beru Assistant Background Service",
+                "OneBridge Assistant Background Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps Beru connected to the hub with Tap to Talk access"
+                description = "Keeps OneBridge connected to the hub with Tap to Talk access"
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -110,7 +110,7 @@ class BeruForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (listening) "Beru is listening" else "Beru is connected"
+        val title = if (listening) "OneBridge is listening" else "OneBridge is connected"
         val content = if (listening) "Speak your command now" else "Connected to Hub • Tap to Talk anytime"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)

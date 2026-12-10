@@ -10,13 +10,15 @@ logger = logging.getLogger(__name__)
 
 def strip_wake_phrase(text: str, assistant_name: str = settings.ASSISTANT_NAME) -> str:
     cleaned = text.strip()
-    name = assistant_name.lower()
-    patterns = [
-        rf"^(?:hey|ok|hi|hello)\s+{name}[,\.\s!]*",
-        rf"^{name}[,\.\s!]*"
-    ]
-    for p in patterns:
-        cleaned = re.sub(p, "", cleaned, flags=re.IGNORECASE).strip()
+    names: list[str] = []
+    for candidate in [assistant_name, *settings.ASSISTANT_ALIASES]:
+        low = str(candidate).strip().lower()
+        if low and low not in names:
+            names.append(low)
+    for name in names:
+        esc = re.escape(name)
+        for p in (rf"^(?:hey|ok|hi|hello)\s+{esc}[,\.\s!]*", rf"^{esc}[,\.\s!]*"):
+            cleaned = re.sub(p, "", cleaned, flags=re.IGNORECASE).strip()
     return cleaned
 
 def classify_spoken_confirmation(text: str) -> bool | None:

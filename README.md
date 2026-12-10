@@ -1,6 +1,6 @@
-# Beru — Unified Cross-Device AI Assistant
+# OneBridge — Private Cross-Device Continuity & Agentic Assistant
 
-> A privacy-first, local-first voice assistant that seamlessly bridges Android mobile and Windows PC with an on-premises Hub, hybrid intent routing, and 12+ built-in skills.
+> The private, local-first alternative to Phone Link / Samsung Flow / Asus GlideX, with a bounded voice-first agentic assistant bridging Android mobile and Windows PC through an on-premises FastAPI Hub. *(Formerly built as "Beru"; package identifiers remain compatible through Stage 1A.)*
 
 [![CI](https://github.com/sanjaykumarbollam21/Beru/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjaykumarbollam21/Beru/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
@@ -11,11 +11,11 @@
 
 ## Overview
 
-Beru is an agentic, cross-device assistant that runs entirely on your local network. It connects an **Android phone** and a **Windows PC** through a central **FastAPI Hub**, enabling you to issue a voice command on one device and have it execute on another — without sending your data to any cloud service.
+OneBridge connects an **Android phone** (Android 8.0+ / `minSdk = 26`) and a **Windows PC** through a self-hosted **FastAPI Hub** on your LAN, enabling notification mirroring, call/SMS continuity, encrypted file transfer, clipboard sync, session handover, and cross-device voice commands without unnecessary cloud dependencies.
 
 ```
 ┌─────────────────┐          LAN WebSocket          ┌──────────────────┐
-│  Android Phone  │◄───────────────────────────────►│   Beru Hub       │
+│  Android Phone  │◄───────────────────────────────►│  OneBridge Hub   │
 │  (Flutter App)  │      wss://192.168.x.x:8000     │   (FastAPI/Py)   │
 └─────────────────┘                                  └──────────────────┘
                                                               ▲
@@ -31,7 +31,7 @@ Beru is an agentic, cross-device assistant that runs entirely on your local netw
 
 | Category | Features |
 |---|---|
-| **Voice** | Wake word ("Hey Beru"), Silero VAD, Groq Whisper STT → local faster-whisper fallback, Piper neural TTS |
+| **Voice** | Wake phrase (`"Hey OneBridge"` + legacy `"Hey Beru"` alias), Silero VAD, Groq Whisper STT → local `faster-whisper` fallback, Piper neural / Android TTS |
 | **Intent** | Regex rules → RapidFuzz fuzzy → LLM tool calling (Groq / Gemini / Ollama) |
 | **Skills (Phase 8)** | make_call, send_whatsapp, set_timer, toggle_dnd, quick_settings, media_control, add_calendar_event, navigate_to, web_search, pc_file_and_system |
 | **Cross-device** | Route commands from PC to phone and back; wake word arbitration across all devices |
@@ -67,11 +67,11 @@ Beru/
 │   ├── main.js             # Tray, IPC, power monitoring
 │   ├── skills/             # Desktop skill handlers (timer, DND, media, files)
 │   └── renderer/           # HTML/JS UI (onboarding, calls overlay, orb)
-├── tests/                  # pytest suite (225 tests)
+├── tests/                  # pytest suite (136 tests across 23 files)
 ├── migrations/             # Alembic DB migrations
 ├── deploy/                 # Dockerfile, docker-compose, Caddyfile
-├── docs/                   # Architecture, setup, troubleshooting, spec
-└── scripts/                # run_hub.ps1 launcher
+├── docs/                   # Architecture, setup, hardware verification checklist, specs
+└── scripts/                # run_hub.ps1, relocate_flutter_sdk.ps1, verify.ps1
 ```
 
 ---
@@ -80,12 +80,15 @@ Beru/
 
 ### Prerequisites
 
-| Tool | Version |
+| Tool | Version / Path Requirement |
 |---|---|
-| Python | 3.11+ |
-| Node.js | 18+ |
-| Flutter | 3.x |
-| Android SDK | API 26+ |
+| Python | 3.11+ (`.venv` recommended) |
+| Node.js | 20+ |
+| Flutter SDK | Stable (3.50.x) installed **outside OneDrive** (e.g., `C:\src\flutter`) |
+| `PUB_CACHE` / `GRADLE_USER_HOME` | Outside OneDrive (e.g., `C:\src\.pub-cache`, `C:\src\.gradle`) |
+| Android SDK | `minSdk = 26` (Android 8.0+), Java 17+ / Android Studio JBR |
+
+> **Windows OneDrive Notice**: Never place the Flutter SDK, `PUB_CACHE`, or `.gradle` inside `OneDrive` — Files On-Demand reparse points lock Gradle Kotlin caches and `build\unit_test_assets`. Run `.\scripts\relocate_flutter_sdk.ps1` once to migrate an existing OneDrive SDK to `C:\src\flutter`.
 
 ### 1. Start the Hub
 
@@ -124,24 +127,41 @@ npm run dist       # build NSIS installer
 
 ---
 
-## Running Tests
+## Running Tests & Full Verification
+
+Run all lints and tests from a single command (enforces zero OneDrive SDK/cache paths):
+
+```powershell
+# Windows (runs ruff, flake8, pytest, flutter analyze/test, Android JUnit, and Electron npm test)
+.\scripts\verify.ps1
+
+# Include debug APK build check
+.\scripts\verify.ps1 -BuildApk
+```
 
 ```bash
-# Hub (Python)
+# Linux / macOS
+make verify
+```
+
+Individual suite commands:
+
+```bash
+# Hub (Python — 136 tests)
 python -m pytest tests/ -q
 
-# Desktop (Node)
+# Desktop (Node — 9 test blocks)
 cd beru_desktop && npm test
 
-# Mobile (Flutter)
-cd beru_mobile && flutter test --exclude-tags golden
+# Mobile (Flutter — 7 tests) & Android JVM (4 JUnit tests)
+cd beru_mobile && flutter analyze --no-pub && flutter test --no-pub
+cd beru_mobile/android && ./gradlew testDebugUnitTest --no-daemon
 
-# Android native (JVM)
-cd beru_mobile/android && ./gradlew testDebugUnitTest
-
-# Lint
-python -m ruff check hub/ tests/ scripts/
+# Lint (Python)
+python -m ruff check hub/ tests/ migrations/
 ```
+
+See [`docs/HARDWARE_VERIFICATION.md`](docs/HARDWARE_VERIFICATION.md) for the Priority 2 physical Android + Windows hardware verification checklist.
 
 ---
 

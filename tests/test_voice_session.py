@@ -7,7 +7,7 @@ from hub.config import settings
 from hub.db import Base, engine
 from hub.main import app
 from hub.skills import init_skills
-from hub.voice.session import classify_spoken_confirmation
+from hub.voice.session import classify_spoken_confirmation, strip_wake_phrase
 from hub.voice.stt import MockSTTProvider, stt_orchestrator
 from hub.voice.tts import MockTTSProvider, tts_orchestrator
 
@@ -72,6 +72,13 @@ def test_classify_spoken_confirmation():
 
     assert classify_spoken_confirmation("what time is it") is None
     assert classify_spoken_confirmation("maybe tomorrow") is None
+
+
+def test_strip_wake_phrase_supports_onebridge_and_beru():
+    assert strip_wake_phrase("Hey OneBridge, lock my PC") == "lock my PC"
+    assert strip_wake_phrase("OneBridge! set volume to 40") == "set volume to 40"
+    assert strip_wake_phrase("Hey Beru, set volume to 50 on my PC") == "set volume to 50 on my PC"
+    assert strip_wake_phrase("beru turn on wifi") == "turn on wifi"
 
 def get_ticket(client, device_token: str) -> str:
     res = client.post("/auth/ticket", headers={"Authorization": f"Bearer {device_token}"})

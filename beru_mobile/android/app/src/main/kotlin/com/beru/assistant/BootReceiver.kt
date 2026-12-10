@@ -46,10 +46,10 @@ class BootReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 RESUME_CHANNEL_ID,
-                "Beru Resume Alerts",
+                "OneBridge Resume Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Prompts to resume Beru after device restart"
+                description = "Prompts to resume OneBridge after device restart"
             }
             manager.createNotificationChannel(channel)
         }
@@ -65,8 +65,8 @@ class BootReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, RESUME_CHANNEL_ID)
-            .setContentTitle("Beru Assistant")
-            .setContentText("Tap to resume Beru listening")
+            .setContentTitle("OneBridge")
+            .setContentText("Tap to resume OneBridge listening")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
