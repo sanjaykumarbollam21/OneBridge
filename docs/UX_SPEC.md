@@ -21,7 +21,7 @@
 
 #### Journey 1: First Run Onboarding (Mobile)
 - **Happy Path**: User opens app -> Welcome screen explaining privacy guarantees -> Enters Hub URL or scans network QR -> Instant ping verification -> Permission wizard walks through Notification, Phone, SMS, and Microphone access with clear rationales -> Completes with a quick test voice command: *"Hey OneBridge, what can you do?"*
-- **Failure Path**: Hub unreachable at entered IP. App performs HTTP GET `/health` with a 3-second timeout. On failure, an inline error card appears: *"Cannot reach Hub at http://192.168.1.10:8000. Ensure both devices are on the same Wi-Fi network."* Includes a *"Retry Connection"* button and manual IP entry field. *(Note: Automated local subnet `/24` sweeping is **[PROPOSED]**; the current app relies on manual IP entry or QR code pairing per `beru_mobile/lib/main.dart:288-340`)*.
+- **Failure Path**: Hub unreachable at entered IP. App performs HTTP GET `/health` with a 3-second timeout. On failure, an inline error card appears: *"Cannot reach Hub at http://192.168.1.10:8000. Ensure both devices are on the same Wi-Fi network."* Includes a *"Retry Connection"* button and manual IP entry field. *(Note: Automated local subnet `/24` sweeping is **[PROPOSED]**; the current app relies on manual IP entry or QR code pairing per `onebridge_mobile/lib/main.dart:288-340`)*.
 
 #### Journey 2: Pair Second Device (PC)
 - **Happy Path**: Desktop app opens -> Shows 6-character pairing code & QR code on first launch -> Mobile user taps "Pair Device" -> Scans desktop QR code -> Hub validates single-use pairing code within 60s -> Both devices immediately appear in each other's device list.
@@ -65,7 +65,7 @@
      - [1] Verify computer running OneBridge Hub is turned on.
      - [2] Verify both phone and PC are connected to the same Wi-Fi network (AP isolation disabled).
      - [3] Windows Firewall check (allow port 8000 inbound).
-   - "Scan Subnet" button is **[PROPOSED]** (requires mDNS discovery daemon or ICMP/TCP /24 ping sweep); current production flow provides manual IP input and QR scanning (`beru_mobile/lib/main.dart:288-340`).
+   - "Scan Subnet" button is **[PROPOSED]** (requires mDNS discovery daemon or ICMP/TCP /24 ping sweep); current production flow provides manual IP input and QR scanning (`onebridge_mobile/lib/main.dart:288-340`).
 
 ### Flow B: Device Revocation
 1. User opens Settings -> Devices on Desktop or Mobile.
@@ -76,7 +76,7 @@
      `hub/security/revocation.py:27` (`await registry.disconnect_device(device_id, code=1008, reason="Device revoked")`) and `hub/ws.py:74`.
 4. Revoked client immediately:
    - Detects HTTP 401 or WS 1008 close event.
-   - Clears local credentials and tokens from storage (`beru_desktop/main.js:186`).
+   - Clears local credentials and tokens from storage (`onebridge_desktop/main.js:186`).
    - Halts foreground sync service.
    - Displays full-screen modal: *"Device Revoked. This device has been disconnected by the Hub administrator."*
    - Offers single primary action: `[Pair Again as New Device]`.
@@ -106,8 +106,8 @@
    - Requirement: User must tap `[Permanently Erase Everything]`.
 4. Client sends authenticated `DELETE /personalization` to Hub.
    - Implemented in backend: `hub/personalization/api.py:50-56` (`@router.delete("")` calling `preference_store.reset_user_data(...)`).
-   - Implemented in Mobile UI: `beru_mobile/lib/settings/personalization_screen.dart:89-109` (`_resetAll()` with confirmation dialog).
-   - Implemented in Desktop UI: `beru_desktop/settings/personalization_view.js:72-78` (`PersonalizationViewController.resetAll()`).
+   - Implemented in Mobile UI: `onebridge_mobile/lib/settings/personalization_screen.dart:89-109` (`_resetAll()` with confirmation dialog).
+   - Implemented in Desktop UI: `onebridge_desktop/settings/personalization_view.js:72-78` (`PersonalizationViewController.resetAll()`).
 5. Hub executes transactional purge:
    - `DELETE FROM user_facts WHERE user_id = :id;`
    - `DELETE FROM user_routines WHERE user_id = :id;`
@@ -162,7 +162,7 @@ Directly reflecting the actual implementation in `hub/skills/*.py`, `hub/confirm
    - `reply_to_notification`: Mirrored notification reply. 3.0s countdown banner with undo.
    - `create_routine` / `delete_routine`: Routine store mutations. 3.0s undo snackbar.
 3. **Client-Side REST Destructive Hard Confirmation**:
-   - `DELETE /personalization` (`hub/personalization/api.py`): Irreversible erasure of all memories, user preferences, and routines. This is a REST API endpoint, **not a skill**. Hard confirmation is enforced on the client UI via a high-priority red danger dialog requiring explicit confirmation before calling the endpoint (`beru_mobile/lib/settings/personalization_screen.dart:89-109`).
+   - `DELETE /personalization` (`hub/personalization/api.py`): Irreversible erasure of all memories, user preferences, and routines. This is a REST API endpoint, **not a skill**. Hard confirmation is enforced on the client UI via a high-priority red danger dialog requiring explicit confirmation before calling the endpoint (`onebridge_mobile/lib/settings/personalization_screen.dart:89-109`).
 
 ---
 
@@ -284,7 +284,7 @@ A unified family of lightweight, code-only loaders sharing the warm aesthetic:
   - *Collision Warning*: `Ctrl + Space` is heavily used by Windows IME input method switching on multilingual/Asian keyboards and code completion in developer IDEs (VS Code, Android Studio). To eliminate out-of-the-box conflicts while keeping single-hand usability, OneBridge defaults to `Win + Alt + B`.
   - *Conflict Detection*: OneBridge inspects the return value of Electron's `globalShortcut.register(...)`. If any user-customized hotkey conflicts with another application, OneBridge falls back to `CommandOrControl + Shift + Space` and surfaces an explanatory warning.
 - **Desktop Audio Capture Implementation**:
-  - `beru_desktop/voice/audio_capture.js` is a Node.js `EventEmitter` module running in the main process (`class AudioCapture extends EventEmitter`) that emits 16 kHz 16-bit mono PCM audio chunks via `'data'` events (`pushChunk()`).
+  - `onebridge_desktop/voice/audio_capture.js` is a Node.js `EventEmitter` module running in the main process (`class AudioCapture extends EventEmitter`) that emits 16 kHz 16-bit mono PCM audio chunks via `'data'` events (`pushChunk()`).
   - Streaming microphone audio from the Electron renderer's Web Audio API (`navigator.mediaDevices.getUserMedia(...)`) via an `AudioWorkletNode` over IPC into `audio_capture.js` is **[PROPOSED]**.
   - Audio chunks stream over WebSocket directly to the Hub `/voice` endpoint.
 
@@ -599,8 +599,8 @@ The unified 4-tab model eliminates standalone overflow menus and keeps all featu
 
 ## 13. Screen Baselines & Verification Notes
 
-- **Baseline Screenshots**: `docs/screens/baseline_old_ui_home_dark.png`, `docs/screens/baseline_old_ui_home_light.png`, and `docs/screens/baseline_old_ui_home_1.3x_keyboard.png` capture the initial pre-redesign baseline from the existing `beru_mobile/lib/main.dart` implementation prior to Stage 3 wiring of the new design system.
+- **Baseline Screenshots**: `docs/screens/baseline_old_ui_home_dark.png`, `docs/screens/baseline_old_ui_home_light.png`, and `docs/screens/baseline_old_ui_home_1.3x_keyboard.png` capture the initial pre-redesign baseline from the existing `onebridge_mobile/lib/main.dart` implementation prior to Stage 3 wiring of the new design system.
 - **Golden Tests**: Golden tests for visual components are tagged with `@Tags(['golden'])`. CI runs on Linux and executes `flutter test --exclude-tags golden` to avoid false font rasterization differences across host OSes. Local regeneration command:
   ```bash
-  cd beru_mobile && flutter test -t golden --update-goldens
+  cd onebridge_mobile && flutter test -t golden --update-goldens
   ```

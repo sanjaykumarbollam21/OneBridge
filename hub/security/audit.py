@@ -4,7 +4,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-logger = logging.getLogger("beru.audit")
+logger = logging.getLogger("onebridge.audit")
 
 class SecurityAuditLogger:
     """

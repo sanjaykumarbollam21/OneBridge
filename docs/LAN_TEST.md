@@ -9,11 +9,11 @@ This runbook guides you through testing Phase 1 cross-device communication betwe
 1. **Both devices on the same Wi-Fi network.**
 2. **Windows Firewall Rule (Run once on PC in Admin PowerShell):**
    ```powershell
-   New-NetFirewallRule -DisplayName "Beru Hub" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow -Profile Private
+   New-NetFirewallRule -DisplayName "OneBridge Hub" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow -Profile Private
    ```
-   *(To delete this rule after testing: `Remove-NetFirewallRule -DisplayName "Beru Hub"`)*
+   *(To delete this rule after testing: `Remove-NetFirewallRule -DisplayName "OneBridge Hub"`)*
 3. **Android Client:** Debug APK installed on phone (build with `flutter build apk --debug`). Note that debug builds include the LAN cleartext network security config.
-4. **Desktop Client:** Run `npm start` in `beru_desktop/` or run `dist/win-unpacked/Beru.exe`.
+4. **Desktop Client:** Run `npm start` in `onebridge_desktop/` or run `dist/win-unpacked/OneBridge.exe`.
 
 ---
 
@@ -29,13 +29,13 @@ The script will display your PC's active LAN IP (e.g. `http://192.168.1.50:8000`
 ---
 
 ### 2. Desktop: Register as First Device
-1. Open the OneBridge Desktop app (`npm start` inside `beru_desktop/`).
+1. Open the OneBridge Desktop app (`npm start` inside `onebridge_desktop/`).
 2. Verify the **Hub Connection Settings** field has your Hub URL (e.g. `http://127.0.0.1:8000` or `http://192.168.1.50:8000`). Click **Save & Connect**.
 3. Under **Device Registration & Pairing**, click **Register as First Device**.
 4. Confirm:
    - The status badge changes to **CONNECTED** (green).
    - The PC appears in the online devices list showing its real Windows hostname: `<PC-Hostname> (PC) (This PC)`.
-5. Click **Generate Pairing Code for Phone**. A 6-character code (e.g. `BERU42`) appears in the box.
+5. Click **Generate Pairing Code for Phone**. A 6-character code (e.g. `OB42A1`) appears in the box.
 
 ---
 

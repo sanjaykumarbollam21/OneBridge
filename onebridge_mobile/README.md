@@ -24,7 +24,7 @@ The Android client for OneBridge. A Flutter app with Kotlin native integration, 
 ## Project Structure
 
 ```
-beru_mobile/
+onebridge_mobile/
 ├── lib/
 │   ├── main.dart                        # App entry point, theme, router
 │   ├── design/                          # BeruColors, BeruOrb, BeruFloatingNavBar, loaders
@@ -45,7 +45,7 @@ beru_mobile/
 │   └── wake/                            # Wake claim client
 ├── android/
 │   ├── app/src/main/
-│   │   ├── kotlin/com/beru/assistant/
+│   │   ├── kotlin/com/onebridge/assistant/
 │   │   │   ├── MainActivity.kt          # Flutter activity, method channel setup
 │   │   │   ├── BeruNativeBridge.kt      # Event channels: audio, notifications, calls
 │   │   │   ├── BeruSkillsHandler.kt     # Native skill execution (call, WhatsApp, timer, …)

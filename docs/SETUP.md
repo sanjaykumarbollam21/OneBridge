@@ -1,4 +1,4 @@
-﻿# OneBridge Hub: Setup and Deployment Guide
+# OneBridge Hub: Setup and Deployment Guide
 
 This guide walks through deploying the OneBridge Hub, setting up TLS termination, and pairing your mobile and desktop devices.
 
@@ -16,7 +16,7 @@ This guide walks through deploying the OneBridge Hub, setting up TLS termination
 1. **Clone the repository:**
    ```bash
    git clone https://github.com/sanjaykumarbollam21/Beru.git
-   cd beru/deploy
+   cd deploy
    ```
 
 2. **Configure your environment:**
@@ -78,7 +78,7 @@ The release workflow (`.github/workflows/release.yml`) builds a signed release A
 
 1. **Generate a release keystore locally (if you don't already have one):**
    ```bash
-   keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias beru-key
+   keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias onebridge-key
    ```
 2. **Convert the keystore to base64:**
    - On Linux/macOS: `base64 -w 0 release.jks`
@@ -86,7 +86,7 @@ The release workflow (`.github/workflows/release.yml`) builds a signed release A
 3. **Add the following GitHub Repository Secrets** under **Settings > Secrets and variables > Actions**:
    - `ANDROID_KEYSTORE_BASE64`: The full base64 string of your keystore file.
    - `ANDROID_KEYSTORE_PASSWORD`: Keystore password.
-   - `ANDROID_KEY_ALIAS`: Key alias name (e.g. `beru-key`).
+   - `ANDROID_KEY_ALIAS`: Key alias name (e.g. `onebridge-key`).
    - `ANDROID_KEY_PASSWORD`: Key password.
 4. **Safety Guarantee:** Keystores and passwords must **never** be committed to version control. The repository's `.gitignore` explicitly excludes `*.jks`, `*.keystore`, and `key.properties`. If secrets are omitted, the CI pipeline falls back to debug signing for testing.
 

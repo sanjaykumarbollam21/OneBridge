@@ -24,7 +24,7 @@ The Windows desktop client for OneBridge. Runs in the system tray, listens for a
 ## Project Structure
 
 ```
-beru_desktop/
+onebridge_desktop/
 ├── main.js                    # Electron main process: tray, IPC, power, updater
 ├── updater.js                 # Auto-updater logic
 ├── package.json

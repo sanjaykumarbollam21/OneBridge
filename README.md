@@ -1,6 +1,6 @@
 # OneBridge — Private Cross-Device Continuity & Agentic Assistant
 
-> The private, local-first alternative to Phone Link / Samsung Flow / Asus GlideX, with a bounded voice-first agentic assistant bridging Android mobile and Windows PC through an on-premises FastAPI Hub. *(Formerly built as "Beru"; package identifiers remain compatible through Stage 1A.)*
+> The private, local-first alternative to Phone Link / Samsung Flow / Asus GlideX, with a bounded voice-first agentic assistant bridging Android mobile and Windows PC through an on-premises FastAPI Hub. *(Formerly built as "Beru"; `BERU_*` environment variable aliases and legacy `beru.db` / `beru_auth.enc` files remain migrated/supported until v1.1.)*
 
 [![CI](https://github.com/sanjaykumarbollam21/Beru/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjaykumarbollam21/Beru/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
@@ -47,7 +47,7 @@ OneBridge connects an **Android phone** (Android 8.0+ / `minSdk = 26`) and a **W
 ## Repository Structure
 
 ```
-Beru/
+OneBridge/
 ├── hub/                    # FastAPI Hub (Python)
 │   ├── main.py             # App entry point, lifespan, middleware
 │   ├── pairing.py          # Device registration and pairing flow
@@ -94,7 +94,7 @@ Beru/
 
 ```powershell
 # Windows — creates firewall rule automatically on first run
-cd Beru
+cd OneBridge
 pip install -r requirements.txt
 .\scripts\run_hub.ps1
 ```
