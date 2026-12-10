@@ -1,6 +1,6 @@
-# Beru Desktop — Windows Client (Electron)
+# OneBridge Desktop — Windows Client (Electron)
 
-The Windows desktop client for Beru. Runs in the system tray, listens for a global hotkey, and communicates with the Beru Hub over a local LAN WebSocket.
+The Windows desktop client for OneBridge. Runs in the system tray, listens for a global hotkey, and communicates with the OneBridge Hub over a local LAN WebSocket.
 
 ---
 
@@ -94,14 +94,13 @@ Outputs an NSIS installer to `dist/`.
 
 ## Configuration
 
-The app connects to the Beru Hub using the URL saved during onboarding. To reset, delete the app's `userData` directory or use the Settings screen.
+The app connects to the OneBridge Hub using the URL saved during onboarding. To reset, delete the app's `userData` directory or use the Settings screen.
 
 Environment variables (optional, for advanced use):
 
 | Variable | Default | Description |
 |---|---|---|
-| `BERU_HUB_URL` | (from onboarding) | Override Hub URL |
-| `BERU_LOG_LEVEL` | `info` | Log verbosity |
+| `ONEBRIDGE_HUB_URL` *(alias: `BERU_HUB_URL` deprecated)* | (from onboarding) | Override Hub URL |
 
 ---
 

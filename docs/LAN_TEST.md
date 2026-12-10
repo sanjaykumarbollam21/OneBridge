@@ -1,4 +1,4 @@
-# Beru Phase 1: Real-Device LAN Test Runbook
+# OneBridge Phase 1: Real-Device LAN Test Runbook
 
 This runbook guides you through testing Phase 1 cross-device communication between an Android Phone and Windows PC over your local Wi-Fi network.
 
@@ -29,7 +29,7 @@ The script will display your PC's active LAN IP (e.g. `http://192.168.1.50:8000`
 ---
 
 ### 2. Desktop: Register as First Device
-1. Open the Beru Desktop app (`npm start` inside `beru_desktop/`).
+1. Open the OneBridge Desktop app (`npm start` inside `beru_desktop/`).
 2. Verify the **Hub Connection Settings** field has your Hub URL (e.g. `http://127.0.0.1:8000` or `http://192.168.1.50:8000`). Click **Save & Connect**.
 3. Under **Device Registration & Pairing**, click **Register as First Device**.
 4. Confirm:
@@ -40,7 +40,7 @@ The script will display your PC's active LAN IP (e.g. `http://192.168.1.50:8000`
 ---
 
 ### 3. Phone: Enter Hub URL and Pair with Code
-1. Open the Beru app on your Android phone.
+1. Open the OneBridge app on your Android phone.
 2. In the **Hub Connection Settings** card, type your PC's LAN IP:
    `http://192.168.1.50:8000` (substitute your real Wi-Fi IP from step 1). Click **Save**.
 3. In **Or Pair with Existing Code**, enter the 6-character code displayed on the desktop screen.

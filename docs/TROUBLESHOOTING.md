@@ -1,4 +1,4 @@
-# Beru: Troubleshooting and Reliability Guide
+# OneBridge: Troubleshooting and Reliability Guide
 
 This document covers common operational issues, device background killers, network switching, and recovery steps.
 
@@ -6,10 +6,10 @@ This document covers common operational issues, device background killers, netwo
 
 ## 1. Android Background Listening & Battery Optimizations
 
-Android device manufacturers aggressively kill background services. For reliable "Hey Beru" wake word listening when your screen is locked:
+Android device manufacturers aggressively kill background services. For reliable "Hey OneBridge" (and legacy "Hey Beru") voice interaction when your screen is locked:
 
 ### General (All Android Devices)
-1. Go to **Settings > Apps > Beru > Battery**.
+1. Go to **Settings > Apps > OneBridge > Battery**.
 2. Select **Unrestricted** (or "Don't optimize").
 3. Grant **Microphone** permission ("Allow all the time").
 4. Allow **Notifications** so the persistent listening indicator remains active.
@@ -18,26 +18,26 @@ Android device manufacturers aggressively kill background services. For reliable
 
 #### Samsung (One UI)
 1. **Settings > Battery and device care > Battery > Background usage limits**.
-2. Tap **Never sleeping apps** and add **Beru**.
-3. In **Settings > Apps > Beru > Mobile data**, enable **Allow background data usage** and **Allow data usage while Data saver is on**.
+2. Tap **Never sleeping apps** and add **OneBridge**.
+3. In **Settings > Apps > OneBridge > Mobile data**, enable **Allow background data usage** and **Allow data usage while Data saver is on**.
 
 #### Xiaomi / Poco / Redmi (MIUI / HyperOS)
-1. **Settings > Apps > Manage apps > Beru**.
+1. **Settings > Apps > Manage apps > OneBridge**.
 2. Enable **Autostart**.
 3. Under **Battery saver**, select **No restrictions**.
-4. In Security app, lock Beru in recent apps view (padlock icon).
+4. In Security app, lock OneBridge in recent apps view (padlock icon).
 
 #### Google Pixel
-1. **Settings > Apps > See all apps > Beru > App battery usage**.
+1. **Settings > Apps > See all apps > OneBridge > App battery usage**.
 2. Select **Unrestricted**.
 
 #### OnePlus / Oppo (OxygenOS / ColorOS)
 1. **Settings > Battery > More settings > Optimize battery use**.
-2. Find Beru and set to **Don't optimize**.
-3. In **App management > Beru > Battery usage**, turn on **Allow background activity** and **Allow auto-launch**.
+2. Find OneBridge and set to **Don't optimize**.
+3. In **App management > OneBridge > Battery usage**, turn on **Allow background activity** and **Allow auto-launch**.
 
-### "Beru is Not Listening" State
-If the Android OS suspends the microphone or kills the background worker, Beru displays a persistent notification saying *"Beru is paused. Tap to resume listening."* Tapping this notification immediately restarts the foreground service and reconnects to the Hub.
+### "OneBridge is Not Listening" State
+If the Android OS suspends the microphone or kills the background worker, OneBridge displays a persistent notification. Tapping **Tap to Talk** immediately restarts the foreground service and reconnects to the Hub.
 
 ---
 
@@ -63,7 +63,7 @@ When switching from home Wi-Fi to cellular data:
 If cloud AI providers (Groq, Gemini) become unreachable or trip circuit breakers:
 - The Hub degrades gracefully into **Limited Mode**.
 - Voice commands are routed through local rule matching and local `faster-whisper` / Piper TTS.
-- Beru explicitly informs the user: *"Operating in offline mode. Basic controls remain available."*
+- OneBridge explicitly informs the user: *"Operating in offline mode. Basic controls remain available."*
 - Circuit breakers periodically send trial requests in `HALF_OPEN` state and automatically restore full cloud AI functionality once the providers recover.
 
 ---
@@ -79,5 +79,5 @@ If an IP enters the wrong pairing code 5 times in succession:
 ## 6. Android Boot and Device Restart Recovery
 
 - **Android 15 (API 35) Restrictions:** Android 15 prohibits `BOOT_COMPLETED` broadcast receivers from launching foreground services of types `dataSync`, `camera`, `mediaPlayback`, `phoneCall`, `mediaProjection`, or `microphone`. However, `specialUse` foreground services remain permitted to launch on boot (per Android 15 behavior changes documentation).
-- **Beru Boot Flow:** Upon receiving `BOOT_COMPLETED`, Beru's `BootReceiver` attempts to start the foreground service automatically via `ContextCompat.startForegroundService`.
-- **Graceful Fallback:** If the OS denies background foreground service launch or throws `ForegroundServiceStartNotAllowedException`, `BootReceiver` catches the exception and immediately posts a high-priority *"Tap to resume Beru listening"* notification to allow the user to restore connection with a single tap.
+- **OneBridge Boot Flow:** Upon receiving `BOOT_COMPLETED`, OneBridge's `BootReceiver` attempts to start the foreground service automatically via `ContextCompat.startForegroundService`.
+- **Graceful Fallback:** If the OS denies background foreground service launch or throws `ForegroundServiceStartNotAllowedException`, `BootReceiver` catches the exception and immediately posts a high-priority *"Tap to resume OneBridge listening"* notification to allow the user to restore connection with a single tap.

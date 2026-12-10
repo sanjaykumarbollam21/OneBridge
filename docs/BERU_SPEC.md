@@ -1,6 +1,6 @@
-# Beru Full Specification (Phases 1 to 6)
+# OneBridge (formerly Beru) Full Specification (Phases 1 to 6)
 
-Beru is a voice-first personal assistant that works across an Android phone (Flutter) and a Windows PC (Electron), coordinated by a central FastAPI hub.
+OneBridge is a voice-first cross-device personal assistant that works across an Android phone (Flutter) and a Windows PC (Electron), coordinated by a central FastAPI hub.
 
 ---
 

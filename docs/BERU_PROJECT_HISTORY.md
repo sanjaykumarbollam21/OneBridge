@@ -1,7 +1,7 @@
-# Beru — Full Project Build History
+# OneBridge (formerly Beru) — Full Project Build History
 
-> **What is Beru?**  
-> A voice-first, cross-device AI personal assistant operating across an **Android phone** (Flutter) and a **Windows PC** (Electron), all coordinated by a central **FastAPI hub**. The repository implements Phases 1–8 alongside the UX & Product Specification v1.0 across Hub, Mobile, and Desktop.
+> **What is OneBridge?**  
+> A private, local-first cross-device continuity & AI personal assistant (alternative to Phone Link / Samsung Flow / Asus GlideX) operating across an **Android phone** (Flutter) and a **Windows PC** (Electron), coordinated by a central **FastAPI hub**. The repository implements Phases 1–8 alongside UX & Product Specification v1.0 across Hub, Mobile, and Desktop.
 
 ---
 

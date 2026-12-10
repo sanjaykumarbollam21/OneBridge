@@ -1,6 +1,6 @@
-# Beru Skills Reference
+# OneBridge Skills Reference
 
-This document catalogues all built-in Beru skills across Phases 2–8, including parameters, confirmation tiers, target platforms, and English + Hinglish example phrases.
+This document catalogues all built-in OneBridge skills across Phases 2–8, including parameters, confirmation tiers, target platforms, and English + Hinglish example phrases.
 
 ---
 

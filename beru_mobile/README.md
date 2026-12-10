@@ -1,6 +1,6 @@
-# Beru Mobile — Android Client (Flutter)
+# OneBridge Mobile — Android Client (Flutter)
 
-The Android client for Beru. A Flutter app with Kotlin native integration, featuring a warm editorial design system, 7-step guided onboarding, voice capture, telephony skills, notification mirroring, and bidirectional Hub communication over LAN WebSocket.
+The Android client for OneBridge. A Flutter app with Kotlin native integration, featuring a warm editorial design system, guided onboarding, voice capture, telephony skills, notification mirroring, and bidirectional Hub communication over LAN WebSocket.
 
 ---
 
@@ -9,7 +9,7 @@ The Android client for Beru. A Flutter app with Kotlin native integration, featu
 - **Warm Design System** — Espresso/Caramel palette, WCAG 2.1 AA contrast, 55 design tokens
 - **Ember Orb** — 9-state animated voice indicator (idle → listening → thinking → speaking → …)
 - **7-Step Onboarding** — Hub connection, device pairing, permissions, OEM battery fix, try-it, done
-- **Voice Input** — On-device wake word ("Hey Beru"), Silero VAD, full-duplex streaming STT
+- **Voice Input** — Push-to-Talk + Tap-to-Talk ("Hey OneBridge" / legacy "Hey Beru" wake phrase stripping), Silero VAD, full-duplex streaming STT
 - **TTS** — Native Android TextToSpeech with fallback to Hub Piper TTS
 - **Phone Skills** — `make_call` (ACTION_CALL with dial fallback), `send_whatsapp` (wa.me deep link + optional AccessibilityService auto-send)
 - **System Skills** — `set_timer` (AlarmClock), `toggle_dnd` (NotificationManager), `quick_settings` (brightness direct, WiFi/BT/data/airplane via Settings panel), `media_control` (AudioManager key dispatch), `add_calendar_event` (CalendarContract), `navigate_to` (Google Maps intent)

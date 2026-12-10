@@ -1,4 +1,4 @@
-# Beru UX & Product Specification (v1.0)
+# OneBridge UX & Product Specification (v1.0)
 
 ## 1. Product Principles
 
@@ -20,7 +20,7 @@
 ### Top 8 User Journeys & Failure Handling
 
 #### Journey 1: First Run Onboarding (Mobile)
-- **Happy Path**: User opens app -> Welcome screen explaining privacy guarantees -> Enters Hub URL or scans network QR -> Instant ping verification -> Permission wizard walks through Notification, Phone, SMS, and Microphone access with clear rationales -> Completes with a quick test voice command: *"Hey Beru, what can you do?"*
+- **Happy Path**: User opens app -> Welcome screen explaining privacy guarantees -> Enters Hub URL or scans network QR -> Instant ping verification -> Permission wizard walks through Notification, Phone, SMS, and Microphone access with clear rationales -> Completes with a quick test voice command: *"Hey OneBridge, what can you do?"*
 - **Failure Path**: Hub unreachable at entered IP. App performs HTTP GET `/health` with a 3-second timeout. On failure, an inline error card appears: *"Cannot reach Hub at http://192.168.1.10:8000. Ensure both devices are on the same Wi-Fi network."* Includes a *"Retry Connection"* button and manual IP entry field. *(Note: Automated local subnet `/24` sweeping is **[PROPOSED]**; the current app relies on manual IP entry or QR code pairing per `beru_mobile/lib/main.dart:288-340`)*.
 
 #### Journey 2: Pair Second Device (PC)
@@ -62,7 +62,7 @@
 4. If socket fails or times out:
    - UI displays `HubUnreachableCard` with the entered URL.
    - Diagnostic guidance:
-     - [1] Verify computer running Beru Hub is turned on.
+     - [1] Verify computer running OneBridge Hub is turned on.
      - [2] Verify both phone and PC are connected to the same Wi-Fi network (AP isolation disabled).
      - [3] Windows Firewall check (allow port 8000 inbound).
    - "Scan Subnet" button is **[PROPOSED]** (requires mDNS discovery daemon or ICMP/TCP /24 ping sweep); current production flow provides manual IP input and QR scanning (`beru_mobile/lib/main.dart:288-340`).
@@ -169,7 +169,7 @@ Directly reflecting the actual implementation in `hub/skills/*.py`, `hub/confirm
 ## 5. Navigation Architecture & Floating Navigation Bar
 
 ### Mobile: Floating Pill Navigation Bar
-Instead of an edge-attached rectangular bar, Beru Mobile uses a detached floating stadium pill:
+Instead of an edge-attached rectangular bar, OneBridge Mobile uses a detached floating stadium pill:
 - **Geometry**: Height 64dp, horizontal margin 16dp, bottom margin 12dp + system gesture/safe-area bottom inset. Fully rounded stadium pill (`radiusPill = 9999dp`).
 - **Material & Shadow**: Background surface `#3A2418` (94% opacity), 1dp border `#4A4A46` (warm graphite), and a soft diffused drop shadow (`0 6px 16px rgba(0, 0, 0, 0.40)`).
 - **Active Indicator**: Animated sliding caramel pill (`#A88462`) with dark espresso text & icon (`#1A120E`, 5.40:1 contrast). Unselected items render in Sand (`#D5C4AE`, 8.53:1 contrast).
@@ -179,7 +179,7 @@ Instead of an edge-attached rectangular bar, Beru Mobile uses a detached floatin
 - **Destination Count Decision (4 Destinations Justified)**:
   - 360dp narrow viewport test: Usable width inside the bar is 360 - 32 - 8 = 320dp.
   - With 5 destinations, cell width is 64dp, causing labels like "Notifications" (13 letters) to severely wrap or truncate at 1.3x accessibility text scale.
-  - Beru unifies 5 destinations into **4 cohesive tabs**:
+  - OneBridge unifies 5 destinations into **4 cohesive tabs**:
     1. **Home**: Primary voice orb, quick action chips, text command prompt.
     2. **Devices**: Paired devices, link status, cross-device actions (lock, ping, handover, file send).
     3. **Alerts**: Unified phone mirroring (Notification allow-list + Call monitoring & remote reply). Includes unread badge counter.
@@ -203,7 +203,7 @@ Every screen explicitly handles all 7 states with exact user-facing microcopy an
 | **Devices** | `BeruSkeleton` (3 device card shimmers, 1.4s sweep) | Illustration + text: "No paired devices • Tap Pair to add your PC" | Toast with checkmark: "Device paired successfully" | Alert card: "Failed to reach device. Tap to retry." | Badge + `BeruPullRefresh`: "Disconnected • Last seen 14m ago" | N/A (Standard local network socket) | Banner + `BeruPullRefresh`: "Hub connection lost • Reconnecting in 5s..." |
 | **Alerts (Notifs & Calls)** | `BeruSkeleton` (5 notification row shimmers) | Illustration + text: "No alerts yet • Connect phone to mirror notifications & calls" | Status badge: "Alert mirroring active (3 apps allowed)" | Card: "Failed to relay reply to phone. Tap to retry." | Badge + muted text: "Phone offline • Alerts paused" | Contextual card: "Notification & Phone permissions required to mirror alerts" | Banner + `BeruPullRefresh`: "Hub unreachable • Local alerts queueing" |
 | **Personalization** | `BeruSkeleton` (habit & memory card shimmers) | Illustration + text: "No habits or facts learned yet" | Toast: "Memory updated successfully" | Error card: "Failed to save preference to Hub" | Badge: "Read-only mode • Changes will sync when online" | N/A | Banner: "Cannot load facts from Hub • Server offline" |
-| **Desktop Transfers** | `BeruSkeleton` transfer queue rows | Dropzone text: "Drag files here or ask Beru to send a file" | `BeruProgressRing(100%)` + toast: "File transferred and verified" | Alert card: "Transfer failed • SHA-256 integrity mismatch" | Badge: "Target device offline • Transfer queued" | Card: "Storage permission required to save incoming transfers" | Banner + `BeruPullRefresh`: "Hub transfer service unavailable" |
+| **Desktop Transfers** | `BeruSkeleton` transfer queue rows | Dropzone text: "Drag files here or ask OneBridge to send a file" | `BeruProgressRing(100%)` + toast: "File transferred and verified" | Alert card: "Transfer failed • SHA-256 integrity mismatch" | Badge: "Target device offline • Transfer queued" | Card: "Storage permission required to save incoming transfers" | Banner + `BeruPullRefresh`: "Hub transfer service unavailable" |
 
 ---
 
@@ -259,7 +259,7 @@ All animations are built in pure code (`CustomPainter` with a single `AnimationC
 ### BeruLoaders Component Catalog
 A unified family of lightweight, code-only loaders sharing the warm aesthetic:
 
-| Component Name | Geometry & Motion | Usage in Beru | Reduced Motion Fallback |
+| Component Name | Geometry & Motion | Usage in OneBridge | Reduced Motion Fallback |
 | :--- | :--- | :--- | :--- |
 | **`BeruEmberSpinner`** | 270° circular arc segment with fading tail, rotating at 900ms/turn | Inline button actions, connect spinners | Static 75% determinate circular arc |
 | **`BeruOrbitDots`** | 3 warm dots (Sand, Caramel, Saddle Brown) orbiting at 1400ms/turn | Hub discovery, LLM routing / thinking | 3 static dots aligned in a row |
@@ -276,13 +276,13 @@ A unified family of lightweight, code-only loaders sharing the warm aesthetic:
 - **Decision**: Mobile voice activation is strictly **Push-to-Talk on the Home Screen** plus a **Persistent Foreground Notification Action Button** (`"Tap to Talk"`). **No always-listening mobile wake word.**
 - **Technical & Product Justification**:
   1. **OEM Battery & Process Termination**: Modern Android OEM distributions (ColorOS/Realme, MIUI/HyperOS, Samsung OneUI) aggressively terminate background processes holding microphone wake-locks. Continuous background audio capture causes severe battery drain (12–18% per day) and frequent ungraceful kills by Android's `ActivityManager`.
-  2. **Licensing Constraints**: High-accuracy local wake word engines (such as Picovoice Porcupine) require proprietary, commercial per-device license keys that violate Beru's strict 100% free and open-source requirement. Fully open-source wake word models for Android (e.g. openWakeWord via TFLite) require high idle CPU utilization and produce high false-positive rates on mobile hardware without dedicated DSP offloading.
+  2. **Licensing Constraints**: High-accuracy local wake word engines (such as Picovoice Porcupine) require proprietary, commercial per-device license keys that violate OneBridge's strict 100% free and open-source requirement. Fully open-source wake word models for Android (e.g. openWakeWord via TFLite) require high idle CPU utilization and produce high false-positive rates on mobile hardware without dedicated DSP offloading.
   3. **Privacy Transparency**: Continuous background microphone listening on a mobile device requires persistent microphone indicators in the Android 12+ status bar, creating substantial user anxiety. Push-to-Talk guarantees that the microphone hardware is energized **only when the user explicitly taps**.
 
 ### Desktop Voice Activation & Hotkey Strategy
 - **Default Global Hotkey**: Proposed default is **`Win + Alt + B`** (or `Ctrl + Alt + V`).
-  - *Collision Warning*: `Ctrl + Space` is heavily used by Windows IME input method switching on multilingual/Asian keyboards and code completion in developer IDEs (VS Code, Android Studio). To eliminate out-of-the-box conflicts while keeping single-hand usability, Beru defaults to `Win + Alt + B`.
-  - *Conflict Detection*: Beru inspects the return value of Electron's `globalShortcut.register(...)`. If any user-customized hotkey conflicts with another application, Beru automatically falls back to `Win + Alt + B` and surfaces an explanatory notification in Settings.
+  - *Collision Warning*: `Ctrl + Space` is heavily used by Windows IME input method switching on multilingual/Asian keyboards and code completion in developer IDEs (VS Code, Android Studio). To eliminate out-of-the-box conflicts while keeping single-hand usability, OneBridge defaults to `Win + Alt + B`.
+  - *Conflict Detection*: OneBridge inspects the return value of Electron's `globalShortcut.register(...)`. If any user-customized hotkey conflicts with another application, OneBridge falls back to `CommandOrControl + Shift + Space` and surfaces an explanatory warning.
 - **Desktop Audio Capture Implementation**:
   - `beru_desktop/voice/audio_capture.js` is a Node.js `EventEmitter` module running in the main process (`class AudioCapture extends EventEmitter`) that emits 16 kHz 16-bit mono PCM audio chunks via `'data'` events (`pushChunk()`).
   - Streaming microphone audio from the Electron renderer's Web Audio API (`navigator.mediaDevices.getUserMedia(...)`) via an `AudioWorkletNode` over IPC into `audio_capture.js` is **[PROPOSED]**.
@@ -427,7 +427,7 @@ All client-facing strings are strictly externalized:
 
 | Key | English (`app_en.arb` / `en.json`) | Starter Hindi (`app_hi.arb`) |
 | :--- | :--- | :--- |
-| `app_title` | Beru Assistant | बेरू असिस्टेंट |
+| `app_title` | OneBridge | वनब्रिज असिस्टेंट |
 | `status_connected` | Connected | कनेक्टेड |
 | `status_disconnected` | Disconnected | डिस्कनेक्टेड |
 | `status_offline` | Offline | ऑफ़लाइन |
@@ -459,7 +459,7 @@ All client-facing strings are strictly externalized:
 
 ```
 +------------------------------------------+
-|  Beru Assistant          [Connected ●]   |
+|  OneBridge               [Connected ●]   |
 |  (Subtle warm radial ambient glow top)   |
 +------------------------------------------+
 |                                          |
@@ -549,7 +549,7 @@ The unified 4-tab model eliminates standalone overflow menus and keeps all featu
 
 ```
 +------------------------------------------------------------------------------------+
-|  Beru Desktop                                 [ Sanjay's Laptop ]   [ Connected ● ]|
+|  OneBridge Desktop                            [ Sanjay's Laptop ]   [ Connected ● ]|
 +----------------+-------------------------------------------------------------------+
 |                |                                                                   |
 |  +----------+  |  COMMAND & STATUS                                                 |

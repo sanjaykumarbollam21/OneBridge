@@ -1,6 +1,6 @@
-﻿# Beru Hub: Setup and Deployment Guide
+﻿# OneBridge Hub: Setup and Deployment Guide
 
-This guide walks through deploying the Beru Hub, setting up TLS termination, and pairing your mobile and desktop devices.
+This guide walks through deploying the OneBridge Hub, setting up TLS termination, and pairing your mobile and desktop devices.
 
 ---
 
@@ -28,7 +28,7 @@ This guide walks through deploying the Beru Hub, setting up TLS termination, and
    ```bash
    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
    ```
-   Add your keys (`TRANSFER_ENCRYPTION_KEY`, `BACKUP_ENCRYPTION_KEY`) and optional AI provider keys (`GROQ_API_KEY`, `GEMINI_API_KEY`) to `.env`.
+   Add your keys (`ONEBRIDGE_TRANSFER_ENCRYPTION_KEY`, `ONEBRIDGE_BACKUP_ENCRYPTION_KEY`) and optional AI provider keys (`ONEBRIDGE_GROQ_API_KEY`, `ONEBRIDGE_GEMINI_API_KEY`) to `.env` (legacy `BERU_*` and unprefixed aliases remain supported until v1.1).
 
 3. **Start the Hub and TLS Reverse Proxy:**
    ```bash
@@ -40,16 +40,16 @@ This guide walks through deploying the Beru Hub, setting up TLS termination, and
 
 ## 3. Remote Access Without Opening Ports
 
-To access your Beru Hub outside your home Wi-Fi securely without port-forwarding:
+To access your OneBridge Hub outside your home Wi-Fi securely without port-forwarding:
 
 ### Option A: Tailscale (Recommended)
 1. Install Tailscale on the Hub machine and your phone/laptop.
-2. Set `DOMAIN` in `.env` to your Tailscale MagicDNS name (e.g. `hub.tailnet-xyz.ts.net`).
-3. Beru devices can connect privately over encrypted WireGuard mesh.
+2. Set `DOMAIN` / `ONEBRIDGE_DOMAIN` in `.env` to your Tailscale MagicDNS name (e.g. `hub.tailnet-xyz.ts.net`).
+3. OneBridge devices can connect privately over encrypted WireGuard mesh.
 
 ### Option B: Cloudflare Tunnel
 1. Run `cloudflared` to expose the Hub HTTPS/WSS port to a custom domain.
-2. Set `HUB_BASE_URL=https://beru.yourdomain.com` in `.env`.
+2. Set `ONEBRIDGE_HUB_URL=https://onebridge.yourdomain.com` in `.env`.
 
 ---
 

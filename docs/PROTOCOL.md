@@ -1,6 +1,6 @@
-# Beru WebSocket Protocol Specification (v2.0)
+# OneBridge WebSocket Protocol Specification (v2.0)
 
-This document specifies the bidirectional WebSocket protocol between Beru client devices (Android mobile and Windows desktop) and the Beru Hub.
+This document specifies the bidirectional WebSocket protocol between OneBridge client devices (Android mobile and Windows desktop) and the OneBridge Hub.
 
 ---
 
@@ -31,7 +31,7 @@ To eliminate long-lived tokens from server and proxy access logs, clients obtain
 
 ### Protocol Versioning
 Clients must send their `protocol_version`. The Hub supports `["1.0", "2.0"]`. Clients using unsupported versions are disconnected with WebSocket close code `1002` (Protocol Error):
-`"Protocol version not supported. Please update your Beru app."`
+`"Protocol version not supported. Please update your OneBridge app."` *(Note: Hub runtime preserves `Beru` / `OneBridge` wording until full Stage 1B package cutover.)*
 
 ---
 
@@ -122,7 +122,7 @@ Status updates delivered back to the sender (`delivered`, `ok`, `error`, `offlin
 
 ### Wake Word Arbitration (Phase 5)
 #### `wake_claim` (Device -> Hub)
-Features-only claim sent when on-device wake word engine detects "Hey Beru":
+Features-only claim sent when on-device wake word engine detects "Hey OneBridge" (or legacy "Hey Beru"):
 ```json
 {
   "type": "wake_claim",
