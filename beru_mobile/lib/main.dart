@@ -171,6 +171,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
   final List<Map<String, String>> _recentTransfers = [];
   bool _pairingExpanded = false;
   String _notifFilter = 'all';
+  bool _shareNotifications = true;
+  bool _fileAccessEnabled = true;
 
   BeruStrings get _strings => BeruStrings(widget.localeCode);
 
@@ -715,6 +717,24 @@ class _BeruHomePageState extends State<BeruHomePage> {
     final action = msg['action'].toString();
     final params = Map<String, dynamic>.from(msg['params'] as Map? ?? {});
 
+    if (!_fileAccessEnabled && (action == 'find_file' || action == 'send_file')) {
+      const denied = {
+        'status': 'error',
+        'outcome': 'permission_missing',
+        'error': 'File access is disabled on phone',
+      };
+      _addActivity('Blocked $action', 'File access disabled');
+      _channel?.sink.add(jsonEncode({
+        'type': 'result',
+        'command_id': cmdId,
+        'status': denied['status'],
+        'outcome': denied['outcome'],
+        'error': denied['error'],
+        'data': {'status': 'permission_missing', 'missing': 'File access'},
+      }));
+      return;
+    }
+
     final res = await _nativeBridge.executeSkillAction(action, params);
     _addActivity('Executed $action', res['status'].toString());
     _channel?.sink.add(jsonEncode({
@@ -750,6 +770,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
     if (evtType == 'notification_posted' ||
         evtType == 'notification_removed' ||
         evtType == 'call_state') {
+      if (evtType == 'notification_posted' && !_shareNotifications) {
+        return;
+      }
       final outbound = Map<String, dynamic>.from(event);
       outbound['type'] = evtType;
       outbound.remove('event_type');
@@ -1679,8 +1702,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
                               color: palette.textSecondary, width: 2),
                           color: palette.canvas,
                         ),
-                        child: Icon(Icons.smartphone_rounded,
-                            size: 22, color: palette.accent),
+                        child: Icon(Icons.phone_outlined,
+                            size: 20, color: palette.accent),
                       ),
                     ),
                   ],
@@ -1788,7 +1811,46 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
           ),
         ],
-        const SizedBox(height: 18),
+        const SizedBox(height: 22),
+        Text('Device controls',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        _deviceControlRow(
+          palette: palette,
+          icon: Icons.notifications_none_rounded,
+          label: 'Share notifications',
+          value: _shareNotifications,
+          onChanged: (v) {
+            setState(() => _shareNotifications = v);
+            _showSnack(v
+                ? 'Notification mirroring enabled'
+                : 'Notification mirroring paused');
+          },
+        ),
+        const Divider(height: 1),
+        _deviceControlRow(
+          palette: palette,
+          icon: Icons.insert_drive_file_outlined,
+          label: 'File access',
+          value: _fileAccessEnabled,
+          onChanged: (v) {
+            setState(() => _fileAccessEnabled = v);
+            _showSnack(
+                v ? 'Remote file access enabled' : 'Remote file access paused');
+          },
+        ),
+        const Divider(height: 1),
+        _deviceControlRow(
+          palette: palette,
+          icon: Icons.desktop_windows_outlined,
+          label: 'Screen mirroring',
+          value: false,
+          onChanged: (_) {
+            _showSnack(
+                'Screen mirroring (WebRTC) is scheduled for v1.0 Priority 3.');
+          },
+        ),
+        const SizedBox(height: 20),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -1872,6 +1934,55 @@ class _BeruHomePageState extends State<BeruHomePage> {
           );
         }),
       ],
+    );
+  }
+
+  Widget _deviceControlRow({
+    required BeruPalette palette,
+    required IconData icon,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: palette.isDark
+                  ? palette.elevated
+                  : const Color(0xFFEEE5DC),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: palette.isDark
+                  ? palette.accent
+                  : const Color(0xFF8C5839),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          Switch(
+            value: value,
+            activeTrackColor: palette.accent,
+            activeThumbColor: Colors.white,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
     );
   }
 
