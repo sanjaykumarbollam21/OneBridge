@@ -317,10 +317,37 @@
             <div>
               <small>ONEBRIDGE</small>
               <h1>Settings</h1>
-              <p>Control appearance, personalization facts, routines, and privacy.</p>
+              <p>Control privacy, voice, appearance, personalization, and quota.</p>
             </div>
             <button class="desktop-secondary" id="refreshPersBtn">Refresh</button>
           </header>
+
+          <div class="card-block" style="padding: 6px 20px;">
+            <div class="desktop-list-row" style="cursor:pointer;" id="settingsPrivacyRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="shield"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Privacy &amp; permissions</b>
+                <div style="font-size:11px; color:var(--d-muted);">Local Hub · SafeStorage tokens · OTP &amp; banking filters active</div>
+              </div>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </div>
+            <div class="desktop-list-row" style="cursor:pointer;" id="settingsVoiceRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="mic"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Voice &amp; microphone</b>
+                <div style="font-size:11px; color:var(--d-muted);">On-demand push-to-talk · 16 kHz mono PCM · Local VAD</div>
+              </div>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </div>
+            <div class="desktop-list-row" style="cursor:pointer;" id="settingsAppearanceRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="sun"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Appearance</b>
+                <div style="font-size:11px; color:var(--d-muted);" id="settingsThemeSummary">Warm Sand · Click to toggle Espresso Dark</div>
+              </div>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </div>
+          </div>
 
           <div class="card-block">
             <h3>Personalization, facts &amp; SMS quota</h3>
@@ -408,12 +435,20 @@
     function syncThemeBtn() {
       document.getElementById("desktopApp").classList.toggle("dark", isDarkTheme);
       document.getElementById("themeToggleBtn").innerHTML = svgIcon(isDarkTheme ? "sun" : "moon", 15);
+      const sum = document.getElementById("settingsThemeSummary");
+      if (sum) sum.innerText = isDarkTheme ? "Espresso Dark · Click to switch to Warm Sand" : "Warm Sand · Click to switch to Espresso Dark";
     }
     syncThemeBtn();
     document.getElementById("themeToggleBtn").addEventListener("click", () => {
       isDarkTheme = !isDarkTheme;
       syncThemeBtn();
     });
+    document.getElementById("settingsAppearanceRow").addEventListener("click", () => {
+      isDarkTheme = !isDarkTheme;
+      syncThemeBtn();
+    });
+    document.getElementById("settingsPrivacyRow").addEventListener("click", () => switchPane("devices"));
+    document.getElementById("settingsVoiceRow").addEventListener("click", () => switchPane("voice"));
 
     const navButtons = Array.from(document.querySelectorAll(".nav-item, .desktop-side-setting"));
     function switchPane(pane) {
@@ -684,18 +719,20 @@
         return;
       }
       el.innerHTML = notifs.map(n => `
-        <div class="desktop-note" style="margin-top:0; margin-bottom:10px;">
-          <span class="avatar">${escapeHtml((n.app_name || n.title || "N")[0].toUpperCase())}</span>
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <small>${escapeHtml(n.app_name || n.package_name)}</small>
-              <button class="link-btn" onclick="window.beruApi.notificationAction('${escapeHtml(n.id)}','dismiss')">Dismiss</button>
+        <div class="desktop-list-row" style="align-items:flex-start;">
+          <div class="desktop-list-icon">${svgIcon("bell", 16)}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <b style="font-size:13px;">${escapeHtml(n.title || "Notification")}</b>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <small style="font-size:11px; color:var(--d-muted);">${escapeHtml(n.app_name || n.package_name || "")}</small>
+                <button class="link-btn" onclick="window.beruApi.notificationAction('${escapeHtml(n.id)}','dismiss')">Dismiss</button>
+              </div>
             </div>
-            <b>${escapeHtml(n.title || "Notification")}</b>
-            <p>${escapeHtml(n.body)}</p>
+            <div style="font-size:12px; color:var(--d-muted); margin-top:2px;">${escapeHtml(n.body)}</div>
             ${n.can_reply ? `
-              <label class="reply-box">
-                <input type="text" id="reply-${escapeHtml(n.id)}" placeholder="Type reply...">
+              <label class="reply-box" style="margin-top:8px;">
+                <input type="text" id="reply-${escapeHtml(n.id)}" placeholder="Write a reply...">
                 <button onclick="sendReply('${escapeHtml(n.id)}')">${svgIcon("send", 14)}</button>
               </label>
             ` : ''}
