@@ -14,6 +14,7 @@ from hub.registry import registry
 from hub.router import command_router
 from hub.schemas import WSCommandMessage, WSResultMessage
 from hub.transfer.store import transfer_store
+from hub.voice.ws_voice import format_execution_reply
 from hub.wake.arbiter import wake_arbiter
 from hub.wake.models import WakeClaim
 
@@ -208,10 +209,19 @@ async def websocket_endpoint(
                                 sender_device_id=device_id,
                                 plan=turn_result.plan or [intent]
                             )
+                            reply_text = format_execution_reply(
+                                exec_res.get("skill") or intent.skill.name,
+                                intent.target_device,
+                                exec_res,
+                                confirmed=False,
+                            )
                             await websocket.send_json({
                                 "type": "command_status",
                                 "status": exec_res.get("status"),
-                                "data": exec_res
+                                "outcome": exec_res.get("outcome"),
+                                "error": exec_res.get("error"),
+                                "reply": reply_text,
+                                "data": exec_res,
                             })
                     elif turn_result.type == "error":
                         await websocket.send_json({
@@ -241,16 +251,27 @@ async def websocket_endpoint(
                             sender_device_id=device_id,
                             plan=plan
                         )
+                        reply_text = format_execution_reply(
+                            exec_res.get("skill") or record.intent.skill.name,
+                            record.intent.target_device,
+                            exec_res,
+                            confirmed=True,
+                        )
                         await websocket.send_json({
                             "type": "command_status",
                             "status": exec_res.get("status"),
-                            "data": exec_res
+                            "outcome": exec_res.get("outcome"),
+                            "error": exec_res.get("error"),
+                            "reply": reply_text,
+                            "data": exec_res,
                         })
                     else:
                         await websocket.send_json({
                             "type": "command_status",
                             "status": "error",
-                            "error": msg
+                            "outcome": "failed",
+                            "error": msg,
+                            "reply": msg,
                         })
 
                 asyncio.create_task(_run_confirm())

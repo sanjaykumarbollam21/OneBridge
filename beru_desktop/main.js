@@ -411,7 +411,7 @@ function handleWsMessage(raw) {
     } else if (type === "clarify") {
       appState.orbState = "idle";
       appState.lastReply = msg.question || "";
-      addActivity("Beru", appState.lastReply);
+      addActivity("OneBridge", appState.lastReply);
       pushStateToRenderer();
     } else if (type === "command_status") {
       if (msg.command_id && msg.command_id === appState.pendingCommandId) {
@@ -422,10 +422,12 @@ function handleWsMessage(raw) {
         const steps = (msg.data && msg.data.completed_steps) || [];
         const lastStepData = steps.length ? ((steps[steps.length - 1].result || {}).data || {}) : {};
         let replyText;
-        if (!ok) {
-          replyText = msg.error || `Command ${msg.status}`;
+        if (msg.reply) {
+          replyText = String(msg.reply);
+        } else if (!ok) {
+          replyText = msg.error || (msg.data && msg.data.error) || `Command ${msg.status}`;
         } else if (lastStepData.opened_whatsapp) {
-          replyText = "Opened WhatsApp chat on phone. Tap send to complete.";
+          replyText = "Message is ready, tap send.";
         } else if (lastStepData.status_text === "opened panel") {
           replyText = `Opened ${lastStepData.setting || "settings"} panel.`;
         } else if (lastStepData.summary) {

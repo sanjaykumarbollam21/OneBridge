@@ -256,3 +256,59 @@ def test_heartbeat_updates_and_timeout(client):
         online_dev = pytest.importorskip("asyncio").run(registry.get_device(dev_a["device_id"]))
         assert online_dev is not None
         assert online_dev.device_id == dev_a["device_id"]
+
+
+def test_text_command_confirm_failure_includes_error_and_reply(client):
+    dev_pc = register_device(client, "PC", "windows", ["lock"])
+    dev_phone = pair_second_device(client, dev_pc["token"], "Phone", "android", ["notify"])
+
+    tkt_pc = get_ticket(client, dev_pc["token"])
+    with client.websocket_connect(f"/ws?ticket={tkt_pc}") as ws_pc:
+        _ = ws_pc.receive_json()  # devices
+
+        # 1) Phone offline -> confirm -> honest error + reply
+        ws_pc.send_json({"type": "text_command", "text": "Lock phone"})
+        confirm_msg = ws_pc.receive_json()
+        assert confirm_msg["type"] == "confirm_request"
+        assert confirm_msg["skill"] == "lock_device"
+
+        ws_pc.send_json({"type": "confirm", "confirmation_id": confirm_msg["confirmation_id"]})
+        status_msg = ws_pc.receive_json()
+        assert status_msg["type"] == "command_status"
+        assert status_msg["status"] == "failed"
+        assert status_msg["outcome"] == "failed"
+        assert "offline" in (status_msg["error"] or "").lower()
+        assert "Target device 'android' is offline" in (status_msg["reply"] or "")
+
+        # 2) Phone online without "lock" capability -> honest unsupported outcome + reply
+        tkt_phone = get_ticket(client, dev_phone["token"])
+        with client.websocket_connect(f"/ws?ticket={tkt_phone}") as ws_phone:
+            _ = ws_pc.receive_json()  # updated devices
+            _ = ws_phone.receive_json()  # devices
+
+            ws_pc.send_json({"type": "text_command", "text": "Lock phone"})
+            confirm_msg2 = ws_pc.receive_json()
+            assert confirm_msg2["type"] == "confirm_request"
+
+            ws_pc.send_json({"type": "confirm", "confirmation_id": confirm_msg2["confirmation_id"]})
+            status_msg2 = ws_pc.receive_json()
+            assert status_msg2["type"] == "command_status"
+            assert status_msg2["status"] == "failed"
+            assert status_msg2["outcome"] == "unsupported"
+            assert "not supported" in (status_msg2["error"] or "").lower()
+            assert "unsupported" in (status_msg2["reply"] or "").lower()
+
+
+def test_text_command_direct_execution_includes_reply(client):
+    dev_pc = register_device(client, "PC", "windows", ["lock", "volume"])
+    tkt_pc = get_ticket(client, dev_pc["token"])
+    with client.websocket_connect(f"/ws?ticket={tkt_pc}") as ws_pc:
+        _ = ws_pc.receive_json()  # devices
+
+        ws_pc.send_json({"type": "text_command", "text": "set volume to 40 on phone"})
+        status_msg = ws_pc.receive_json()
+        assert status_msg["type"] == "command_status"
+        assert status_msg["status"] == "failed"
+        assert status_msg["outcome"] == "failed"
+        assert "offline" in (status_msg["error"] or "").lower()
+        assert "Target device 'android' is offline" in (status_msg["reply"] or "")
