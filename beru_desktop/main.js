@@ -564,7 +564,12 @@ async function generateAndStorePairingQr(hubUrlArg, autoRefresh = true) {
       const code = result.code;
       appState.pairingCode = code;
       appState.pairingQrDataUrl = await QRCode.toDataURL(
-        JSON.stringify({ type: "pair_code", code, hub_url: targetHub }),
+        JSON.stringify({
+          type: "pair_code",
+          code,
+          hub_url: targetHub,
+          host_device_id: appState.deviceId || ""
+        }),
         { width: 190, margin: 1, color: { dark: "#1A120E", light: "#FAF6F0" } }
       );
       if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);

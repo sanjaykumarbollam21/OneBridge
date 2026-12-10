@@ -87,6 +87,9 @@ class DeviceRegistry:
         async with self._lock:
             return self._devices.get(device_id)
 
+    def get_online_device_ids_sync(self, user_id: str) -> set[str]:
+        return set(self._user_devices.get(user_id, set()))
+
     async def get_user_devices(self, user_id: str) -> list[OnlineDevice]:
         async with self._lock:
             device_ids = self._user_devices.get(user_id, set())

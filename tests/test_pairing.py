@@ -235,3 +235,63 @@ def test_desktop_qr_session_fulfill_and_single_use_poll(client):
         assert dev is not None
         assert dev.user_id == phone_user_id
         assert dev.platform == "windows"
+
+
+def test_re_pairing_same_device_reports_already_paired_or_reuses_row(client):
+    # 1. Pair Desktop + Phone
+    desk = client.post("/register-first-device", json={
+        "device_name": "Windows Studio",
+        "platform": "windows",
+        "capabilities": ["lock"],
+    }).json()
+    code1 = client.post(
+        "/pair/start",
+        headers={"Authorization": f"Bearer {desk['token']}"},
+    ).json()["code"]
+    phone = client.post("/pair/complete", json={
+        "code": code1,
+        "device_name": "realme RMX5032",
+        "platform": "android",
+        "capabilities": ["notify"],
+    }).json()
+
+    # 2. If Phone is already online in registry and scans again -> 409 already paired
+    from unittest.mock import patch
+
+    code2 = client.post(
+        "/pair/start",
+        headers={"Authorization": f"Bearer {desk['token']}"},
+    ).json()["code"]
+    with patch("hub.pairing.registry.get_online_device_ids_sync", return_value={phone["device_id"]}):
+        dup_online = client.post("/pair/complete", json={
+            "code": code2,
+            "device_name": "realme RMX5032",
+            "platform": "android",
+            "capabilities": ["notify"],
+            "current_device_id": phone["device_id"],
+        })
+    assert dup_online.status_code == 409
+    assert "already paired" in dup_online.json()["detail"].lower()
+
+    # 3. If Phone is offline (e.g. reinstall without current_device_id) -> reuses existing row (no duplicates)
+    code3 = client.post(
+        "/pair/start",
+        headers={"Authorization": f"Bearer {desk['token']}"},
+    ).json()["code"]
+    with patch("hub.pairing.registry.get_online_device_ids_sync", return_value=set()):
+        relink = client.post("/pair/complete", json={
+            "code": code3,
+            "device_name": "realme RMX5032",
+            "platform": "android",
+            "capabilities": ["notify"],
+        })
+    assert relink.status_code == 200
+    assert relink.json()["device_id"] == phone["device_id"]
+
+    with SessionLocal() as db:
+        count = (
+            db.query(Device)
+            .filter(Device.user_id == desk["user_id"], Device.name == "realme RMX5032")
+            .count()
+        )
+        assert count == 1

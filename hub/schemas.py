@@ -51,6 +51,7 @@ class PairCompleteRequest(BaseModel):
     device_name: str = Field(..., min_length=1)
     platform: str = Field(..., min_length=1)
     capabilities: list[str] = Field(default_factory=list)
+    current_device_id: str | None = None
 
 class OnlineDeviceSchema(BaseModel):
     id: str

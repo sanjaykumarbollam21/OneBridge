@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from hub.auth import generate_device_token, get_current_device, hash_token
 from hub.config import settings
 from hub.db import Device, PairingCode, User, get_db, utcnow
+from hub.registry import registry
 from hub.schemas import (
     DesktopSessionFulfillRequest,
     DesktopSessionPollResponse,
@@ -223,23 +224,79 @@ def pair_complete(
             detail="Pairing pending approval from primary device"
         )
 
-    # Successful pairing
+    # Prevent duplicate Device rows when the same physical device pairs again
+    if payload.current_device_id:
+        existing_same_id = (
+            db.query(Device)
+            .filter(
+                Device.id == payload.current_device_id,
+                Device.user_id == pairing_record.user_id,
+                Device.is_revoked.is_(False),
+            )
+            .first()
+        )
+        if existing_same_id:
+            audit_logger.log_event(
+                event_type="pairing_already_paired",
+                user_id=pairing_record.user_id,
+                device_id=existing_same_id.id,
+                ip_address=client_ip,
+                outcome="conflict",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{payload.device_name} is already paired.",
+            )
+
+    norm_platform = payload.platform.lower()
+    online_ids = set(registry.get_online_device_ids_sync(pairing_record.user_id))
+    existing_named = (
+        db.query(Device)
+        .filter(
+            Device.user_id == pairing_record.user_id,
+            Device.name == payload.device_name,
+            Device.platform == norm_platform,
+            Device.is_revoked.is_(False),
+        )
+        .order_by(Device.last_seen.desc())
+        .first()
+    )
+    if existing_named and existing_named.id in online_ids:
+        audit_logger.log_event(
+            event_type="pairing_already_paired",
+            user_id=pairing_record.user_id,
+            device_id=existing_named.id,
+            ip_address=client_ip,
+            outcome="conflict",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{payload.device_name} is already paired.",
+        )
+
+    # Successful pairing (reuse offline record if same device re-links cleanly)
     pairing_lockout.reset(client_ip)
     pairing_record.used = True
 
     raw_token = generate_device_token()
     token_h = hash_token(raw_token)
 
-    device = Device(
-        id=str(uuid.uuid4()),
-        user_id=pairing_record.user_id,
-        name=payload.device_name,
-        platform=payload.platform.lower(),
-        token_hash=token_h,
-        capabilities=payload.capabilities,
-        last_seen=utcnow()
-    )
-    db.add(device)
+    if existing_named:
+        existing_named.token_hash = token_h
+        existing_named.capabilities = payload.capabilities
+        existing_named.last_seen = utcnow()
+        device = existing_named
+    else:
+        device = Device(
+            id=str(uuid.uuid4()),
+            user_id=pairing_record.user_id,
+            name=payload.device_name,
+            platform=norm_platform,
+            token_hash=token_h,
+            capabilities=payload.capabilities,
+            last_seen=utcnow()
+        )
+        db.add(device)
     db.commit()
     db.refresh(device)
 
@@ -317,18 +374,42 @@ def fulfill_desktop_pairing_session(
             detail="Desktop QR has already been scanned.",
         )
 
+    online_ids = set(registry.get_online_device_ids_sync(current_device.user_id))
+    existing_desktop = (
+        db.query(Device)
+        .filter(
+            Device.user_id == current_device.user_id,
+            Device.name == rec["device_name"],
+            Device.platform == rec["platform"],
+            Device.is_revoked.is_(False),
+        )
+        .order_by(Device.last_seen.desc())
+        .first()
+    )
+    if existing_desktop and existing_desktop.id in online_ids:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{rec['device_name']} is already paired.",
+        )
+
     raw_token = generate_device_token()
     token_h = hash_token(raw_token)
-    device = Device(
-        id=str(uuid.uuid4()),
-        user_id=current_device.user_id,
-        name=rec["device_name"],
-        platform=rec["platform"],
-        token_hash=token_h,
-        capabilities=rec["capabilities"],
-        last_seen=utcnow(),
-    )
-    db.add(device)
+    if existing_desktop:
+        existing_desktop.token_hash = token_h
+        existing_desktop.capabilities = rec["capabilities"]
+        existing_desktop.last_seen = utcnow()
+        device = existing_desktop
+    else:
+        device = Device(
+            id=str(uuid.uuid4()),
+            user_id=current_device.user_id,
+            name=rec["device_name"],
+            platform=rec["platform"],
+            token_hash=token_h,
+            capabilities=rec["capabilities"],
+            last_seen=utcnow(),
+        )
+        db.add(device)
     db.commit()
     db.refresh(device)
 

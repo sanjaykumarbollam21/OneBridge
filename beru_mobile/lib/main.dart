@@ -33,11 +33,13 @@ class QrPairingPayload {
   final String code;
   final String sessionId;
   final String hubUrl;
+  final String hostDeviceId;
 
   const QrPairingPayload({
     this.code = '',
     this.sessionId = '',
     this.hubUrl = '',
+    this.hostDeviceId = '',
   });
 }
 
@@ -56,7 +58,13 @@ QrPairingPayload parseQrPairingPayload(String raw, String fallbackHubUrl) {
           .replaceAll(RegExp(r'/+$'), '');
       final sid = (decoded['session_id'] ?? '').toString().trim().toUpperCase();
       final code = (decoded['code'] ?? '').toString().trim().toUpperCase();
-      return QrPairingPayload(code: code, sessionId: sid, hubUrl: hub);
+      final hostId = (decoded['host_device_id'] ?? '').toString().trim();
+      return QrPairingPayload(
+        code: code,
+        sessionId: sid,
+        hubUrl: hub,
+        hostDeviceId: hostId,
+      );
     }
   } catch (_) {}
 
@@ -361,6 +369,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
               'device_name': devName,
               'platform': 'android',
               'capabilities': _androidCapabilities,
+              if (_deviceId.isNotEmpty) 'current_device_id': _deviceId,
             }),
           )
           .timeout(const Duration(seconds: 5));
@@ -369,6 +378,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
         await _persistAuth(
             hubUrl, data['token'].toString(), data['device_id'].toString());
         return true;
+      }
+      if (res.statusCode == 409) {
+        _showSnack(_extractHubError(res.body, res.statusCode));
+        return false;
       }
       _showSnack(_extractHubError(res.body, res.statusCode));
     } catch (e) {
@@ -379,6 +392,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   Future<void> _persistAuth(
       String hubUrl, String token, String deviceId) async {
+    _disconnectWebSocket();
     await _storage.write(key: 'hub_url', value: hubUrl);
     await _storage.write(key: 'device_token', value: token);
     await _storage.write(key: 'device_id', value: deviceId);
@@ -1050,6 +1064,19 @@ class _BeruHomePageState extends State<BeruHomePage> {
       return;
     }
 
+    if (parsed.hostDeviceId.isNotEmpty && _deviceToken.isNotEmpty) {
+      final alreadyPairedHost = _onlineDevices.firstWhere(
+        (d) => d['id'] == parsed.hostDeviceId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (alreadyPairedHost.isNotEmpty) {
+        final hostName =
+            (alreadyPairedHost['name'] ?? 'Windows PC').toString();
+        _showSnack('Already paired with $hostName.');
+        return;
+      }
+    }
+
     final sessionToFulfill = parsed.sessionId.isNotEmpty
         ? parsed.sessionId
         : (parsed.code.length == 8 && _deviceToken.isNotEmpty
@@ -1076,6 +1103,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
           final data = jsonDecode(res.body);
           final name = (data['device_name'] ?? 'Windows PC').toString();
           _showSnack('Paired with $name!');
+        } else if (res.statusCode == 409) {
+          _showSnack(_extractHubError(res.body, res.statusCode));
         } else {
           _showSnack(
               'Pairing failed: ${_extractHubError(res.body, res.statusCode)}');

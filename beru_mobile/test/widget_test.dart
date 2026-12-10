@@ -295,11 +295,13 @@ void main() {
         'type': 'pair_code',
         'code': 'xy98zw',
         'hub_url': 'http://192.168.88.10:8000',
+        'host_device_id': '73ccafe5-ae16-4d32',
       }),
       '',
     );
     expect(codeJson.code, 'XY98ZW');
     expect(codeJson.hubUrl, 'http://192.168.88.10:8000');
+    expect(codeJson.hostDeviceId, '73ccafe5-ae16-4d32');
 
     final uriLink = parseQrPairingPayload(
       'onebridge://link?session_id=deadbeef&hub=http://10.0.0.5:8000/',
