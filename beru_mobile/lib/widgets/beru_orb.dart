@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
 
 enum BeruOrbState {
@@ -128,7 +128,9 @@ class _BeruOrbState extends State<BeruOrb> with SingleTickerProviderStateMixin {
 
     if (reducedMotion && _controller.isAnimating) {
       _controller.stop();
-    } else if (!reducedMotion && !_controller.isAnimating && widget.state != BeruOrbState.disabled) {
+    } else if (!reducedMotion &&
+        !_controller.isAnimating &&
+        widget.state != BeruOrbState.disabled) {
       _controller.repeat();
     }
 
@@ -284,8 +286,11 @@ class _BeruOrbPainter extends CustomPainter {
         final path = Path();
         for (int s = 0; s <= 48; s++) {
           final theta = (s / 48) * 2 * math.pi;
-          final r = ringR + 3.5 * math.sin(3 * theta + phi) + 2.0 * math.cos(2 * theta - phi);
-          final pt = Offset(c.dx + r * math.cos(theta), c.dy + r * math.sin(theta));
+          final r = ringR +
+              3.5 * math.sin(3 * theta + phi) +
+              2.0 * math.cos(2 * theta - phi);
+          final pt =
+              Offset(c.dx + r * math.cos(theta), c.dy + r * math.sin(theta));
           if (s == 0) {
             path.moveTo(pt.dx, pt.dy);
           } else {
@@ -337,7 +342,8 @@ class _BeruOrbPainter extends CustomPainter {
       );
       for (int i = 0; i < 3; i++) {
         final angle = phase * 1.8 + i * (2 * math.pi / 3);
-        final dot = Offset(c.dx + trackR * math.cos(angle), c.dy + trackR * math.sin(angle));
+        final dot = Offset(
+            c.dx + trackR * math.cos(angle), c.dy + trackR * math.sin(angle));
         canvas.drawCircle(dot, 4.0, Paint()..color = tint);
       }
     } else if (state == BeruOrbState.confirming) {
@@ -357,9 +363,14 @@ class _BeruOrbPainter extends CustomPainter {
       final ringR = baseR * 1.30;
       for (int i = 0; i < 12; i++) {
         final angle = i * (2 * math.pi / 12);
-        final barLen = 4.0 + 10.0 * (0.5 + 0.5 * math.sin(phase * 3.0 + i * 0.8)) * (0.4 + 0.6 * amplitude);
-        final start = Offset(c.dx + ringR * math.cos(angle), c.dy + ringR * math.sin(angle));
-        final end = Offset(c.dx + (ringR + barLen) * math.cos(angle), c.dy + (ringR + barLen) * math.sin(angle));
+        final barLen = 4.0 +
+            10.0 *
+                (0.5 + 0.5 * math.sin(phase * 3.0 + i * 0.8)) *
+                (0.4 + 0.6 * amplitude);
+        final start = Offset(
+            c.dx + ringR * math.cos(angle), c.dy + ringR * math.sin(angle));
+        final end = Offset(c.dx + (ringR + barLen) * math.cos(angle),
+            c.dy + (ringR + barLen) * math.sin(angle));
         canvas.drawLine(
           start,
           end,

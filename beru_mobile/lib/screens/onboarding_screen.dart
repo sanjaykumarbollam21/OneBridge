@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:beru_mobile/l10n/beru_localizations.dart';
 import 'package:beru_mobile/services/native_bridge.dart';
@@ -52,7 +52,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     _hubController = TextEditingController(
-      text: widget.initialHubUrl.isNotEmpty ? widget.initialHubUrl : 'http://192.168.1.10:8000',
+      text: widget.initialHubUrl.isNotEmpty
+          ? widget.initialHubUrl
+          : 'http://192.168.1.10:8000',
     );
     _refreshPermissions();
   }
@@ -119,7 +121,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Center(
               child: Text(
                 'Step ${_step + 1} of 4',
-                style: TextStyle(color: palette.textSecondary, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                    color: palette.textSecondary, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -164,7 +167,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             'Your microphone is never active in the background. Audio streams only when you tap.'),
         _privacyTile(palette, Icons.shield_outlined, 'Banking & OTPs Excluded',
             'Banking, authenticator apps, and one-time passcodes are never mirrored to other devices.'),
-        _privacyTile(palette, Icons.lock_outline, 'Masked Numbers & Explicit Confirm',
+        _privacyTile(
+            palette,
+            Icons.lock_outline,
+            'Masked Numbers & Explicit Confirm',
             'Outgoing SMS and calls always mask phone numbers and ask your confirmation.'),
         const SizedBox(height: 24),
         SizedBox(
@@ -178,7 +184,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _privacyTile(BeruPalette palette, IconData icon, String title, String subtitle) {
+  Widget _privacyTile(
+      BeruPalette palette, IconData icon, String title, String subtitle) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
@@ -186,8 +193,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           backgroundColor: palette.elevated,
           child: Icon(icon, color: palette.accent),
         ),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: palette.textPrimary)),
-        subtitle: Text(subtitle, style: TextStyle(color: palette.textSecondary)),
+        title: Text(title,
+            style: TextStyle(
+                fontWeight: FontWeight.w700, color: palette.textPrimary)),
+        subtitle:
+            Text(subtitle, style: TextStyle(color: palette.textSecondary)),
       ),
     );
   }
@@ -197,7 +207,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Connect to Beru Hub', style: Theme.of(context).textTheme.headlineMedium),
+        Text('Connect to Beru Hub',
+            style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         Text(
           'Enter the LAN URL shown by your PC Hub (e.g. http://192.168.1.10:8000).',
@@ -218,8 +229,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Expanded(
               child: ElevatedButton.icon(
                 onPressed: _checkingHealth ? null : _testHubConnection,
-                icon: _checkingHealth ? const BeruEmberSpinner(size: 18) : const Icon(Icons.wifi_find),
-                label: Text(_checkingHealth ? 'Checking...' : 'Test Connection'),
+                icon: _checkingHealth
+                    ? const BeruEmberSpinner(size: 18)
+                    : const Icon(Icons.wifi_find),
+                label:
+                    Text(_checkingHealth ? 'Checking...' : 'Test Connection'),
               ),
             ),
             const SizedBox(width: 10),
@@ -248,8 +262,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Card(
             child: ListTile(
               leading: Icon(Icons.check_circle, color: palette.sage),
-              title: Text('Hub Connected', style: TextStyle(color: palette.sage, fontWeight: FontWeight.w700)),
-              subtitle: Text('Verified $url/health', style: TextStyle(color: palette.textSecondary)),
+              title: Text('Hub Connected',
+                  style: TextStyle(
+                      color: palette.sage, fontWeight: FontWeight.w700)),
+              subtitle: Text('Verified $url/health',
+                  style: TextStyle(color: palette.textSecondary)),
             ),
           ),
           const SizedBox(height: 16),
@@ -275,18 +292,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: 8),
                       Text(
                         widget.strings.hubUnreachableTitle,
-                        style: TextStyle(color: palette.terracotta, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                            color: palette.terracotta,
+                            fontWeight: FontWeight.w700),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(_healthError!, style: TextStyle(color: palette.textPrimary)),
+                  Text(_healthError!,
+                      style: TextStyle(color: palette.textPrimary)),
                   const SizedBox(height: 10),
                   Text(
                     '1. Verify Beru Hub is running on your PC.\n'
                     '2. Verify phone and PC share the same Wi-Fi (AP isolation off).\n'
                     '3. Check Windows Firewall allows inbound port 8000.',
-                    style: TextStyle(color: palette.textSecondary, fontSize: 13),
+                    style:
+                        TextStyle(color: palette.textSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
@@ -308,7 +329,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Pair This Phone', style: Theme.of(context).textTheme.headlineMedium),
+        Text('Pair This Phone',
+            style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         Text(
           'Scan the QR code from Beru Desktop or enter the 6-character pairing code. If this is your very first device, register it directly.',
@@ -340,7 +362,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           if (ok) setState(() => _step = 3);
                         }
                       },
-                child: _busy ? const BeruEmberSpinner(size: 18) : const Text('Pair with Code'),
+                child: _busy
+                    ? const BeruEmberSpinner(size: 18)
+                    : const Text('Pair with Code'),
               ),
             ),
             const SizedBox(width: 10),
@@ -356,7 +380,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         final parsed = jsonDecode(scanned);
                         if (parsed is Map && parsed['code'] != null) {
                           code = parsed['code'].toString().trim();
-                          if (parsed['hub_url'] != null && parsed['hub_url'].toString().isNotEmpty) {
+                          if (parsed['hub_url'] != null &&
+                              parsed['hub_url'].toString().isNotEmpty) {
                             targetUrl = parsed['hub_url'].toString().trim();
                             _hubController.text = targetUrl;
                           }
@@ -402,7 +427,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Permissions & Reliability', style: Theme.of(context).textTheme.headlineMedium),
+        Text('Permissions & Reliability',
+            style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         Text(
           'Grant runtime access for voice commands, call handling, SMS safety read-backs, and opt-in notification mirroring.',
@@ -412,10 +438,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Card(
           child: Column(
             children: [
-              _permRow(palette, 'Microphone & Camera', _permStatus['microphone'] == true),
-              _permRow(palette, 'Phone Calls & Contacts', _permStatus['phone'] == true),
+              _permRow(palette, 'Microphone & Camera',
+                  _permStatus['microphone'] == true),
+              _permRow(palette, 'Phone Calls & Contacts',
+                  _permStatus['phone'] == true),
               _permRow(palette, 'SMS Telephony', _permStatus['sms'] == true),
-              _permRow(palette, 'Notification Listener', _permStatus['notification_listener'] == true),
+              _permRow(palette, 'Notification Listener',
+                  _permStatus['notification_listener'] == true),
             ],
           ),
         ),
@@ -450,7 +479,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               children: [
                 Text(
                   'OEM Background Tip (ColorOS / MIUI / OneUI)',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: palette.amber),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700, color: palette.amber),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -459,7 +489,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: widget.nativeBridge.openBatteryOptimizationSettings,
+                  onPressed:
+                      widget.nativeBridge.openBatteryOptimizationSettings,
                   icon: const Icon(Icons.battery_saver_outlined),
                   label: const Text('Disable Battery Optimization'),
                 ),
@@ -492,7 +523,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       title: Text(title, style: TextStyle(color: palette.textPrimary)),
       trailing: Text(
         granted ? 'Granted' : 'Pending',
-        style: TextStyle(color: granted ? palette.sage : palette.textSecondary, fontWeight: FontWeight.w600),
+        style: TextStyle(
+            color: granted ? palette.sage : palette.textSecondary,
+            fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
 
 class BeruNavItem {
@@ -41,7 +41,8 @@ class BeruFloatingNavBar extends StatelessWidget {
     final palette = BeruPalette.of(context);
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final animDuration = reducedMotion ? Duration.zero : const Duration(milliseconds: 180);
+    final animDuration =
+        reducedMotion ? Duration.zero : const Duration(milliseconds: 180);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottomInset),
@@ -84,7 +85,8 @@ class BeruFloatingNavBar extends StatelessWidget {
                   children: List.generate(count, (idx) {
                     final item = items[idx];
                     final selected = idx == currentIndex;
-                    final fg = selected ? palette.onAccent : palette.textPrimary;
+                    final fg =
+                        selected ? palette.onAccent : palette.textPrimary;
                     return Expanded(
                       child: Semantics(
                         selected: selected,
@@ -107,13 +109,17 @@ class BeruFloatingNavBar extends StatelessWidget {
                                         right: -8,
                                         top: -4,
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 1),
                                           decoration: BoxDecoration(
                                             color: palette.amber,
-                                            borderRadius: BorderRadius.circular(9999),
+                                            borderRadius:
+                                                BorderRadius.circular(9999),
                                           ),
                                           child: Text(
-                                            item.badgeCount > 9 ? '9+' : '${item.badgeCount}',
+                                            item.badgeCount > 9
+                                                ? '9+'
+                                                : '${item.badgeCount}',
                                             style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.w800,
@@ -131,7 +137,9 @@ class BeruFloatingNavBar extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11,
-                                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
                                     color: fg,
                                   ),
                                 ),

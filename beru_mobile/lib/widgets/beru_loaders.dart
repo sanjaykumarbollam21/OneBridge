@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
 
 /// 1. BeruEmberSpinner — 270 deg circular arc with fading tail.
@@ -11,13 +11,16 @@ class BeruEmberSpinner extends StatefulWidget {
   State<BeruEmberSpinner> createState() => _BeruEmberSpinnerState();
 }
 
-class _BeruEmberSpinnerState extends State<BeruEmberSpinner> with SingleTickerProviderStateMixin {
+class _BeruEmberSpinnerState extends State<BeruEmberSpinner>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 900))
+      ..repeat();
   }
 
   @override
@@ -66,7 +69,9 @@ class _ArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ArcPainter oldDelegate) =>
-      oldDelegate.angle != angle || oldDelegate.sweep != sweep || oldDelegate.color != color;
+      oldDelegate.angle != angle ||
+      oldDelegate.sweep != sweep ||
+      oldDelegate.color != color;
 }
 
 /// 2. BeruOrbitDots — 3 warm orbiting dots.
@@ -78,13 +83,16 @@ class BeruOrbitDots extends StatefulWidget {
   State<BeruOrbitDots> createState() => _BeruOrbitDotsState();
 }
 
-class _BeruOrbitDotsState extends State<BeruOrbitDots> with SingleTickerProviderStateMixin {
+class _BeruOrbitDotsState extends State<BeruOrbitDots>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1400))
+      ..repeat();
   }
 
   @override
@@ -121,7 +129,10 @@ class _BeruOrbitDotsState extends State<BeruOrbitDots> with SingleTickerProvider
     );
   }
 
-  Widget _dot(Color c) => Container(width: 5, height: 5, decoration: BoxDecoration(color: c, shape: BoxShape.circle));
+  Widget _dot(Color c) => Container(
+      width: 5,
+      height: 5,
+      decoration: BoxDecoration(color: c, shape: BoxShape.circle));
 }
 
 class _OrbitPainter extends CustomPainter {
@@ -136,7 +147,8 @@ class _OrbitPainter extends CustomPainter {
     final colors = [palette.textPrimary, palette.accent, palette.saddle];
     for (int i = 0; i < 3; i++) {
       final a = t * 2 * math.pi + i * (2 * math.pi / 3);
-      canvas.drawCircle(Offset(c.dx + r * math.cos(a), c.dy + r * math.sin(a)), 3.2, Paint()..color = colors[i]);
+      canvas.drawCircle(Offset(c.dx + r * math.cos(a), c.dy + r * math.sin(a)),
+          3.2, Paint()..color = colors[i]);
     }
   }
 
@@ -153,13 +165,16 @@ class BeruWaveBars extends StatefulWidget {
   State<BeruWaveBars> createState() => _BeruWaveBarsState();
 }
 
-class _BeruWaveBarsState extends State<BeruWaveBars> with SingleTickerProviderStateMixin {
+class _BeruWaveBarsState extends State<BeruWaveBars>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1000))
+      ..repeat();
   }
 
   @override
@@ -177,7 +192,14 @@ class _BeruWaveBarsState extends State<BeruWaveBars> with SingleTickerProviderSt
       builder: (_, __) {
         final factors = reduced
             ? [0.4, 0.7, 1.0, 0.7, 0.4]
-            : List.generate(5, (i) => 0.35 + 0.65 * (0.5 + 0.5 * math.sin(_ctrl.value * 2 * math.pi + i * 0.9)));
+            : List.generate(
+                5,
+                (i) =>
+                    0.35 +
+                    0.65 *
+                        (0.5 +
+                            0.5 *
+                                math.sin(_ctrl.value * 2 * math.pi + i * 0.9)));
         return Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -206,19 +228,23 @@ class BeruSkeleton extends StatefulWidget {
   final double? width;
   final double borderRadius;
 
-  const BeruSkeleton({super.key, this.height = 68, this.width, this.borderRadius = 14});
+  const BeruSkeleton(
+      {super.key, this.height = 68, this.width, this.borderRadius = 14});
 
   @override
   State<BeruSkeleton> createState() => _BeruSkeletonState();
 }
 
-class _BeruSkeletonState extends State<BeruSkeleton> with SingleTickerProviderStateMixin {
+class _BeruSkeletonState extends State<BeruSkeleton>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1400))
+      ..repeat();
   }
 
   @override
@@ -284,7 +310,10 @@ class BeruProgressRing extends StatelessWidget {
           ),
           Text(
             '${(clamped * 100).round()}%',
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: palette.textPrimary),
+            style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary),
           ),
         ],
       ),
@@ -326,7 +355,10 @@ class BeruCountdownRing extends StatelessWidget {
               ),
             Text(
               '${remainingSeconds}s',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: palette.amber),
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: palette.amber),
             ),
           ],
         ),
@@ -343,13 +375,16 @@ class BeruPullRefresh extends StatefulWidget {
   State<BeruPullRefresh> createState() => _BeruPullRefreshState();
 }
 
-class _BeruPullRefreshState extends State<BeruPullRefresh> with SingleTickerProviderStateMixin {
+class _BeruPullRefreshState extends State<BeruPullRefresh>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1200))
+      ..repeat();
   }
 
   @override

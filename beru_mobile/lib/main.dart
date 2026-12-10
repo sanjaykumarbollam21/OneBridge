@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -56,7 +56,8 @@ class _BeruAppState extends State<BeruApp> {
       home: BeruHomePage(
         localeCode: _localeCode,
         isDarkMode: _themeMode == ThemeMode.dark,
-        onToggleTheme: (dark) => setState(() => _themeMode = dark ? ThemeMode.dark : ThemeMode.light),
+        onToggleTheme: (dark) => setState(
+            () => _themeMode = dark ? ThemeMode.dark : ThemeMode.light),
         onChangeLocale: (code) => setState(() => _localeCode = code),
       ),
     );
@@ -216,7 +217,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
         _clipboardAction.deviceId = _deviceId;
         _handoverClient.deviceId = _deviceId;
         _initializing = false;
-        _orbState = _deviceToken.isEmpty ? BeruOrbState.disabled : BeruOrbState.idle;
+        _orbState =
+            _deviceToken.isEmpty ? BeruOrbState.disabled : BeruOrbState.idle;
       });
 
       if (_deviceToken.isNotEmpty && _hubUrl.isNotEmpty) {
@@ -249,7 +251,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
         final info = await DeviceInfoPlugin().androidInfo;
         final mfg = info.manufacturer;
         final model = info.model;
-        return model.toLowerCase().startsWith(mfg.toLowerCase()) ? model : '$mfg $model';
+        return model.toLowerCase().startsWith(mfg.toLowerCase())
+            ? model
+            : '$mfg $model';
       }
     } catch (_) {}
     return 'Android Phone';
@@ -269,7 +273,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        await _persistAuth(hubUrl, data['token'].toString(), data['device_id'].toString());
+        await _persistAuth(
+            hubUrl, data['token'].toString(), data['device_id'].toString());
         return true;
       }
       _showSnack('Registration failed: ${res.body}');
@@ -294,7 +299,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        await _persistAuth(hubUrl, data['token'].toString(), data['device_id'].toString());
+        await _persistAuth(
+            hubUrl, data['token'].toString(), data['device_id'].toString());
         return true;
       }
       _showSnack('Invalid or expired code. Please scan the refreshed QR code.');
@@ -304,7 +310,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
     return false;
   }
 
-  Future<void> _persistAuth(String hubUrl, String token, String deviceId) async {
+  Future<void> _persistAuth(
+      String hubUrl, String token, String deviceId) async {
     await _storage.write(key: 'hub_url', value: hubUrl);
     await _storage.write(key: 'device_token', value: token);
     await _storage.write(key: 'device_id', value: deviceId);
@@ -337,19 +344,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
     _reconnectTimer?.cancel();
     setState(() {
-      _connectionStatus = _reconnectAttempts > 0 ? 'reconnecting' : 'connecting';
+      _connectionStatus =
+          _reconnectAttempts > 0 ? 'reconnecting' : 'connecting';
     });
 
     try {
-      final ticketRes = await http
-          .post(
-            Uri.parse('$_hubUrl/auth/ticket'),
-            headers: {
-              'Authorization': 'Bearer $_deviceToken',
-              'Content-Type': 'application/json',
-            },
-          )
-          .timeout(const Duration(seconds: 5));
+      final ticketRes = await http.post(
+        Uri.parse('$_hubUrl/auth/ticket'),
+        headers: {
+          'Authorization': 'Bearer $_deviceToken',
+          'Content-Type': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 5));
 
       if (ticketRes.statusCode == 401) {
         await _handleRevoked();
@@ -372,7 +378,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
           if (_connectionStatus != 'connected') {
             setState(() {
               _connectionStatus = 'connected';
-              if (_orbState == BeruOrbState.disabled) _orbState = BeruOrbState.idle;
+              if (_orbState == BeruOrbState.disabled) {
+                _orbState = BeruOrbState.idle;
+              }
             });
           }
           _handleWsMessage(data);
@@ -417,7 +425,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _reconnectAttempts++;
       final base = (_reconnectAttempts < 5) ? (1 << _reconnectAttempts) : 16;
       final jitter = Random().nextInt(1000);
-      _reconnectTimer = Timer(Duration(seconds: base, milliseconds: jitter), () {
+      _reconnectTimer =
+          Timer(Duration(seconds: base, milliseconds: jitter), () {
         if (_shouldReconnect) _connectWebSocket();
       });
     }
@@ -437,11 +446,15 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
       switch (type) {
         case 'devices':
-          final list = (msg['online'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          final list = (msg['online'] as List? ?? [])
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
           setState(() => _onlineDevices = list);
           break;
         case 'notification_snapshot':
-          final list = (msg['notifications'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          final list = (msg['notifications'] as List? ?? [])
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
           setState(() {
             _notifications
               ..clear()
@@ -513,14 +526,16 @@ class _BeruHomePageState extends State<BeruHomePage> {
             } else if (lastStepData?['opened_whatsapp'] == true) {
               replyText = 'Opened WhatsApp chat. Tap send on your phone.';
             } else if (lastStepData?['status_text'] == 'opened panel') {
-              replyText = 'Opened ${lastStepData?['setting'] ?? 'settings'} panel.';
+              replyText =
+                  'Opened ${lastStepData?['setting'] ?? 'settings'} panel.';
             } else if (lastStepData?['summary'] != null) {
               replyText = lastStepData!['summary'].toString();
             } else {
               replyText = 'Action completed.';
             }
             setState(() {
-              _orbState = status == 'ok' ? BeruOrbState.executing : BeruOrbState.error;
+              _orbState =
+                  status == 'ok' ? BeruOrbState.executing : BeruOrbState.error;
               _assistantReply = replyText;
             });
             _addActivity('Command', _assistantReply);
@@ -583,7 +598,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
   Future<void> _handleRemoteCallAction(Map<String, dynamic> msg) async {
     final callId = (msg['call_id'] ?? '').toString();
     final action = (msg['action'] ?? '').toString();
-    final res = await _nativeBridge.executeSkillAction(action, {'call_id': callId});
+    final res =
+        await _nativeBridge.executeSkillAction(action, {'call_id': callId});
     _channel?.sink.add(jsonEncode({
       'type': 'call_action_result',
       'call_id': callId,
@@ -646,7 +662,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }
     if (_channel == null || _connectionStatus != 'connected') return;
 
-    if (evtType == 'notification_posted' || evtType == 'notification_removed' || evtType == 'call_state') {
+    if (evtType == 'notification_posted' ||
+        evtType == 'notification_removed' ||
+        evtType == 'call_state') {
       final outbound = Map<String, dynamic>.from(event);
       outbound['type'] = evtType;
       outbound.remove('event_type');
@@ -728,14 +746,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
     try {
       final res = await http.post(
         Uri.parse('$_hubUrl/command/text'),
-        headers: {'Authorization': 'Bearer $_deviceToken', 'Content-Type': 'application/json'},
+        headers: {
+          'Authorization': 'Bearer $_deviceToken',
+          'Content-Type': 'application/json'
+        },
         body: jsonEncode({'text': text}),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final st = data['status']?.toString();
         if (st == 'confirm_required') {
-          final intentMap = Map<String, dynamic>.from(data['intent'] as Map? ?? {});
+          final intentMap =
+              Map<String, dynamic>.from(data['intent'] as Map? ?? {});
           setState(() {
             _orbState = BeruOrbState.confirming;
             _pendingConfirm = PendingConfirmationItem(
@@ -743,7 +765,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
               skill: (intentMap['skill'] ?? '').toString(),
               level: (data['confirmation_level'] ?? 'hard').toString(),
               target: (intentMap['target'] ?? 'self').toString(),
-              params: Map<String, dynamic>.from(intentMap['params'] as Map? ?? {}),
+              params:
+                  Map<String, dynamic>.from(intentMap['params'] as Map? ?? {}),
               prompt: (data['prompt'] ?? '').toString(),
             );
           });
@@ -754,8 +777,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
           });
         } else {
           setState(() {
-            _orbState = st == 'executed' ? BeruOrbState.executing : BeruOrbState.error;
-            _assistantReply = st == 'executed' ? 'Action completed' : (data['error'] ?? 'Could not execute').toString();
+            _orbState =
+                st == 'executed' ? BeruOrbState.executing : BeruOrbState.error;
+            _assistantReply = st == 'executed'
+                ? 'Action completed'
+                : (data['error'] ?? 'Could not execute').toString();
           });
         }
       }
@@ -775,11 +801,15 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _orbState = BeruOrbState.executing;
     });
     if (_channel != null && _connectionStatus == 'connected') {
-      _channel!.sink.add(jsonEncode({'type': 'confirm', 'confirmation_id': item.confirmationId}));
+      _channel!.sink.add(jsonEncode(
+          {'type': 'confirm', 'confirmation_id': item.confirmationId}));
     } else {
       http.post(
         Uri.parse('$_hubUrl/command/confirm'),
-        headers: {'Authorization': 'Bearer $_deviceToken', 'Content-Type': 'application/json'},
+        headers: {
+          'Authorization': 'Bearer $_deviceToken',
+          'Content-Type': 'application/json'
+        },
         body: jsonEncode({'confirmation_id': item.confirmationId}),
       );
     }
@@ -791,10 +821,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
     setState(() {
       _pendingConfirm = null;
       _orbState = BeruOrbState.idle;
-      _assistantReply = item.skill == 'send_sms' ? 'SMS cancelled.' : 'Cancelled.';
+      _assistantReply =
+          item.skill == 'send_sms' ? 'SMS cancelled.' : 'Cancelled.';
     });
     if (_channel != null && _connectionStatus == 'connected') {
-      _channel!.sink.add(jsonEncode({'type': 'cancel', 'confirmation_id': item.confirmationId}));
+      _channel!.sink.add(jsonEncode(
+          {'type': 'cancel', 'confirmation_id': item.confirmationId}));
     }
   }
 
@@ -825,7 +857,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
     if (_deviceToken.isEmpty) return;
     final res = await http.post(
       Uri.parse('$_hubUrl/pair/start'),
-      headers: {'Authorization': 'Bearer $_deviceToken', 'Content-Type': 'application/json'},
+      headers: {
+        'Authorization': 'Bearer $_deviceToken',
+        'Content-Type': 'application/json'
+      },
     );
     if (res.statusCode == 200) {
       setState(() => _pairingCode = jsonDecode(res.body)['code'].toString());
@@ -836,9 +871,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
     if (_deviceToken.isEmpty || _hubUrl.isEmpty) return;
     final headers = {'Authorization': 'Bearer $_deviceToken'};
     try {
-      final nRes = await http.get(Uri.parse('$_hubUrl/notifications'), headers: headers);
+      final nRes =
+          await http.get(Uri.parse('$_hubUrl/notifications'), headers: headers);
       if (nRes.statusCode == 200) {
-        final list = List<Map<String, dynamic>>.from(jsonDecode(nRes.body)['notifications'] ?? []);
+        final list = List<Map<String, dynamic>>.from(
+            jsonDecode(nRes.body)['notifications'] ?? []);
         if (mounted) {
           setState(() {
             _notifications
@@ -847,26 +884,34 @@ class _BeruHomePageState extends State<BeruHomePage> {
           });
         }
       }
-      final aRes = await http.get(Uri.parse('$_hubUrl/notifications/allowlist'), headers: headers);
+      final aRes = await http.get(Uri.parse('$_hubUrl/notifications/allowlist'),
+          headers: headers);
       if (aRes.statusCode == 200) {
         if (mounted) {
-          setState(() => _allowlistPackages = List<String>.from(jsonDecode(aRes.body)['packages'] ?? []));
+          setState(() => _allowlistPackages =
+              List<String>.from(jsonDecode(aRes.body)['packages'] ?? []));
         }
       }
-      final qRes = await http.get(Uri.parse('$_hubUrl/sms/quota'), headers: headers);
+      final qRes =
+          await http.get(Uri.parse('$_hubUrl/sms/quota'), headers: headers);
       if (qRes.statusCode == 200) {
         if (mounted) {
-          setState(() => _smsQuota = Map<String, dynamic>.from(jsonDecode(qRes.body)['quota'] ?? {}));
+          setState(() => _smsQuota =
+              Map<String, dynamic>.from(jsonDecode(qRes.body)['quota'] ?? {}));
         }
       }
     } catch (_) {}
   }
 
-  Future<void> _actOnNotification(String notifId, String action, {String? replyText}) async {
+  Future<void> _actOnNotification(String notifId, String action,
+      {String? replyText}) async {
     try {
       final res = await http.post(
         Uri.parse('$_hubUrl/notifications/$notifId/action'),
-        headers: {'Authorization': 'Bearer $_deviceToken', 'Content-Type': 'application/json'},
+        headers: {
+          'Authorization': 'Bearer $_deviceToken',
+          'Content-Type': 'application/json'
+        },
         body: jsonEncode({'action': action, 'reply_text': replyText}),
       );
       if (res.statusCode != 200) {
@@ -886,7 +931,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
     final callId = _activeCall?['call_id']?.toString();
     try {
       final res = await http.post(
-        Uri.parse('$_hubUrl/calls/$action${callId != null ? '?call_id=$callId' : ''}'),
+        Uri.parse(
+            '$_hubUrl/calls/$action${callId != null ? '?call_id=$callId' : ''}'),
         headers: {'Authorization': 'Bearer $_deviceToken'},
       );
       if (res.statusCode != 200) {
@@ -943,9 +989,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.gpp_bad_outlined, size: 48, color: palette.terracotta),
+                    Icon(Icons.gpp_bad_outlined,
+                        size: 48, color: palette.terracotta),
                     const SizedBox(height: 16),
-                    Text('Device Revoked', style: Theme.of(context).textTheme.titleLarge),
+                    Text('Device Revoked',
+                        style: Theme.of(context).textTheme.titleLarge),
                     const SizedBox(height: 8),
                     Text(
                       'This device has been disconnected by the Hub administrator.',
@@ -981,7 +1029,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
     final statusColor = _connectionStatus == 'connected'
         ? palette.sage
-        : (_connectionStatus == 'reconnecting' ? palette.amber : palette.terracotta);
+        : (_connectionStatus == 'reconnecting'
+            ? palette.amber
+            : palette.terracotta);
 
     return Scaffold(
       extendBody: true,
@@ -997,8 +1047,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
               label: Text(
                 _connectionStatus == 'connected'
                     ? _strings.statusConnected
-                    : (_connectionStatus == 'reconnecting' ? 'Reconnecting' : _strings.statusOffline),
-                style: TextStyle(color: palette.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
+                    : (_connectionStatus == 'reconnecting'
+                        ? 'Reconnecting'
+                        : _strings.statusOffline),
+                style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -1019,7 +1074,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
         items: [
           const BeruNavItem(label: 'Home', icon: Icons.mic_none_rounded),
           const BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
-          BeruNavItem(label: 'Alerts', icon: Icons.notifications_none_rounded, badgeCount: _notifications.length),
+          BeruNavItem(
+              label: 'Alerts',
+              icon: Icons.notifications_none_rounded,
+              badgeCount: _notifications.length),
           const BeruNavItem(label: 'Settings', icon: Icons.settings_outlined),
         ],
       ),
@@ -1055,8 +1113,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
             child: Text(
               _orbState == BeruOrbState.listening
                   ? _strings.voiceListening
-                  : (_orbState == BeruOrbState.thinking ? _strings.voiceThinking : _strings.voiceTapToTalk),
-              style: TextStyle(color: palette.textSecondary, fontWeight: FontWeight.w600),
+                  : (_orbState == BeruOrbState.thinking
+                      ? _strings.voiceThinking
+                      : _strings.voiceTapToTalk),
+              style: TextStyle(
+                  color: palette.textSecondary, fontWeight: FontWeight.w600),
             ),
           ),
           if (_liveTranscript.isNotEmpty || _assistantReply.isNotEmpty) ...[
@@ -1068,10 +1129,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (_liveTranscript.isNotEmpty)
-                      Text('"$_liveTranscript"', style: TextStyle(color: palette.textSecondary)),
+                      Text('"$_liveTranscript"',
+                          style: TextStyle(color: palette.textSecondary)),
                     if (_assistantReply.isNotEmpty) ...[
                       if (_liveTranscript.isNotEmpty) const SizedBox(height: 6),
-                      Text(_assistantReply, style: TextStyle(color: palette.textPrimary, fontWeight: FontWeight.w600)),
+                      Text(_assistantReply,
+                          style: TextStyle(
+                              color: palette.textPrimary,
+                              fontWeight: FontWeight.w600)),
                     ],
                   ],
                 ),
@@ -1098,7 +1163,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
               ActionChip(
                 backgroundColor: palette.surface,
                 side: BorderSide(color: palette.border),
-                label: Text('Sync Clipboard', style: TextStyle(color: palette.textPrimary)),
+                label: Text('Sync Clipboard',
+                    style: TextStyle(color: palette.textPrimary)),
                 onPressed: _pushLocalClipboard,
               ),
             ],
@@ -1128,13 +1194,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ],
           ),
           const SizedBox(height: 20),
-          Text('RECENT ACTIVITY', style: TextStyle(fontSize: 12, letterSpacing: 0.8, color: palette.textSecondary)),
+          Text('RECENT ACTIVITY',
+              style: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 0.8,
+                  color: palette.textSecondary)),
           const SizedBox(height: 8),
           if (_recentActivity.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Text('Tap the orb or type a command to begin.', style: TextStyle(color: palette.textSecondary)),
+                child: Text('Tap the orb or type a command to begin.',
+                    style: TextStyle(color: palette.textSecondary)),
               ),
             ),
           ..._recentActivity.map(
@@ -1142,8 +1213,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 dense: true,
-                title: Text(a['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(a['detail'] ?? '', style: TextStyle(color: palette.textSecondary)),
+                title: Text(a['title'] ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(a['detail'] ?? '',
+                    style: TextStyle(color: palette.textSecondary)),
               ),
             ),
           ),
@@ -1178,7 +1251,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Pair New Device', style: Theme.of(context).textTheme.titleMedium),
+                    Text('Pair New Device',
+                        style: Theme.of(context).textTheme.titleMedium),
                     ElevatedButton.icon(
                       onPressed: _generatePairingCode,
                       icon: const Icon(Icons.qr_code, size: 18),
@@ -1192,16 +1266,21 @@ class _BeruHomePageState extends State<BeruHomePage> {
                     child: Column(
                       children: [
                         QrImageView(
-                          data: jsonEncode({'code': _pairingCode, 'hub_url': _hubUrl}),
+                          data: jsonEncode(
+                              {'code': _pairingCode, 'hub_url': _hubUrl}),
                           size: 140,
                           backgroundColor: Colors.white,
                         ),
                         const SizedBox(height: 8),
                         SelectableText(
                           _pairingCode,
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(letterSpacing: 4),
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineMedium
+                              ?.copyWith(letterSpacing: 4),
                         ),
-                        Text('Valid for 60 seconds', style: TextStyle(color: palette.textSecondary)),
+                        Text('Valid for 60 seconds',
+                            style: TextStyle(color: palette.textSecondary)),
                       ],
                     ),
                   ),
@@ -1214,9 +1293,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Online Devices (${_onlineDevices.length})', style: Theme.of(context).textTheme.titleMedium),
-            if (_commandStatus.isNotEmpty)
-              Chip(label: Text(_commandStatus)),
+            Text('Online Devices (${_onlineDevices.length})',
+                style: Theme.of(context).textTheme.titleMedium),
+            if (_commandStatus.isNotEmpty) Chip(label: Text(_commandStatus)),
           ],
         ),
         const SizedBox(height: 8),
@@ -1242,7 +1321,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 children: [
                   Row(
                     children: [
-                      Icon(isWin ? Icons.laptop_windows : Icons.phone_android, color: palette.accent),
+                      Icon(isWin ? Icons.laptop_windows : Icons.phone_android,
+                          color: palette.accent),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -1250,10 +1330,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
                           children: [
                             Text(
                               '${dev['name']}${isSelf ? ' (This Phone)' : ''}',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
-                            Text('${dev['platform']} • ${dev['id'].toString().substring(0, 8)}',
-                                style: TextStyle(color: palette.textSecondary, fontSize: 12)),
+                            Text(
+                                '${dev['platform']} • ${dev['id'].toString().substring(0, 8)}',
+                                style: TextStyle(
+                                    color: palette.textSecondary,
+                                    fontSize: 12)),
                           ],
                         ),
                       ),
@@ -1265,16 +1349,20 @@ class _BeruHomePageState extends State<BeruHomePage> {
                       spacing: 8,
                       children: [
                         OutlinedButton(
-                          onPressed: () => _sendCommandToDevice(dev['id'].toString(), 'lock'),
+                          onPressed: () => _sendCommandToDevice(
+                              dev['id'].toString(), 'lock'),
                           child: const Text('Lock'),
                         ),
                         OutlinedButton(
-                          onPressed: () => _sendCommandToDevice(dev['id'].toString(), 'ping'),
+                          onPressed: () => _sendCommandToDevice(
+                              dev['id'].toString(), 'ping'),
                           child: const Text('Ping'),
                         ),
                         OutlinedButton(
-                          onPressed: () => _revokeDevice(dev['id'].toString(), dev['name'].toString()),
-                          child: Text('Revoke', style: TextStyle(color: palette.terracotta)),
+                          onPressed: () => _revokeDevice(
+                              dev['id'].toString(), dev['name'].toString()),
+                          child: Text('Revoke',
+                              style: TextStyle(color: palette.terracotta)),
                         ),
                       ],
                     ),
@@ -1289,7 +1377,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
   }
 
   Widget _buildIncomingCallBanner(BeruPalette palette) {
-    final caller = (_activeCall?['caller_display'] ?? 'Unknown Caller').toString();
+    final caller =
+        (_activeCall?['caller_display'] ?? 'Unknown Caller').toString();
     final state = (_activeCall?['state'] ?? 'ringing').toString();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1308,7 +1397,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 const SizedBox(width: 8),
                 Text(
                   '${_strings.callIncoming} • ${state.toUpperCase()}',
-                  style: TextStyle(color: palette.amber, fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                      color: palette.amber, fontWeight: FontWeight.w800),
                 ),
               ],
             ),
@@ -1376,7 +1466,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
           ),
         ..._notifications.map((n) {
           final id = n['id'].toString();
-          final ctrl = _replyControllers.putIfAbsent(id, () => TextEditingController());
+          final ctrl =
+              _replyControllers.putIfAbsent(id, () => TextEditingController());
           final canReply = n['can_reply'] == true;
           return Card(
             margin: const EdgeInsets.only(bottom: 10),
@@ -1390,7 +1481,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
                     children: [
                       Text(
                         '${n['app_name'] ?? n['package_name']} • ${n['title'] ?? ''}',
-                        style: TextStyle(fontWeight: FontWeight.w700, color: palette.accent),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, color: palette.accent),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close, size: 18),
@@ -1398,7 +1490,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
                       ),
                     ],
                   ),
-                  Text((n['body'] ?? '').toString(), style: TextStyle(color: palette.textPrimary)),
+                  Text((n['body'] ?? '').toString(),
+                      style: TextStyle(color: palette.textPrimary)),
                   if (canReply) ...[
                     const SizedBox(height: 10),
                     Row(
@@ -1452,7 +1545,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Notification Allowlist (Default-Deny)', style: Theme.of(ctx).textTheme.titleMedium),
+              Text('Notification Allowlist (Default-Deny)',
+                  style: Theme.of(ctx).textTheme.titleMedium),
               const SizedBox(height: 8),
               ...commonApps.entries.map(
                 (e) => CheckboxListTile(
@@ -1477,7 +1571,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   onPressed: () async {
                     await http.put(
                       Uri.parse('$_hubUrl/notifications/allowlist'),
-                      headers: {'Authorization': 'Bearer $_deviceToken', 'Content-Type': 'application/json'},
+                      headers: {
+                        'Authorization': 'Bearer $_deviceToken',
+                        'Content-Type': 'application/json'
+                      },
                       body: jsonEncode({'packages': selected.toList()}),
                     );
                     setState(() => _allowlistPackages = selected.toList());
@@ -1502,7 +1599,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
           child: ListTile(
             leading: Icon(Icons.psychology_outlined, color: palette.accent),
             title: Text(_strings.settingsPersonalization),
-            subtitle: Text('Facts, preferences, routines & Danger Zone', style: TextStyle(color: palette.textSecondary)),
+            subtitle: Text('Facts, preferences, routines & Danger Zone',
+                style: TextStyle(color: palette.textSecondary)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.push(
@@ -1525,7 +1623,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Hub Connection', style: Theme.of(context).textTheme.titleMedium),
+                Text('Hub Connection',
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -1576,8 +1675,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
         Card(
           child: ListTile(
             leading: Icon(Icons.logout, color: palette.terracotta),
-            title: Text('Reset Registration', style: TextStyle(color: palette.terracotta)),
-            subtitle: Text('Unpair this phone and clear local credentials', style: TextStyle(color: palette.textSecondary)),
+            title: Text('Reset Registration',
+                style: TextStyle(color: palette.terracotta)),
+            subtitle: Text('Unpair this phone and clear local credentials',
+                style: TextStyle(color: palette.textSecondary)),
             onTap: () async {
               _disconnectWebSocket();
               await _storage.delete(key: 'device_token');

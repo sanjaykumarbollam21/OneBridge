@@ -1,4 +1,4 @@
-const { app, autoUpdater, dialog, powerMonitor, Tray, Menu } = require("electron");
+const { app, dialog, powerMonitor } = require("electron");
 const log = require("electron-log");
 
 class DesktopLifecycleManager {

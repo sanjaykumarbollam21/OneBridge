@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:beru_mobile/l10n/beru_localizations.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
@@ -29,7 +29,14 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
   List<Map<String, dynamic>> _facts = [];
   List<Map<String, dynamic>> _routines = [];
   Map<String, dynamic>? _smsQuota;
-  List<String> _blockedPrefixes = const ['1860', '1800', '140', '141', '1900', '1909'];
+  List<String> _blockedPrefixes = const [
+    '1860',
+    '1800',
+    '140',
+    '141',
+    '1900',
+    '1909'
+  ];
 
   @override
   void initState() {
@@ -46,7 +53,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
     if (widget.hubBaseUrl.isEmpty || widget.deviceToken.isEmpty) {
       setState(() {
         _isLoading = false;
-        _errorBanner = 'Read-only mode • Connect to Hub to sync personalization';
+        _errorBanner =
+            'Read-only mode • Connect to Hub to sync personalization';
       });
       return;
     }
@@ -58,12 +66,14 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
 
     try {
       final res = await http
-          .get(Uri.parse('${widget.hubBaseUrl}/personalization'), headers: _headers)
+          .get(Uri.parse('${widget.hubBaseUrl}/personalization'),
+              headers: _headers)
           .timeout(const Duration(seconds: 4));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
-        final prefs = List<Map<String, dynamic>>.from(data['preferences'] ?? []);
+        final prefs =
+            List<Map<String, dynamic>>.from(data['preferences'] ?? []);
         final learnPref = prefs.firstWhere(
           (p) => p['key'] == 'learning_enabled',
           orElse: () => {'value': true},
@@ -77,12 +87,14 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
         List<String> prefixes = _blockedPrefixes;
         try {
           final qRes = await http
-              .get(Uri.parse('${widget.hubBaseUrl}/sms/quota'), headers: _headers)
+              .get(Uri.parse('${widget.hubBaseUrl}/sms/quota'),
+                  headers: _headers)
               .timeout(const Duration(seconds: 3));
           if (qRes.statusCode == 200) {
             final qData = jsonDecode(qRes.body) as Map<String, dynamic>;
             quota = Map<String, dynamic>.from(qData['quota'] ?? {});
-            prefixes = List<String>.from(qData['blocked_prefixes'] ?? _blockedPrefixes);
+            prefixes = List<String>.from(
+                qData['blocked_prefixes'] ?? _blockedPrefixes);
           }
         } catch (_) {}
 
@@ -100,7 +112,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
       } else {
         setState(() {
           _isLoading = false;
-          _errorBanner = 'Cannot load facts from Hub • Server returned ${res.statusCode}';
+          _errorBanner =
+              'Cannot load facts from Hub • Server returned ${res.statusCode}';
         });
       }
     } catch (_) {
@@ -135,12 +148,16 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
   }
 
   Future<void> _deleteFact(String factId) async {
-    await http.delete(Uri.parse('${widget.hubBaseUrl}/personalization/facts/$factId'), headers: _headers);
+    await http.delete(
+        Uri.parse('${widget.hubBaseUrl}/personalization/facts/$factId'),
+        headers: _headers);
     _loadData();
   }
 
   Future<void> _deleteRoutine(String name) async {
-    await http.delete(Uri.parse('${widget.hubBaseUrl}/personalization/routines/$name'), headers: _headers);
+    await http.delete(
+        Uri.parse('${widget.hubBaseUrl}/personalization/routines/$name'),
+        headers: _headers);
     _loadData();
   }
 
@@ -164,7 +181,9 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
             child: Text(widget.strings.actionCancel),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: palette.terracotta, foregroundColor: palette.canvas),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: palette.terracotta,
+                foregroundColor: palette.canvas),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Permanently Erase Everything'),
           ),
@@ -176,7 +195,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
 
     try {
       final res = await http
-          .delete(Uri.parse('${widget.hubBaseUrl}/personalization'), headers: _headers)
+          .delete(Uri.parse('${widget.hubBaseUrl}/personalization'),
+              headers: _headers)
           .timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200) {
@@ -186,7 +206,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('All personalization data permanently erased.')),
+            const SnackBar(
+                content: Text('All personalization data permanently erased.')),
           );
         }
       } else {
@@ -195,7 +216,9 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to delete server records. Please reconnect to Hub and try again.')),
+          const SnackBar(
+              content: Text(
+                  'Failed to delete server records. Please reconnect to Hub and try again.')),
         );
       }
     }
@@ -239,7 +262,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: palette.amber),
                     ),
-                    child: Text(_errorBanner!, style: TextStyle(color: palette.amber)),
+                    child: Text(_errorBanner!,
+                        style: TextStyle(color: palette.amber)),
                   ),
                 Card(
                   child: Column(
@@ -273,7 +297,8 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('SMS Safety & Rate Limits', style: Theme.of(context).textTheme.titleMedium),
+                Text('SMS Safety & Rate Limits',
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Card(
                   child: Padding(
@@ -283,7 +308,9 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                       children: [
                         Text(
                           'Hourly Quota: ${_smsQuota?['hour_used'] ?? 0} / ${_smsQuota?['hour_limit'] ?? 5} sent',
-                          style: TextStyle(color: palette.textPrimary, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                              color: palette.textPrimary,
+                              fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -293,14 +320,16 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                         const SizedBox(height: 6),
                         Text(
                           'Blocked prefixes: ${_blockedPrefixes.join(', ')}',
-                          style: TextStyle(color: palette.textSecondary, fontSize: 12),
+                          style: TextStyle(
+                              color: palette.textSecondary, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('Remembered Facts (${_facts.length})', style: Theme.of(context).textTheme.titleMedium),
+                Text('Remembered Facts (${_facts.length})',
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 if (_facts.isEmpty)
                   Card(
@@ -317,22 +346,26 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
                       title: Text((f['text'] ?? '').toString()),
-                      subtitle: Text((f['created_at'] ?? '').toString(), style: TextStyle(color: palette.textSecondary)),
+                      subtitle: Text((f['created_at'] ?? '').toString(),
+                          style: TextStyle(color: palette.textSecondary)),
                       trailing: IconButton(
-                        icon: Icon(Icons.delete_outline, color: palette.terracotta),
+                        icon: Icon(Icons.delete_outline,
+                            color: palette.terracotta),
                         onPressed: () => _deleteFact(f['id'].toString()),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('Routines (${_routines.length})', style: Theme.of(context).textTheme.titleMedium),
+                Text('Routines (${_routines.length})',
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 if (_routines.isEmpty)
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Text('No routines created.', style: TextStyle(color: palette.textSecondary)),
+                      child: Text('No routines created.',
+                          style: TextStyle(color: palette.textSecondary)),
                     ),
                   ),
                 ..._routines.map(
@@ -340,10 +373,12 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
                       title: Text((r['name'] ?? '').toString()),
-                      subtitle: Text('${(r['steps'] as List?)?.length ?? 0} steps',
+                      subtitle: Text(
+                          '${(r['steps'] as List?)?.length ?? 0} steps',
                           style: TextStyle(color: palette.textSecondary)),
                       trailing: IconButton(
-                        icon: Icon(Icons.delete_outline, color: palette.terracotta),
+                        icon: Icon(Icons.delete_outline,
+                            color: palette.terracotta),
                         onPressed: () => _deleteRoutine(r['name'].toString()),
                       ),
                     ),
@@ -362,12 +397,15 @@ class _PersonalizationScreenState extends State<PersonalizationScreen> {
                     children: [
                       Text(
                         'Danger Zone',
-                        style: TextStyle(color: palette.terracotta, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                            color: palette.terracotta,
+                            fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'Permanently wipe all learned facts, preferences, and routines from the Hub.',
-                        style: TextStyle(color: palette.textSecondary, fontSize: 13),
+                        style: TextStyle(
+                            color: palette.textSecondary, fontSize: 13),
                       ),
                       const SizedBox(height: 12),
                       SizedBox(

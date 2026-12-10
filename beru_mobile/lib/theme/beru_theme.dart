@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Source-of-truth warm espresso/caramel/sand palette per UX_SPEC.md Section 9.
 class BeruColors {
@@ -10,7 +10,8 @@ class BeruColors {
   static const Color darkCaramel = Color(0xFFA88462);
   static const Color darkTextPrimary = Color(0xFFD5C4AE);
   static const Color darkTextSecondary = Color(0xFFB8A28A);
-  static const Color darkTextMuted = Color(0xFF8C7662); // >=18sp / incidental only
+  static const Color darkTextMuted =
+      Color(0xFF8C7662); // >=18sp / incidental only
   static const Color darkBorder = Color(0xFF4A4A46);
   static const Color darkSage = Color(0xFF78A36E);
   static const Color darkAmber = Color(0xFFDE8F3A);
@@ -194,7 +195,8 @@ class BeruTheme {
           backgroundColor: p.accent,
           foregroundColor: p.onAccent,
           minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
@@ -203,7 +205,8 @@ class BeruTheme {
           foregroundColor: p.textPrimary,
           side: BorderSide(color: p.border),
           minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -225,9 +228,12 @@ class BeruTheme {
         ),
       ),
       textTheme: TextTheme(
-        headlineMedium: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
-        titleLarge: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-        titleMedium: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+        headlineMedium:
+            TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
+        titleLarge:
+            TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+        titleMedium:
+            TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
         bodyLarge: TextStyle(color: p.textPrimary),
         bodyMedium: TextStyle(color: p.textPrimary),
         bodySmall: TextStyle(color: p.textSecondary),
@@ -272,7 +278,8 @@ class BeruTheme {
           backgroundColor: p.accent,
           foregroundColor: p.onAccent,
           minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),

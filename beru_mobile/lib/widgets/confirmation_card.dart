@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
 import 'package:beru_mobile/widgets/beru_loaders.dart';
 
@@ -85,10 +85,15 @@ class _ConfirmationCardState extends State<ConfirmationCard> {
     final isSms = item.skill == 'send_sms';
     final isSoft = item.level == 'soft';
 
-    final recipientLabel = (item.params['recipient_label'] ?? item.params['recipient'] ?? 'Contact').toString();
-    final numberRaw = (item.params['number'] ?? item.params['recipient'] ?? '').toString();
+    final recipientLabel = (item.params['recipient_label'] ??
+            item.params['recipient'] ??
+            'Contact')
+        .toString();
+    final numberRaw =
+        (item.params['number'] ?? item.params['recipient'] ?? '').toString();
     final last4 = maskPhoneLast4(numberRaw);
-    final bodyText = (item.params['text'] ?? item.params['message'] ?? '').toString();
+    final bodyText =
+        (item.params['text'] ?? item.params['message'] ?? '').toString();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -111,7 +116,11 @@ class _ConfirmationCardState extends State<ConfirmationCard> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isSms ? 'CONFIRM OUTGOING SMS' : (isSoft ? 'SOFT CONFIRMATION (3s)' : 'CONFIRMATION REQUIRED'),
+                  isSms
+                      ? 'CONFIRM OUTGOING SMS'
+                      : (isSoft
+                          ? 'SOFT CONFIRMATION (3s)'
+                          : 'CONFIRMATION REQUIRED'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -136,7 +145,8 @@ class _ConfirmationCardState extends State<ConfirmationCard> {
           if (isSms) ...[
             Text(
               'Recipient: $recipientLabel ••••• $last4',
-              style: TextStyle(fontWeight: FontWeight.w700, color: palette.textPrimary),
+              style: TextStyle(
+                  fontWeight: FontWeight.w700, color: palette.textPrimary),
             ),
             const SizedBox(height: 8),
             Container(
@@ -149,7 +159,8 @@ class _ConfirmationCardState extends State<ConfirmationCard> {
               ),
               child: Text(
                 '"$bodyText"',
-                style: TextStyle(color: palette.textPrimary, fontStyle: FontStyle.italic),
+                style: TextStyle(
+                    color: palette.textPrimary, fontStyle: FontStyle.italic),
               ),
             ),
             const SizedBox(height: 8),

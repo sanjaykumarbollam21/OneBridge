@@ -10,7 +10,7 @@
 | Layer | Technology |
 |---|---|
 | Hub server | Python 3.15 (CI: 3.14), FastAPI, Starlette WebSockets, SQLAlchemy/SQLite |
-| Mobile client | Flutter (`package:flutter/material.dart`, Kotlin/Android native interop) |
+| Mobile client | Flutter (`package:material_ui/material_ui.dart`, Kotlin/Android native interop) |
 | Desktop client | Electron (Node.js, JavaScript) |
 | Speech-to-text | Groq Whisper API → `faster-whisper` local fallback |
 | Text-to-speech | Piper neural TTS (`hub/voice/tts/piper_tts.py`), Android `TextToSpeech` + `AudioTrack` (`beru_mobile/android/.../BeruAudioEngine.kt`), Electron renderer Web Speech / `AudioContext` |

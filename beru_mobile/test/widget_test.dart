@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:beru_mobile/l10n/beru_localizations.dart';
@@ -21,7 +21,8 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  testWidgets('BeruApp renders onboarding when no credentials stored', (WidgetTester tester) async {
+  testWidgets('BeruApp renders onboarding when no credentials stored',
+      (WidgetTester tester) async {
     await tester.pumpWidget(const BeruApp());
     await tester.pumpAndSettle();
     expect(find.text('Beru Assistant'), findsOneWidget);
@@ -29,7 +30,8 @@ void main() {
     expect(find.text('Get Started'), findsOneWidget);
   });
 
-  testWidgets('OnboardingScreen advances to Hub URL step', (WidgetTester tester) async {
+  testWidgets('OnboardingScreen advances to Hub URL step',
+      (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: BeruTheme.dark(),
@@ -52,7 +54,8 @@ void main() {
     expect(find.text('Connect to Beru Hub'), findsOneWidget);
   });
 
-  testWidgets('PersonalizationScreen renders read-only offline state cleanly', (WidgetTester tester) async {
+  testWidgets('PersonalizationScreen renders read-only offline state cleanly',
+      (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: BeruTheme.dark(),
@@ -66,7 +69,8 @@ void main() {
     expect(find.text('Delete Everything'), findsOneWidget);
   });
 
-  testWidgets('BeruOrb renders all states and TalkBack semantics', (WidgetTester tester) async {
+  testWidgets('BeruOrb renders all states and TalkBack semantics',
+      (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: BeruTheme.dark(),
@@ -81,12 +85,15 @@ void main() {
         ),
       ),
     );
-    expect(find.bySemanticsLabel('Voice Assistant Idle. Double tap to talk.'), findsOneWidget);
-    expect(find.bySemanticsLabel('Listening. Speak your command now.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Voice Assistant Idle. Double tap to talk.'),
+        findsOneWidget);
+    expect(find.bySemanticsLabel('Listening. Speak your command now.'),
+        findsOneWidget);
     expect(find.bySemanticsLabel('Awaiting confirmation.'), findsOneWidget);
   });
 
-  testWidgets('ConfirmationCard masks phone number to last 4 digits', (WidgetTester tester) async {
+  testWidgets('ConfirmationCard masks phone number to last 4 digits',
+      (WidgetTester tester) async {
     expect(maskPhoneLast4('+919876543210'), '3210');
 
     await tester.pumpWidget(
@@ -104,7 +111,8 @@ void main() {
                 'number': '+919876543210',
                 'text': 'On my way',
               },
-              prompt: 'Confirm sending SMS to Mom (ending in 3210): "On my way"?',
+              prompt:
+                  'Confirm sending SMS to Mom (ending in 3210): "On my way"?',
             ),
             onConfirm: () {},
             onCancel: () {},
@@ -117,7 +125,9 @@ void main() {
     expect(find.text('Send SMS'), findsOneWidget);
   });
 
-  testWidgets('BeruFloatingNavBar renders 4 tabs and BeruLoaders render cleanly', (WidgetTester tester) async {
+  testWidgets(
+      'BeruFloatingNavBar renders 4 tabs and BeruLoaders render cleanly',
+      (WidgetTester tester) async {
     int selected = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -140,7 +150,8 @@ void main() {
             items: const [
               BeruNavItem(label: 'Home', icon: Icons.mic_none),
               BeruNavItem(label: 'Devices', icon: Icons.devices),
-              BeruNavItem(label: 'Alerts', icon: Icons.notifications, badgeCount: 2),
+              BeruNavItem(
+                  label: 'Alerts', icon: Icons.notifications, badgeCount: 2),
               BeruNavItem(label: 'Settings', icon: Icons.settings),
             ],
           ),
@@ -158,7 +169,9 @@ void main() {
     expect(hi.smsConfirmPrompt('Mom', '4321', 'Hi'), contains('4321'));
   });
 
-  test('BeruVoiceClient and BeruNativeBridgeService handle state and actions cleanly', () async {
+  test(
+      'BeruVoiceClient and BeruNativeBridgeService handle state and actions cleanly',
+      () async {
     final states = <String>[];
     final voiceClient = BeruVoiceClient(
       hubBaseUrl: 'http://127.0.0.1:8000',
@@ -174,7 +187,8 @@ void main() {
     expect(states, ['listening', 'thinking', 'idle']);
 
     final bridge = BeruNativeBridgeService();
-    final wa = await bridge.executeSkillAction('send_whatsapp', {'recipient': 'Mom', 'message': 'Hi'});
+    final wa = await bridge.executeSkillAction(
+        'send_whatsapp', {'recipient': 'Mom', 'message': 'Hi'});
     expect(wa['outcome'], 'opened_ui');
     expect(wa['result']['opened_whatsapp'], true);
 
@@ -188,22 +202,27 @@ void main() {
     expect(waMissing['result']['missing'], 'WhatsApp');
 
     for (final s in ['wifi', 'bluetooth', 'data', 'mobile_data']) {
-      final qs = await bridge.executeSkillAction('quick_settings', {'setting': s});
+      final qs =
+          await bridge.executeSkillAction('quick_settings', {'setting': s});
       expect(qs['outcome'], 'opened_ui');
       expect(qs['result']['status_text'], 'opened panel');
     }
 
-    final brightDenied = await bridge.executeSkillAction('quick_settings', {'setting': 'brightness', 'value': 70});
+    final brightDenied = await bridge.executeSkillAction(
+        'quick_settings', {'setting': 'brightness', 'value': 70});
     expect(brightDenied['outcome'], 'permission_missing');
     expect(brightDenied['result']['missing'], 'WRITE_SETTINGS');
 
-    final brightOk = await bridge.executeSkillAction('quick_settings', {'setting': 'brightness', 'value': 70, 'write_settings': true});
+    final brightOk = await bridge.executeSkillAction('quick_settings',
+        {'setting': 'brightness', 'value': 70, 'write_settings': true});
     expect(brightOk['outcome'], 'done');
 
-    final qsUnknown = await bridge.executeSkillAction('quick_settings', {'setting': 'nfc'});
+    final qsUnknown =
+        await bridge.executeSkillAction('quick_settings', {'setting': 'nfc'});
     expect(qsUnknown['outcome'], 'unsupported');
 
-    final emergCall = await bridge.executeSkillAction('make_call', {'recipient': '112', 'dial_only': true});
+    final emergCall = await bridge.executeSkillAction(
+        'make_call', {'recipient': '112', 'dial_only': true});
     expect(emergCall['outcome'], 'opened_ui');
     expect(emergCall['result']['dialer_only'], true);
   });
