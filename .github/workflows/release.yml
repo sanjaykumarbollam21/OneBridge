@@ -1,4 +1,4 @@
-name: Beru Release
+name: OneBridge Release
 
 on:
   push:
@@ -30,8 +30,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: Build Electron Installer
+      - name: Build Electron Installer (Signed when CSC_LINK + CSC_KEY_PASSWORD secrets configured)
         working-directory: beru_desktop
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
           npm ci || npm install
           npx electron-builder --win nsis --publish never
@@ -61,7 +64,8 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.19.x'
+          channel: 'stable'
+          flutter-version: '3.50.2'
 
       - name: Decode Release Keystore and Configure Signing (if secrets present)
         env:
@@ -86,11 +90,11 @@ jobs:
       - name: Build Release APK
         working-directory: beru_mobile
         run: |
-          flutter build apk --release || echo "Simulated release build"
+          flutter pub get
+          flutter build apk --release
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: beru-android-apk
           path: beru_mobile/build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: ignore
