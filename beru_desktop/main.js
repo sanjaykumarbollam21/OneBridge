@@ -20,7 +20,9 @@ const {
   testHubHealth,
   registerFirstDevice,
   pairWithCode,
-  requestPairingCode
+  requestPairingCode,
+  startDesktopPairingSession,
+  pollDesktopPairingSession
 } = require("./registration_client");
 const DesktopClipboardWatcher = require("./clipboard/clipboard_watcher");
 const DesktopHandoverClient = require("./handover/handover_client");
@@ -66,6 +68,7 @@ let reconnectTimer = null;
 let reconnectAttempts = 0;
 let commandTimeoutTimer = null;
 let pairingExpiryTimer = null;
+let desktopSessionPollTimer = null;
 let clipboardPollTimer = null;
 
 let appState = {
@@ -536,6 +539,111 @@ function getLocalDeviceName() {
 
 ipcMain.handle("beru:get-state", () => buildRendererState());
 
+function stopDesktopSessionPoll() {
+  if (desktopSessionPollTimer) {
+    clearInterval(desktopSessionPollTimer);
+    desktopSessionPollTimer = null;
+  }
+}
+
+async function generateAndStorePairingQr(hubUrlArg, autoRefresh = true) {
+  const token = loadToken();
+  const targetHub = normalizeHubUrl(hubUrlArg, appState.hubUrl || "http://127.0.0.1:8000");
+  if (!targetHub) {
+    return { ok: false, error: "Please enter a valid Hub URL (e.g. http://127.0.0.1:8000)." };
+  }
+  appState.hubUrl = targetHub;
+
+  if (token) {
+    stopDesktopSessionPoll();
+    const result = await requestPairingCode({ hubUrl: targetHub, token });
+    if (!result.ok) {
+      return result;
+    }
+    try {
+      const code = result.code;
+      appState.pairingCode = code;
+      appState.pairingQrDataUrl = await QRCode.toDataURL(
+        JSON.stringify({ type: "pair_code", code, hub_url: targetHub }),
+        { width: 190, margin: 1, color: { dark: "#1A120E", light: "#FAF6F0" } }
+      );
+      if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
+      pairingExpiryTimer = setTimeout(() => {
+        clearPairingState();
+        pushStateToRenderer();
+        if (autoRefresh && mainWindow && !mainWindow.isDestroyed()) {
+          generateAndStorePairingQr(appState.hubUrl, true);
+        }
+      }, 55_000);
+      pushStateToRenderer();
+      return { ok: true, mode: "registered", code, qr: appState.pairingQrDataUrl };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }
+
+  // Unregistered Desktop: request a short-lived desktop pairing session QR so an
+  // already-registered mobile app can scan Desktop's QR immediately.
+  stopDesktopSessionPoll();
+  const sessRes = await startDesktopPairingSession({
+    hubUrl: targetHub,
+    deviceName: getLocalDeviceName(),
+    capabilities: WINDOWS_CAPABILITIES
+  });
+  if (!sessRes.ok) {
+    return sessRes;
+  }
+
+  try {
+    appState.pairingCode = sessRes.session_id;
+    appState.pairingQrDataUrl = await QRCode.toDataURL(
+      JSON.stringify({
+        type: "desktop_link",
+        session_id: sessRes.session_id,
+        hub_url: sessRes.hubUrl
+      }),
+      { width: 190, margin: 1, color: { dark: "#1A120E", light: "#FAF6F0" } }
+    );
+    if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
+    pairingExpiryTimer = setTimeout(() => {
+      stopDesktopSessionPoll();
+      clearPairingState();
+      pushStateToRenderer();
+      if (autoRefresh && !appState.isRegistered && mainWindow && !mainWindow.isDestroyed()) {
+        generateAndStorePairingQr(appState.hubUrl, true);
+      }
+    }, 55_000);
+
+    desktopSessionPollTimer = setInterval(async () => {
+      if (appState.isRegistered) {
+        stopDesktopSessionPoll();
+        return;
+      }
+      const poll = await pollDesktopPairingSession({
+        hubUrl: sessRes.hubUrl,
+        sessionId: sessRes.session_id,
+        pollSecret: sessRes.poll_secret
+      });
+      if (poll.ok && poll.status === "paired" && poll.token) {
+        stopDesktopSessionPoll();
+        if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
+        saveToken(poll.token, poll.device_id);
+        addActivity("Device Paired", `Paired ${getLocalDeviceName()} via phone QR scan`);
+        pushStateToRenderer();
+        connectWebSocket();
+        generateAndStorePairingQr(appState.hubUrl, true);
+      } else if (!poll.ok && poll.expired) {
+        stopDesktopSessionPoll();
+      }
+    }, 2000);
+
+    pushStateToRenderer();
+    return { ok: true, mode: "desktop_link", code: sessRes.session_id, qr: appState.pairingQrDataUrl };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 ipcMain.handle("beru:set-hub-url", (event, url) => {
   const clean = normalizeHubUrl(url);
   if (!clean) {
@@ -545,6 +653,7 @@ ipcMain.handle("beru:set-hub-url", (event, url) => {
   if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
   pushStateToRenderer();
   if (appState.isRegistered) connectWebSocket();
+  generateAndStorePairingQr(clean, true);
   return { ok: true, hubUrl: clean };
 });
 
@@ -554,11 +663,13 @@ ipcMain.handle("beru:test-hub-health", async (event, url) => {
     appState.hubUrl = result.hubUrl;
     if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
     pushStateToRenderer();
+    generateAndStorePairingQr(result.hubUrl, true);
   }
   return result;
 });
 
 ipcMain.handle("beru:register-first-device", async (event, hubUrlArg) => {
+  stopDesktopSessionPoll();
   const result = await registerFirstDevice({
     hubUrl: hubUrlArg,
     fallbackUrl: appState.hubUrl,
@@ -575,35 +686,23 @@ ipcMain.handle("beru:register-first-device", async (event, hubUrlArg) => {
   addActivity("Device Registered", `Registered ${getLocalDeviceName()}`);
   pushStateToRenderer();
   connectWebSocket();
+  await generateAndStorePairingQr(result.hubUrl, true);
   return { ok: true, hubUrl: result.hubUrl, deviceId: result.device_id };
 });
 
-ipcMain.handle("beru:generate-pairing-code", async () => {
-  const token = loadToken();
-  const result = await requestPairingCode({ hubUrl: appState.hubUrl, token });
-  if (!result.ok) {
-    return result;
+ipcMain.handle("beru:ensure-pairing-qr", async (event, hubUrlArg) => {
+  if (appState.pairingCode && appState.pairingQrDataUrl) {
+    return { ok: true, code: appState.pairingCode, qr: appState.pairingQrDataUrl };
   }
-  try {
-    const code = result.code;
-    appState.pairingCode = code;
-    appState.pairingQrDataUrl = await QRCode.toDataURL(
-      JSON.stringify({ code, hub_url: appState.hubUrl }),
-      { width: 180, margin: 1, color: { dark: "#1A120E", light: "#FAF6F0" } }
-    );
-    if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
-    pairingExpiryTimer = setTimeout(() => {
-      clearPairingState();
-      pushStateToRenderer();
-    }, 60_000);
-    pushStateToRenderer();
-    return { ok: true, code, qr: appState.pairingQrDataUrl };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
+  return generateAndStorePairingQr(hubUrlArg || appState.hubUrl, true);
+});
+
+ipcMain.handle("beru:generate-pairing-code", async (event, hubUrlArg) => {
+  return generateAndStorePairingQr(hubUrlArg || appState.hubUrl, true);
 });
 
 ipcMain.handle("beru:pair-with-code", async (event, payload) => {
+  stopDesktopSessionPoll();
   const code = typeof payload === "object" && payload !== null ? payload.code : payload;
   const hubUrlArg = typeof payload === "object" && payload !== null ? payload.hubUrl : undefined;
   const result = await pairWithCode({
@@ -623,6 +722,7 @@ ipcMain.handle("beru:pair-with-code", async (event, payload) => {
   addActivity("Device Paired", `Paired ${getLocalDeviceName()}`);
   pushStateToRenderer();
   connectWebSocket();
+  await generateAndStorePairingQr(result.hubUrl, true);
   return { ok: true, hubUrl: result.hubUrl, deviceId: result.device_id };
 });
 
@@ -643,10 +743,12 @@ ipcMain.handle("beru:revoke-device", async (event, deviceId) => {
 });
 
 ipcMain.handle("beru:reset-auth", () => {
+  stopDesktopSessionPoll();
   if (wsClient) {
     try { wsClient.close(); } catch (_) {}
   }
   clearToken(false);
+  generateAndStorePairingQr(appState.hubUrl, true);
   return { ok: true };
 });
 
@@ -973,9 +1075,12 @@ app.whenReady().then(() => {
   if (appState.isRegistered && appState.hubUrl) {
     connectWebSocket();
   }
+  generateAndStorePairingQr(appState.hubUrl || "http://127.0.0.1:8000", true);
 });
 
 app.on("will-quit", () => {
+  stopDesktopSessionPoll();
+  if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
   if (hotkeyManager) hotkeyManager.unregister();
   if (clipboardPollTimer) clearInterval(clipboardPollTimer);
 });

@@ -187,6 +187,80 @@ async function requestPairingCode({
   }
 }
 
+async function startDesktopPairingSession({
+  hubUrl,
+  fallbackUrl = "",
+  deviceName,
+  capabilities = [],
+  fetchFn = fetch,
+  timeoutMs = 5000
+}) {
+  const cleanUrl = normalizeHubUrl(hubUrl, fallbackUrl);
+  if (!cleanUrl) {
+    return { ok: false, error: "Please enter a valid Hub URL first (e.g. http://127.0.0.1:8000)." };
+  }
+  try {
+    const res = await fetchFn(`${cleanUrl}/pair/desktop-session`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_name: deviceName,
+        platform: "windows",
+        capabilities
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) {
+      return { ok: false, error: await readErrorResponse(res) };
+    }
+    const payload = await res.json();
+    return {
+      ok: true,
+      hubUrl: cleanUrl,
+      session_id: payload.session_id,
+      poll_secret: payload.poll_secret,
+      qr_payload: payload.qr_payload
+    };
+  } catch (err) {
+    return { ok: false, error: formatFetchError(err, cleanUrl) };
+  }
+}
+
+async function pollDesktopPairingSession({
+  hubUrl,
+  sessionId,
+  pollSecret,
+  fetchFn = fetch,
+  timeoutMs = 4000
+}) {
+  const cleanUrl = normalizeHubUrl(hubUrl);
+  if (!cleanUrl || !sessionId || !pollSecret) {
+    return { ok: false, error: "Missing desktop pairing session credentials." };
+  }
+  try {
+    const url = `${cleanUrl}/pair/desktop-session/${encodeURIComponent(sessionId)}?poll_secret=${encodeURIComponent(pollSecret)}`;
+    const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) {
+      return {
+        ok: false,
+        expired: res.status === 404,
+        error: await readErrorResponse(res)
+      };
+    }
+    const payload = await res.json();
+    return {
+      ok: true,
+      hubUrl: cleanUrl,
+      status: payload.status,
+      token: payload.token || null,
+      device_id: payload.device_id || null,
+      user_id: payload.user_id || null
+    };
+  } catch (err) {
+    return { ok: false, error: formatFetchError(err, cleanUrl) };
+  }
+}
+
 module.exports = {
   normalizeHubUrl,
   readErrorResponse,
@@ -194,5 +268,7 @@ module.exports = {
   testHubHealth,
   registerFirstDevice,
   pairWithCode,
-  requestPairingCode
+  requestPairingCode,
+  startDesktopPairingSession,
+  pollDesktopPairingSession
 };

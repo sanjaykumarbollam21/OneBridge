@@ -278,14 +278,14 @@
             </div>
             <div id="registeredSection" style="display:none;">
               <div class="field-row">
-                <button class="desktop-primary" id="genPairBtn">Generate Pairing QR / Code</button>
+                <button class="desktop-primary" id="genPairBtn">Refresh Pairing QR / Code</button>
                 <button class="desktop-secondary" id="resetAuthBtn">Reset Auth</button>
               </div>
-              <div id="pairingCodeBox" class="pairing-box" style="display:none;">
-                <div style="font-size: 12px; color: var(--d-muted);">Scan with OneBridge mobile app (valid 60s)</div>
-                <div style="margin: 12px 0;"><img id="displayPairQr" src="" alt="Pairing QR" style="max-width:170px; border-radius:10px;"></div>
-                <div id="displayPairCode" class="pairing-code">------</div>
-              </div>
+            </div>
+            <div id="pairingCodeBox" class="pairing-box" style="display:none;">
+              <div style="font-size: 12px; color: var(--d-muted);">Open OneBridge on your phone &rarr; Devices &rarr; Pair a new device, then scan this QR</div>
+              <div style="margin: 12px 0;"><img id="displayPairQr" src="" alt="Pairing QR" style="max-width:190px; border-radius:10px;"></div>
+              <div id="displayPairCode" class="pairing-code">------</div>
             </div>
             <div id="regStatusResult" style="margin-top: 8px; font-size: 12px; color: var(--d-muted);" aria-live="polite"></div>
           </div>
@@ -425,6 +425,13 @@
         p.classList.toggle("active", p.id === `pane-${pane}`);
       });
       if (pane === "settings") loadPersonalization();
+      if (pane === "devices") {
+        window.beruApi.ensurePairingQr(document.getElementById("hubUrlInput").value.trim()).then((res) => {
+          if (res && !res.ok && res.error) {
+            setStatusNote("regStatusResult", `QR ready once Hub reachable: ${res.error}`, "warn");
+          }
+        });
+      }
     }
 
     navButtons.forEach((btn, idx) => {
@@ -895,12 +902,13 @@
 
     document.getElementById("genPairBtn").addEventListener("click", async () => {
       const btn = document.getElementById("genPairBtn");
-      setStatusNote("regStatusResult", "Generating pairing code...", "warn");
-      const res = await withBusyBtn(btn, "Generating...", () => window.beruApi.generatePairingCode());
+      const rawUrl = hubUrlInputEl.value.trim();
+      setStatusNote("regStatusResult", "Generating pairing QR...", "warn");
+      const res = await withBusyBtn(btn, "Refreshing...", () => window.beruApi.generatePairingCode(rawUrl));
       if (res.ok) {
-        setStatusNote("regStatusResult", "Pairing code active for 60s.", "ok");
+        setStatusNote("regStatusResult", "Pairing QR active for 60s.", "ok");
       } else {
-        setStatusNote("regStatusResult", `Could not generate pairing code: ${res.error || "Unknown error"}`, "error");
+        setStatusNote("regStatusResult", `Could not generate pairing QR: ${res.error || "Unknown error"}`, "error");
       }
     });
 

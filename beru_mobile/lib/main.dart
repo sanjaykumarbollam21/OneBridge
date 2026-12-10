@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -29,6 +28,55 @@ import 'package:beru_mobile/widgets/beru_loaders.dart';
 import 'package:beru_mobile/widgets/beru_orb.dart';
 import 'package:beru_mobile/widgets/confirmation_card.dart';
 import 'package:beru_mobile/widgets/onebridge_brand.dart';
+
+class QrPairingPayload {
+  final String code;
+  final String sessionId;
+  final String hubUrl;
+
+  const QrPairingPayload({
+    this.code = '',
+    this.sessionId = '',
+    this.hubUrl = '',
+  });
+}
+
+QrPairingPayload parseQrPairingPayload(String raw, String fallbackHubUrl) {
+  final trimmed = raw.trim();
+  final cleanFallback = fallbackHubUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  if (trimmed.isEmpty) {
+    return QrPairingPayload(hubUrl: cleanFallback);
+  }
+  try {
+    final decoded = jsonDecode(trimmed);
+    if (decoded is Map) {
+      final hub = (decoded['hub_url'] ?? cleanFallback)
+          .toString()
+          .trim()
+          .replaceAll(RegExp(r'/+$'), '');
+      final sid = (decoded['session_id'] ?? '').toString().trim().toUpperCase();
+      final code = (decoded['code'] ?? '').toString().trim().toUpperCase();
+      return QrPairingPayload(code: code, sessionId: sid, hubUrl: hub);
+    }
+  } catch (_) {}
+
+  final uri = Uri.tryParse(trimmed);
+  if (uri != null &&
+      (uri.scheme == 'onebridge' || uri.scheme == 'beru') &&
+      uri.queryParameters.isNotEmpty) {
+    final hub = (uri.queryParameters['hub'] ?? cleanFallback)
+        .trim()
+        .replaceAll(RegExp(r'/+$'), '');
+    final sid = (uri.queryParameters['session_id'] ?? '').trim().toUpperCase();
+    final code = (uri.queryParameters['code'] ?? '').trim().toUpperCase();
+    return QrPairingPayload(code: code, sessionId: sid, hubUrl: hub);
+  }
+
+  return QrPairingPayload(
+    code: trimmed.toUpperCase(),
+    hubUrl: cleanFallback,
+  );
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +181,6 @@ class _BeruHomePageState extends State<BeruHomePage> {
   int _tabIndex = 0;
 
   // Devices & pairing
-  String _pairingCode = '';
   List<Map<String, dynamic>> _onlineDevices = [];
   String _commandStatus = '';
   String? _pendingCommandId;
@@ -169,7 +216,6 @@ class _BeruHomePageState extends State<BeruHomePage> {
   final TextEditingController _commandController = TextEditingController();
   final TextEditingController _hubUrlController = TextEditingController();
   final List<Map<String, String>> _recentTransfers = [];
-  bool _pairingExpanded = false;
   String _notifFilter = 'all';
   bool _shareNotifications = true;
   bool _fileAccessEnabled = true;
@@ -991,18 +1037,62 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }));
   }
 
-  Future<void> _generatePairingCode() async {
-    if (_deviceToken.isEmpty) return;
-    final res = await http.post(
-      Uri.parse('$_hubUrl/pair/start'),
-      headers: {
-        'Authorization': 'Bearer $_deviceToken',
-        'Content-Type': 'application/json'
-      },
-    );
-    if (res.statusCode == 200) {
-      setState(() => _pairingCode = jsonDecode(res.body)['code'].toString());
+  Future<void> _pairViaQrScanner() async {
+    final scanned = await _scanQr();
+    if (scanned == null || scanned.trim().isEmpty) return;
+
+    final parsed = parseQrPairingPayload(scanned, _hubUrl);
+    final targetHub = parsed.hubUrl.isNotEmpty ? parsed.hubUrl : _hubUrl;
+    if (targetHub.isEmpty) {
+      _showSnack('Set a valid Hub URL in Settings before pairing.');
+      return;
     }
+
+    final sessionToFulfill = parsed.sessionId.isNotEmpty
+        ? parsed.sessionId
+        : (parsed.code.length == 8 && _deviceToken.isNotEmpty
+            ? parsed.code
+            : '');
+
+    if (sessionToFulfill.isNotEmpty) {
+      if (_deviceToken.isEmpty) {
+        _showSnack('Register this phone first, then scan Desktop QR.');
+        return;
+      }
+      try {
+        final res = await http
+            .post(
+              Uri.parse('$targetHub/pair/fulfill-desktop'),
+              headers: {
+                'Authorization': 'Bearer $_deviceToken',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({'session_id': sessionToFulfill}),
+            )
+            .timeout(const Duration(seconds: 5));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          final name = (data['device_name'] ?? 'Windows PC').toString();
+          _showSnack('Paired with $name!');
+        } else {
+          _showSnack(
+              'Pairing failed: ${_extractHubError(res.body, res.statusCode)}');
+        }
+      } catch (e) {
+        _showSnack('Could not pair desktop: $e');
+      }
+      return;
+    }
+
+    if (parsed.code.isNotEmpty) {
+      final ok = await _pairWithCode(targetHub, parsed.code);
+      if (ok) {
+        _showSnack('Paired with Desktop successfully!');
+      }
+      return;
+    }
+
+    _showSnack('Unrecognized QR code. Scan the QR shown on OneBridge Desktop.');
   }
 
   Future<void> _fetchAlertsAndQuota() async {
@@ -1771,69 +1861,17 @@ class _BeruHomePageState extends State<BeruHomePage> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: () {
-              if (!_pairingExpanded) {
-                setState(() => _pairingExpanded = true);
-                if (_pairingCode.isEmpty) _generatePairingCode();
-              } else {
-                setState(() => _pairingExpanded = false);
-              }
-            },
-            icon: Icon(_pairingExpanded ? Icons.close : Icons.add, size: 18),
-            label: Text(_pairingExpanded
-                ? 'Hide pairing code'
-                : 'Pair a new device'),
+            onPressed: _pairViaQrScanner,
+            icon: const Icon(Icons.qr_code_scanner, size: 18),
+            label: const Text('Pair a new device'),
           ),
         ),
-        if (_pairingExpanded || _pairingCode.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: palette.elevated,
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(
-                  color: palette.accent.withValues(alpha: 0.5)),
-            ),
-            child: Column(
-              children: [
-                Text('PAIRING CODE',
-                    style: TextStyle(
-                        fontSize: 10,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: palette.accent)),
-                const SizedBox(height: 10),
-                if (_pairingCode.isNotEmpty) ...[
-                  QrImageView(
-                    data:
-                        jsonEncode({'code': _pairingCode, 'hub_url': _hubUrl}),
-                    size: 132,
-                    backgroundColor: Colors.white,
-                  ),
-                  const SizedBox(height: 10),
-                  SelectableText(
-                    _pairingCode,
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineMedium
-                        ?.copyWith(letterSpacing: 5),
-                  ),
-                  Text('Valid for 60 seconds',
-                      style: TextStyle(
-                          fontSize: 11, color: palette.textSecondary)),
-                ] else ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _generatePairingCode,
-                    icon: const Icon(Icons.qr_code, size: 18),
-                    label: const Text('Generate Pairing Code'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
+        const SizedBox(height: 6),
+        Text(
+          'Opens camera to scan the QR shown on OneBridge Desktop',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: palette.textSecondary),
+        ),
         const SizedBox(height: 22),
         Text('Device controls',
             style: Theme.of(context).textTheme.titleMedium),
@@ -1888,7 +1926,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                'No paired devices online • Tap Get Code to pair your PC',
+                'No paired devices online • Tap Pair a new device to scan Desktop QR',
                 style: TextStyle(color: palette.textSecondary),
               ),
             ),
@@ -2625,7 +2663,46 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan Desktop Pairing QR')),
+      appBar: AppBar(
+        title: const Text('Scan Desktop Pairing QR'),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              final ctrl = TextEditingController();
+              final entered = await showDialog<String>(
+                context: context,
+                builder: (dCtx) => AlertDialog(
+                  title: const Text('Enter Desktop Code'),
+                  content: TextField(
+                    controller: ctrl,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      labelText: 'Code shown under Desktop QR',
+                      hintText: 'A1B2C3',
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dCtx),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () =>
+                          Navigator.pop(dCtx, ctrl.text.trim().toUpperCase()),
+                      child: const Text('Pair'),
+                    ),
+                  ],
+                ),
+              );
+              ctrl.dispose();
+              if (entered != null && entered.isNotEmpty && context.mounted) {
+                Navigator.pop(context, entered);
+              }
+            },
+            child: const Text('Enter Code'),
+          ),
+        ],
+      ),
       body: MobileScanner(
         controller: _controller,
         onDetect: (capture) {

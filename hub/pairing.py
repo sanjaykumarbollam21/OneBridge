@@ -13,6 +13,10 @@ from hub.auth import generate_device_token, get_current_device, hash_token
 from hub.config import settings
 from hub.db import Device, PairingCode, User, get_db, utcnow
 from hub.schemas import (
+    DesktopSessionFulfillRequest,
+    DesktopSessionPollResponse,
+    DesktopSessionStartRequest,
+    DesktopSessionStartResponse,
     DeviceAuthResponse,
     PairCompleteRequest,
     PairStartResponse,
@@ -22,6 +26,17 @@ from hub.security.audit import audit_logger
 from hub.security.ratelimit import pairing_lockout, rate_limiter
 
 router = APIRouter(tags=["pairing"])
+
+# In-memory short-lived desktop QR sessions so an unpaired Desktop can always
+# display a QR code for an already-registered Mobile app to scan and fulfill.
+_desktop_sessions: dict[str, dict] = {}
+
+
+def _prune_expired_desktop_sessions():
+    now = utcnow()
+    expired = [sid for sid, rec in _desktop_sessions.items() if rec["expires_at"] < now]
+    for sid in expired:
+        _desktop_sessions.pop(sid, None)
 
 def generate_pairing_code(length: int = 6) -> str:
     alphabet = string.ascii_uppercase + string.digits
@@ -240,4 +255,129 @@ def pair_complete(
         user_id=pairing_record.user_id,
         device_id=device.id,
         token=raw_token
+    )
+
+
+@router.post("/pair/desktop-session", response_model=DesktopSessionStartResponse)
+def start_desktop_pairing_session(
+    payload: DesktopSessionStartRequest,
+    request: Request,
+):
+    client_ip = request.client.host if request and request.client else "unknown"
+    allowed, _, _ = rate_limiter.check(f"desktop_pair_ip_{client_ip}", max_requests=30, window_seconds=60.0)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many desktop pairing session requests from this IP",
+        )
+
+    _prune_expired_desktop_sessions()
+    session_id = generate_pairing_code(8)
+    while session_id in _desktop_sessions:
+        session_id = generate_pairing_code(8)
+
+    poll_secret = secrets.token_urlsafe(24)
+    expires_at = utcnow() + timedelta(seconds=settings.PAIRING_CODE_EXPIRE_SECONDS)
+    _desktop_sessions[session_id] = {
+        "session_id": session_id,
+        "poll_secret": poll_secret,
+        "device_name": payload.device_name,
+        "platform": payload.platform.lower(),
+        "capabilities": list(payload.capabilities),
+        "expires_at": expires_at,
+        "fulfilled": False,
+        "auth": None,
+    }
+    qr_payload = f"onebridge://link?session_id={session_id}&hub={settings.HUB_BASE_URL}"
+    return DesktopSessionStartResponse(
+        session_id=session_id,
+        poll_secret=poll_secret,
+        expires_at=expires_at,
+        qr_payload=qr_payload,
+    )
+
+
+@router.post("/pair/fulfill-desktop", response_model=dict)
+def fulfill_desktop_pairing_session(
+    payload: DesktopSessionFulfillRequest,
+    request: Request,
+    current_device: Device = Depends(get_current_device),
+    db: Session = Depends(get_db),
+):
+    _prune_expired_desktop_sessions()
+    rec = _desktop_sessions.get(payload.session_id.strip().upper())
+    if not rec:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Desktop QR expired or invalid. Refresh QR on Desktop and scan again.",
+        )
+    if rec["fulfilled"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Desktop QR has already been scanned.",
+        )
+
+    raw_token = generate_device_token()
+    token_h = hash_token(raw_token)
+    device = Device(
+        id=str(uuid.uuid4()),
+        user_id=current_device.user_id,
+        name=rec["device_name"],
+        platform=rec["platform"],
+        token_hash=token_h,
+        capabilities=rec["capabilities"],
+        last_seen=utcnow(),
+    )
+    db.add(device)
+    db.commit()
+    db.refresh(device)
+
+    rec["fulfilled"] = True
+    rec["auth"] = {
+        "user_id": current_device.user_id,
+        "device_id": device.id,
+        "token": raw_token,
+    }
+
+    client_ip = request.client.host if request and request.client else "unknown"
+    audit_logger.log_event(
+        event_type="desktop_session_paired",
+        user_id=current_device.user_id,
+        device_id=device.id,
+        ip_address=client_ip,
+        outcome="success",
+    )
+    return {
+        "status": "paired",
+        "device_id": device.id,
+        "device_name": device.name,
+    }
+
+
+@router.get("/pair/desktop-session/{session_id}", response_model=DesktopSessionPollResponse)
+def poll_desktop_pairing_session(session_id: str, poll_secret: str):
+    _prune_expired_desktop_sessions()
+    key = session_id.strip().upper()
+    rec = _desktop_sessions.get(key)
+    if not rec:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Desktop pairing session expired or not found",
+        )
+    if not secrets.compare_digest(rec["poll_secret"], poll_secret):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid poll secret",
+        )
+    if not rec["fulfilled"] or not rec["auth"]:
+        return DesktopSessionPollResponse(status="pending")
+
+    # Single-use claim: remove session once the Desktop retrieves its token.
+    auth_payload = rec["auth"]
+    _desktop_sessions.pop(key, None)
+    return DesktopSessionPollResponse(
+        status="paired",
+        user_id=auth_payload["user_id"],
+        device_id=auth_payload["device_id"],
+        token=auth_payload["token"],
     )

@@ -275,4 +275,40 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Activate OneBridge voice assistant'));
     expect(orbTapped, true);
   });
+
+  test('parseQrPairingPayload handles Desktop link, pair_code, URIs, and raw codes', () {
+    final deskJson = parseQrPairingPayload(
+      jsonEncode({
+        'type': 'desktop_link',
+        'session_id': 'ab12cd34',
+        'hub_url': 'http://192.168.88.10:8000/',
+      }),
+      'http://127.0.0.1:8000',
+    );
+    expect(deskJson.sessionId, 'AB12CD34');
+    expect(deskJson.hubUrl, 'http://192.168.88.10:8000');
+    expect(deskJson.code, isEmpty);
+
+    final codeJson = parseQrPairingPayload(
+      jsonEncode({
+        'type': 'pair_code',
+        'code': 'xy98zw',
+        'hub_url': 'http://192.168.88.10:8000',
+      }),
+      '',
+    );
+    expect(codeJson.code, 'XY98ZW');
+    expect(codeJson.hubUrl, 'http://192.168.88.10:8000');
+
+    final uriLink = parseQrPairingPayload(
+      'onebridge://link?session_id=deadbeef&hub=http://10.0.0.5:8000/',
+      'http://127.0.0.1:8000',
+    );
+    expect(uriLink.sessionId, 'DEADBEEF');
+    expect(uriLink.hubUrl, 'http://10.0.0.5:8000');
+
+    final rawCode = parseQrPairingPayload('  q1w2e3  ', 'http://192.168.88.10:8000/');
+    expect(rawCode.code, 'Q1W2E3');
+    expect(rawCode.hubUrl, 'http://192.168.88.10:8000');
+  });
 }

@@ -335,6 +335,51 @@ console.log("PASS: PersonalizationViewController verified");
   });
   assert.strictEqual(healthRefused.ok, false);
   assert(healthRefused.error.includes("Connection refused"));
+
+  // Desktop unregistered QR session & poll
+  const sessStart = await regClient.startDesktopPairingSession({
+    hubUrl: "127.0.0.1:8000",
+    deviceName: "TestPC",
+    capabilities: ["lock"],
+    fetchFn: async (url) => {
+      assert.strictEqual(url, "http://127.0.0.1:8000/pair/desktop-session");
+      return {
+        ok: true,
+        async json() {
+          return {
+            session_id: "ABCD1234",
+            poll_secret: "sec-xyz",
+            qr_payload: "onebridge://link?session_id=ABCD1234&hub=http://127.0.0.1:8000"
+          };
+        }
+      };
+    }
+  });
+  assert.strictEqual(sessStart.ok, true);
+  assert.strictEqual(sessStart.session_id, "ABCD1234");
+  assert.strictEqual(sessStart.poll_secret, "sec-xyz");
+
+  const sessPollPaired = await regClient.pollDesktopPairingSession({
+    hubUrl: "http://127.0.0.1:8000",
+    sessionId: "ABCD1234",
+    pollSecret: "sec-xyz",
+    fetchFn: async () => ({
+      ok: true,
+      async json() { return { status: "paired", token: "tok-desk", device_id: "dev-desk", user_id: "u1" }; }
+    })
+  });
+  assert.strictEqual(sessPollPaired.ok, true);
+  assert.strictEqual(sessPollPaired.status, "paired");
+  assert.strictEqual(sessPollPaired.token, "tok-desk");
+
+  const sessPollExpired = await regClient.pollDesktopPairingSession({
+    hubUrl: "http://127.0.0.1:8000",
+    sessionId: "ABCD1234",
+    pollSecret: "sec-xyz",
+    fetchFn: async () => ({ ok: false, status: 404, async text() { return "Expired"; } })
+  });
+  assert.strictEqual(sessPollExpired.ok, false);
+  assert.strictEqual(sessPollExpired.expired, true);
   console.log("PASS: Desktop registration_client helpers verified");
 
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");

@@ -385,6 +385,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             targetUrl = parsed['hub_url'].toString().trim();
                             _hubController.text = targetUrl;
                           }
+                        } else if (parsed is Map && parsed['session_id'] != null) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Tap "Register as First Device" below first, then scan Desktop\'s QR from Devices.',
+                                ),
+                              ),
+                            );
+                          }
+                          return;
                         }
                       } catch (_) {}
                       setState(() => _busy = true);

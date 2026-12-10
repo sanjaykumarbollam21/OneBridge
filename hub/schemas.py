@@ -22,6 +22,30 @@ class PairStartResponse(BaseModel):
     qr_payload: str
     qr_image: str | None = None
 
+class DesktopSessionStartRequest(BaseModel):
+    device_name: str = Field(..., min_length=1)
+    platform: str = Field(default="windows", min_length=1)
+    capabilities: list[str] = Field(default_factory=list)
+
+
+class DesktopSessionStartResponse(BaseModel):
+    session_id: str
+    poll_secret: str
+    expires_at: datetime
+    qr_payload: str
+
+
+class DesktopSessionFulfillRequest(BaseModel):
+    session_id: str = Field(..., min_length=1)
+
+
+class DesktopSessionPollResponse(BaseModel):
+    status: Literal["pending", "paired"]
+    user_id: str | None = None
+    device_id: str | None = None
+    token: str | None = None
+
+
 class PairCompleteRequest(BaseModel):
     code: str = Field(..., min_length=1)
     device_name: str = Field(..., min_length=1)

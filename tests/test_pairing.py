@@ -178,3 +178,60 @@ def test_invalid_pairing_code_rejected(client):
     })
     assert res.status_code == 400
     assert "Invalid pairing code" in res.json()["detail"]
+
+
+def test_desktop_qr_session_fulfill_and_single_use_poll(client):
+    # 1. Phone already registered first
+    phone_res = client.post("/register-first-device", json={
+        "device_name": "Phone One",
+        "platform": "android",
+        "capabilities": ["notify"],
+    })
+    assert phone_res.status_code == 200
+    phone_token = phone_res.json()["token"]
+    phone_user_id = phone_res.json()["user_id"]
+
+    # 2. Unpaired Desktop requests a pairing QR session
+    sess_res = client.post("/pair/desktop-session", json={
+        "device_name": "Windows Studio",
+        "platform": "windows",
+        "capabilities": ["lock", "ping"],
+    })
+    assert sess_res.status_code == 200
+    sess = sess_res.json()
+    session_id = sess["session_id"]
+    poll_secret = sess["poll_secret"]
+
+    # 3. Poll before scan is pending; wrong poll_secret is rejected
+    bad_poll = client.get(f"/pair/desktop-session/{session_id}", params={"poll_secret": "wrong"})
+    assert bad_poll.status_code == 403
+    pending_poll = client.get(f"/pair/desktop-session/{session_id}", params={"poll_secret": poll_secret})
+    assert pending_poll.status_code == 200
+    assert pending_poll.json()["status"] == "pending"
+
+    # 4. Phone scans Desktop's QR and fulfills the link
+    fulfill_res = client.post(
+        "/pair/fulfill-desktop",
+        headers={"Authorization": f"Bearer {phone_token}"},
+        json={"session_id": session_id},
+    )
+    assert fulfill_res.status_code == 200
+    assert fulfill_res.json()["status"] == "paired"
+
+    # 5. Desktop polls once and receives credentials tied to Phone's user_id
+    claimed = client.get(f"/pair/desktop-session/{session_id}", params={"poll_secret": poll_secret})
+    assert claimed.status_code == 200
+    claimed_data = claimed.json()
+    assert claimed_data["status"] == "paired"
+    assert claimed_data["user_id"] == phone_user_id
+    assert claimed_data["token"]
+
+    # Second poll must fail because session is single-use
+    replay = client.get(f"/pair/desktop-session/{session_id}", params={"poll_secret": poll_secret})
+    assert replay.status_code == 404
+
+    with SessionLocal() as db:
+        dev = db.query(Device).filter(Device.id == claimed_data["device_id"]).first()
+        assert dev is not None
+        assert dev.user_id == phone_user_id
+        assert dev.platform == "windows"
