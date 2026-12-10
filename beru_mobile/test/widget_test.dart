@@ -15,6 +15,7 @@ import 'package:beru_mobile/widgets/beru_floating_nav_bar.dart';
 import 'package:beru_mobile/widgets/beru_loaders.dart';
 import 'package:beru_mobile/widgets/beru_orb.dart';
 import 'package:beru_mobile/widgets/confirmation_card.dart';
+import 'package:beru_mobile/widgets/onebridge_brand.dart';
 
 void main() {
   setUp(() {
@@ -244,5 +245,34 @@ void main() {
     expect(await cap.startRecording(), true);
     await cap.stopRecording();
     cap.dispose();
+  });
+
+  testWidgets('OneBridgeBrandMark and center-orb BeruFloatingNavBar render',
+      (WidgetTester tester) async {
+    bool orbTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.light(),
+        home: Scaffold(
+          appBar: AppBar(title: const OneBridgeBrandMark()),
+          bottomNavigationBar: BeruFloatingNavBar(
+            currentIndex: 0,
+            onTap: (_) {},
+            onCenterOrbTap: () => orbTapped = true,
+            items: const [
+              BeruNavItem(label: 'Home', icon: Icons.home_outlined),
+              BeruNavItem(label: 'Alerts', icon: Icons.notifications_none),
+              BeruNavItem(label: 'Files', icon: Icons.folder_outlined),
+              BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(OneBridgeBrandMark), findsOneWidget);
+    expect(find.bySemanticsLabel('Activate OneBridge voice assistant'),
+        findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Activate OneBridge voice assistant'));
+    expect(orbTapped, true);
   });
 }

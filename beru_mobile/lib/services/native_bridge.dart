@@ -112,6 +112,15 @@ class BeruNativeBridgeService {
     }
   }
 
+  Future<String?> pickFilePath() async {
+    if (!_useAndroid) return null;
+    try {
+      return await _nativeChannel.invokeMethod<String>('pickFile');
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> replyToNotification(String notificationId, String replyText) async {
     if (!_useAndroid) return false;
     return (await _nativeChannel.invokeMethod<bool>('replyToNotification', {

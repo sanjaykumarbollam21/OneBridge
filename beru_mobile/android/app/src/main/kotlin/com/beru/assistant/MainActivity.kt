@@ -1,12 +1,14 @@
 package com.beru.assistant
 
 import android.Manifest
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -14,6 +16,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
     private val PERM_CHANNEL = "com.beru.assistant/permissions"
@@ -22,6 +26,7 @@ class MainActivity : FlutterActivity() {
     private val AUDIO_CHANNEL = "com.beru.assistant/audio"
 
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingFileResult: MethodChannel.Result? = null
     private var callMonitor: BeruCallMonitor? = null
     private var audioEngine: BeruAudioEngine? = null
 
@@ -193,6 +198,19 @@ class MainActivity : FlutterActivity() {
                         val appName = call.argument<String>("app_name") ?: ""
                         result.success(BeruTelephonyActions.openApp(this, appName))
                     }
+                    "pickFile" -> {
+                        if (pendingFileResult != null) {
+                            result.success(null)
+                        } else {
+                            pendingFileResult = result
+                            val pickIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(pickIntent, 103)
+                        }
+                    }
                     "openUrl" -> {
                         val url = call.argument<String>("url") ?: ""
                         val opened = try {
@@ -293,6 +311,41 @@ class MainActivity : FlutterActivity() {
             val allGranted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
             pendingPermResult?.success(allGranted)
             pendingPermResult = null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 103) {
+            val cb = pendingFileResult
+            pendingFileResult = null
+            if (cb == null) return
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                cb.success(null)
+                return
+            }
+            try {
+                var displayName = "shared_file_${System.currentTimeMillis()}"
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val rawName = cursor.getString(0)
+                        if (!rawName.isNullOrBlank()) {
+                            displayName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        }
+                    }
+                }
+                val outFile = File(cacheDir, displayName)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                cb.success(outFile.absolutePath)
+            } catch (_: Throwable) {
+                cb.success(null)
+            }
         }
     }
 }

@@ -163,7 +163,7 @@ class _BeruOrbState extends State<BeruOrb> with SingleTickerProviderStateMixin {
                       size: effectiveSize * 0.24,
                       color: widget.state == BeruOrbState.disabled
                           ? palette.textMuted
-                          : palette.textPrimary,
+                          : Colors.white,
                     ),
                   ),
                 );
@@ -248,20 +248,49 @@ class _BeruOrbPainter extends CustomPainter {
       canvas.drawCircle(c, size.width * 0.48, glowPaint);
     }
 
-    // Core gradient circle
+    // Core 3D caramel-to-espresso gradient sphere matching Figma VoiceOrb
     final coreR = baseR * coreScale;
     final corePaint = Paint()
       ..shader = RadialGradient(
+        center: const Alignment(-0.35, -0.5),
+        radius: 0.95,
         colors: state == BeruOrbState.disabled
             ? [palette.border, palette.surface]
-            : [
-                palette.textPrimary.withValues(alpha: 0.9),
-                tint,
-                palette.surface,
-              ],
-        stops: const [0.0, 0.55, 1.0],
+            : state == BeruOrbState.error
+                ? [
+                    const Color(0xFFF3B7AC),
+                    palette.terracotta,
+                    const Color(0xFF421914),
+                  ]
+                : [
+                    const Color(0xFFF5D2AA),
+                    const Color(0xFFB76C3E),
+                    const Color(0xFF3D1F18),
+                  ],
+        stops: const [0.0, 0.52, 1.0],
       ).createShader(Rect.fromCircle(center: c, radius: coreR));
     canvas.drawCircle(c, coreR, corePaint);
+
+    // Top specular glass highlight
+    if (state != BeruOrbState.disabled) {
+      final highlightRect = Rect.fromCenter(
+        center: Offset(c.dx, c.dy - coreR * 0.44),
+        width: coreR * 0.72,
+        height: coreR * 0.32,
+      );
+      canvas.drawOval(
+        highlightRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.white.withValues(alpha: 0.42),
+              Colors.white.withValues(alpha: 0.0),
+            ],
+          ).createShader(highlightRect),
+      );
+    }
 
     // Rings & state-specific motion
     if (reducedMotion || state == BeruOrbState.disabled) {

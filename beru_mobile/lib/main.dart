@@ -28,6 +28,7 @@ import 'package:beru_mobile/widgets/beru_floating_nav_bar.dart';
 import 'package:beru_mobile/widgets/beru_loaders.dart';
 import 'package:beru_mobile/widgets/beru_orb.dart';
 import 'package:beru_mobile/widgets/confirmation_card.dart';
+import 'package:beru_mobile/widgets/onebridge_brand.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,7 +43,7 @@ class BeruApp extends StatefulWidget {
 }
 
 class _BeruAppState extends State<BeruApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
+  ThemeMode _themeMode = ThemeMode.light;
   String _localeCode = 'en';
 
   @override
@@ -167,6 +168,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   final TextEditingController _commandController = TextEditingController();
   final TextEditingController _hubUrlController = TextEditingController();
+  final List<Map<String, String>> _recentTransfers = [];
+  bool _pairingExpanded = false;
+  String _notifFilter = 'all';
 
   BeruStrings get _strings => BeruStrings(widget.localeCode);
 
@@ -620,9 +624,69 @@ class _BeruHomePageState extends State<BeruHomePage> {
         expectedSha256: msg['sha256'].toString(),
         fileName: msg['name'].toString(),
       );
+      setState(() {
+        _recentTransfers.insert(0, {
+          'name': msg['name'].toString(),
+          'status': 'Received',
+          'detail': file.path,
+        });
+      });
       _addActivity('File Received', '${msg['name']} saved to ${file.path}');
     } catch (e) {
       _addActivity('File Transfer Failed', e.toString());
+    }
+  }
+
+  Future<void> _pickAndUploadFileToPc() async {
+    if (_hubUrl.isEmpty || _deviceToken.isEmpty) {
+      _showSnack('Pair with Hub first.');
+      return;
+    }
+    final pickedPath = await _nativeBridge.pickFilePath();
+    if (pickedPath == null || pickedPath.isEmpty) return;
+    final file = File(pickedPath);
+    final fileName = file.uri.pathSegments.isNotEmpty
+        ? file.uri.pathSegments.last
+        : 'file';
+    try {
+      setState(() {
+        _recentTransfers.insert(0, {
+          'name': fileName,
+          'status': 'Sending',
+          'detail': 'Uploading to Windows PC...',
+        });
+      });
+      final transferClient = MobileTransferClient(
+        hubBaseUrl: _hubUrl,
+        deviceToken: _deviceToken,
+      );
+      await transferClient.uploadFile(file: file, toDevice: 'windows');
+      if (!mounted) return;
+      setState(() {
+        if (_recentTransfers.isNotEmpty &&
+            _recentTransfers.first['name'] == fileName) {
+          _recentTransfers[0] = {
+            'name': fileName,
+            'status': 'Sent',
+            'detail': 'To Windows PC · Verified',
+          };
+        }
+      });
+      _addActivity('File Sent', '$fileName sent to Windows PC');
+      _showSnack('Sent $fileName to PC');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (_recentTransfers.isNotEmpty &&
+            _recentTransfers.first['name'] == fileName) {
+          _recentTransfers[0] = {
+            'name': fileName,
+            'status': 'Failed',
+            'detail': e.toString(),
+          };
+        }
+      });
+      _showSnack('File transfer failed: $e');
     }
   }
 
@@ -1048,76 +1112,193 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ? palette.amber
             : palette.terracotta);
 
-    return Scaffold(
-      extendBody: true,
-      appBar: AppBar(
-        title: Text(_strings.appTitle),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Chip(
-              backgroundColor: palette.surface,
-              side: BorderSide(color: palette.border),
-              avatar: CircleAvatar(backgroundColor: statusColor, radius: 5),
-              label: Text(
-                _connectionStatus == 'connected'
-                    ? _strings.statusConnected
-                    : (_connectionStatus == 'reconnecting'
-                        ? 'Reconnecting'
-                        : _strings.statusOffline),
-                style: TextStyle(
-                    color: palette.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600),
+    return PopScope(
+      canPop: _tabIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tabIndex != 0) {
+          setState(() => _tabIndex = 0);
+        }
+      },
+      child: Scaffold(
+        extendBody: true,
+        appBar: AppBar(
+          title: Row(
+            children: [
+              const OneBridgeBrandMark(size: 28),
+              const SizedBox(width: 9),
+              Text(_strings.appTitle),
+            ],
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Chip(
+                backgroundColor: palette.surface,
+                side: BorderSide(color: palette.border),
+                avatar: CircleAvatar(backgroundColor: statusColor, radius: 5),
+                label: Text(
+                  _connectionStatus == 'connected'
+                      ? _strings.statusConnected
+                      : (_connectionStatus == 'reconnecting'
+                          ? 'Reconnecting'
+                          : _strings.statusOffline),
+                  style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600),
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: IndexedStack(
-        index: _tabIndex,
-        children: [
-          _buildHomeTab(palette),
-          _buildDevicesTab(palette),
-          _buildAlertsTab(palette),
-          _buildSettingsTab(palette),
-        ],
-      ),
-      bottomNavigationBar: BeruFloatingNavBar(
-        currentIndex: _tabIndex,
-        onTap: (i) => setState(() => _tabIndex = i),
-        items: [
-          const BeruNavItem(label: 'Home', icon: Icons.mic_none_rounded),
-          const BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
-          BeruNavItem(
-              label: 'Alerts',
-              icon: Icons.notifications_none_rounded,
-              badgeCount: _notifications.length),
-          const BeruNavItem(label: 'Settings', icon: Icons.settings_outlined),
-        ],
+            IconButton(
+              icon: Icon(
+                _tabIndex == 4 ? Icons.settings : Icons.settings_outlined,
+                color: _tabIndex == 4 ? palette.accent : palette.textPrimary,
+              ),
+              tooltip: 'Settings',
+              onPressed: () => setState(() => _tabIndex = _tabIndex == 4 ? 0 : 4),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: IndexedStack(
+          index: _tabIndex,
+          children: [
+            _buildHomeTab(palette),
+            _buildAlertsTab(palette),
+            _buildFilesTab(palette),
+            _buildDevicesTab(palette),
+            _buildSettingsTab(palette),
+          ],
+        ),
+        bottomNavigationBar: BeruFloatingNavBar(
+          currentIndex: _tabIndex < 4 ? _tabIndex : 0,
+          onTap: (i) => setState(() => _tabIndex = i),
+          centerOrbListening: _orbState == BeruOrbState.listening,
+          onCenterOrbTap: () {
+            if (_tabIndex != 0) setState(() => _tabIndex = 0);
+            _toggleVoiceOrb();
+          },
+          items: [
+            const BeruNavItem(label: 'Home', icon: Icons.home_outlined),
+            BeruNavItem(
+                label: 'Alerts',
+                icon: Icons.notifications_none_rounded,
+                badgeCount: _notifications.length),
+            const BeruNavItem(label: 'Files', icon: Icons.folder_outlined),
+            const BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildHomeTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
+    final pcDevice = _onlineDevices.firstWhere(
+      (d) => d['platform'] == 'windows',
+      orElse: () => <String, dynamic>{},
+    );
+    final pcName = (pcDevice['name'] ?? 'Windows PC').toString();
+    final isListening = _orbState == BeruOrbState.listening;
+
     return Container(
       decoration: BoxDecoration(
         gradient: RadialGradient(
-          center: const Alignment(0, -0.75),
-          radius: 0.9,
-          colors: [palette.accent.withValues(alpha: 0.14), palette.canvas],
+          center: const Alignment(0, -0.7),
+          radius: 0.95,
+          colors: [palette.accent.withValues(alpha: 0.12), palette.canvas],
         ),
       ),
       child: ListView(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
+        padding: EdgeInsets.fromLTRB(18, 10, 18, bottomPad),
         children: [
           if (_connectionStatus == 'reconnecting') const BeruPullRefresh(),
           if (_activeCall != null) _buildIncomingCallBanner(palette),
-          const SizedBox(height: 12),
+          Text(
+            'OneBridge continuity',
+            style: TextStyle(
+              fontSize: 11,
+              color: palette.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            pcDevice.isNotEmpty
+                ? 'Everything is connected'
+                : 'Ready on your network',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: pcDevice.isNotEmpty ? palette.sage : palette.textMuted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Phone',
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              ),
+              Container(
+                width: 24,
+                height: 1,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                color: palette.border,
+              ),
+              Text(
+                pcDevice.isNotEmpty ? pcName : 'No PC online',
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: palette.accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: palette.accent.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: palette.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    isListening ? 'Microphone active' : 'Microphone ready',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: palette.isDark
+                          ? palette.textPrimary
+                          : const Color(0xFF784820),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           Center(
             child: BeruOrb(
               state: _orbState,
+              size: 152,
               liveText: _liveTranscript,
               responseText: _assistantReply,
               onTap: _toggleVoiceOrb,
@@ -1126,17 +1307,25 @@ class _BeruHomePageState extends State<BeruHomePage> {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              _orbState == BeruOrbState.listening
-                  ? _strings.voiceListening
+              isListening
+                  ? "I'm listening"
                   : (_orbState == BeruOrbState.thinking
                       ? _strings.voiceThinking
-                      : _strings.voiceTapToTalk),
-              style: TextStyle(
-                  color: palette.textSecondary, fontWeight: FontWeight.w600),
+                      : 'How can I help?'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Center(
+            child: Text(
+              isListening
+                  ? 'Ask across your devices'
+                  : 'Tap the orb or say "Hey OneBridge"',
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
             ),
           ),
           if (_liveTranscript.isNotEmpty || _assistantReply.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -1166,23 +1355,26 @@ class _BeruHomePageState extends State<BeruHomePage> {
               onCancel: _cancelPending,
             ),
           ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _quickChip(palette, 'Lock PC'),
-              _quickChip(palette, 'Set volume to 50'),
-              _quickChip(palette, 'Take a screenshot'),
-              _quickChip(palette, 'Read my notifications'),
-              ActionChip(
-                backgroundColor: palette.surface,
-                side: BorderSide(color: palette.border),
-                label: Text('Sync Clipboard',
-                    style: TextStyle(color: palette.textPrimary)),
-                onPressed: _pushLocalClipboard,
-              ),
-            ],
+          const SizedBox(height: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _quickChip(palette, 'Set volume to 50'),
+                const SizedBox(width: 8),
+                _quickChip(palette, 'Read my notifications'),
+                const SizedBox(width: 8),
+                _quickChip(palette, 'Lock PC'),
+                const SizedBox(width: 8),
+                ActionChip(
+                  backgroundColor: palette.surface,
+                  side: BorderSide(color: palette.border),
+                  label: Text('Sync Clipboard',
+                      style: TextStyle(color: palette.textPrimary, fontSize: 12)),
+                  onPressed: _pushLocalClipboard,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -1199,40 +1391,77 @@ class _BeruHomePageState extends State<BeruHomePage> {
               const SizedBox(width: 8),
               IconButton.filled(
                 style: IconButton.styleFrom(
-                  backgroundColor: palette.accent,
-                  foregroundColor: palette.onAccent,
+                  backgroundColor: palette.saddle,
+                  foregroundColor: Colors.white,
                   minimumSize: const Size(48, 48),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: _submitTextCommand,
                 icon: const Icon(Icons.send_rounded),
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Text('RECENT ACTIVITY',
-              style: TextStyle(
-                  fontSize: 12,
-                  letterSpacing: 0.8,
-                  color: palette.textSecondary)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 18),
           if (_recentActivity.isEmpty)
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text('Tap the orb or type a command to begin.',
-                    style: TextStyle(color: palette.textSecondary)),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: palette.sage.withValues(alpha: 0.16),
+                  child: Icon(Icons.check_rounded, color: palette.sage, size: 18),
+                ),
+                title: const Text('Ready across devices',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                subtitle: Text('Tap the orb or ask anything to begin.',
+                    style: TextStyle(color: palette.textSecondary, fontSize: 12)),
               ),
             ),
-          ..._recentActivity.map(
+          ..._recentActivity.take(4).map(
             (a) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 dense: true,
+                leading: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: palette.sage.withValues(alpha: 0.16),
+                  child: Icon(Icons.check_rounded, color: palette.sage, size: 16),
+                ),
                 title: Text(a['title'] ?? '',
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 subtitle: Text(a['detail'] ?? '',
-                    style: TextStyle(color: palette.textSecondary)),
+                    style: TextStyle(color: palette.textSecondary, fontSize: 12)),
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Continue across devices',
+                  style: Theme.of(context).textTheme.titleMedium),
+              TextButton(
+                onPressed: () => setState(() => _tabIndex = 2),
+                child: Text('Files', style: TextStyle(color: palette.accent)),
+              ),
+            ],
+          ),
+          Card(
+            child: ListTile(
+              leading: Container(
+                width: 40,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: palette.elevated,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.send_to_mobile_rounded, color: palette.accent),
+              ),
+              title: const Text('Send file or push clipboard',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              subtitle: Text('Direct LAN handoff to Windows PC',
+                  style: TextStyle(color: palette.textSecondary, fontSize: 12)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _pickAndUploadFileToPc,
             ),
           ),
         ],
@@ -1252,59 +1481,293 @@ class _BeruHomePageState extends State<BeruHomePage> {
     );
   }
 
-  Widget _buildDevicesTab(BeruPalette palette) {
+  Widget _buildFilesTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
+      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Text('Local transfer',
+            style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+        const SizedBox(height: 2),
+        Text('Shared files', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(15),
+                onTap: _pickAndUploadFileToPc,
+                child: Container(
+                  height: 102,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    border: Border.all(color: palette.border),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.send_rounded, color: palette.accent),
+                      const SizedBox(height: 6),
+                      const Text('Send files',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 13)),
+                      Text('From this phone',
+                          style: TextStyle(
+                              fontSize: 11, color: palette.textSecondary)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(15),
+                onTap: () {
+                  _commandController.text = 'Find files on PC';
+                  _submitTextCommand();
+                  setState(() => _tabIndex = 0);
+                },
+                child: Container(
+                  height: 102,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    border: Border.all(color: palette.border),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.folder_open_rounded, color: palette.accent),
+                      const SizedBox(height: 6),
+                      const Text('Browse PC',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 13)),
+                      Text('Ask Windows PC',
+                          style: TextStyle(
+                              fontSize: 11, color: palette.textSecondary)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Recent transfers',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (_recentTransfers.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'No local transfers yet • Tap Send files to share directly over LAN.',
+                style: TextStyle(color: palette.textSecondary, fontSize: 13),
+              ),
+            ),
+          ),
+        ..._recentTransfers.map(
+          (t) => Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: palette.elevated,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.insert_drive_file_outlined,
+                    color: palette.accent),
+              ),
+              title: Text(t['name'] ?? '',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 13)),
+              subtitle: Text(t['detail'] ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+              trailing: Text(
+                (t['status'] ?? '').toUpperCase(),
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: t['status'] == 'Failed'
+                      ? palette.terracotta
+                      : palette.sage,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDevicesTab(BeruPalette palette) {
+    final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
+    final pcDevice = _onlineDevices.firstWhere(
+      (d) => d['platform'] == 'windows',
+      orElse: () => <String, dynamic>{},
+    );
+    final pcOnline = pcDevice.isNotEmpty;
+    final pcTitle =
+        pcOnline ? (pcDevice['name'] ?? 'Windows PC').toString() : 'Windows PC';
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
+      children: [
+        Text('Local network',
+            style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+        const SizedBox(height: 2),
+        Text('Your devices', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 20),
+        Center(
+          child: Column(
+            children: [
+              SizedBox(
+                width: 150,
+                height: 102,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
                   children: [
-                    Text('Pair New Device',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    ElevatedButton.icon(
-                      onPressed: _generatePairingCode,
-                      icon: const Icon(Icons.qr_code, size: 18),
-                      label: const Text('Get Code'),
+                    Container(
+                      width: 130,
+                      height: 88,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border:
+                            Border.all(color: palette.textSecondary, width: 2),
+                        color: palette.surface,
+                      ),
+                      child: Icon(Icons.desktop_windows_outlined,
+                          size: 40, color: palette.textPrimary),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 40,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                              color: palette.textSecondary, width: 2),
+                          color: palette.canvas,
+                        ),
+                        child: Icon(Icons.smartphone_rounded,
+                            size: 22, color: palette.accent),
+                      ),
                     ),
                   ],
                 ),
-                if (_pairingCode.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Column(
-                      children: [
-                        QrImageView(
-                          data: jsonEncode(
-                              {'code': _pairingCode, 'hub_url': _hubUrl}),
-                          size: 140,
-                          backgroundColor: Colors.white,
-                        ),
-                        const SizedBox(height: 8),
-                        SelectableText(
-                          _pairingCode,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(letterSpacing: 4),
-                        ),
-                        Text('Valid for 60 seconds',
-                            style: TextStyle(color: palette.textSecondary)),
-                      ],
+              ),
+              const SizedBox(height: 16),
+              Text(pcTitle, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pcOnline ? palette.sage : palette.textMuted,
                     ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    pcOnline ? 'Connected now · Local' : 'Not connected yet',
+                    style:
+                        TextStyle(fontSize: 12, color: palette.textSecondary),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Card(
+          child: ListTile(
+            title: Text('CONNECTION',
+                style: TextStyle(fontSize: 10, color: palette.textSecondary)),
+            subtitle: const Text('Private and encrypted',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            trailing: Icon(Icons.verified_user_outlined, color: palette.sage),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: () {
+              if (!_pairingExpanded) {
+                setState(() => _pairingExpanded = true);
+                if (_pairingCode.isEmpty) _generatePairingCode();
+              } else {
+                setState(() => _pairingExpanded = false);
+              }
+            },
+            icon: Icon(_pairingExpanded ? Icons.close : Icons.add, size: 18),
+            label: Text(_pairingExpanded
+                ? 'Hide pairing code'
+                : 'Pair a new device'),
+          ),
+        ),
+        if (_pairingExpanded || _pairingCode.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: palette.elevated,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                  color: palette.accent.withValues(alpha: 0.5)),
+            ),
+            child: Column(
+              children: [
+                Text('PAIRING CODE',
+                    style: TextStyle(
+                        fontSize: 10,
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: palette.accent)),
+                const SizedBox(height: 10),
+                if (_pairingCode.isNotEmpty) ...[
+                  QrImageView(
+                    data:
+                        jsonEncode({'code': _pairingCode, 'hub_url': _hubUrl}),
+                    size: 132,
+                    backgroundColor: Colors.white,
+                  ),
+                  const SizedBox(height: 10),
+                  SelectableText(
+                    _pairingCode,
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineMedium
+                        ?.copyWith(letterSpacing: 5),
+                  ),
+                  Text('Valid for 60 seconds',
+                      style: TextStyle(
+                          fontSize: 11, color: palette.textSecondary)),
+                ] else ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _generatePairingCode,
+                    icon: const Icon(Icons.qr_code, size: 18),
+                    label: const Text('Generate Pairing Code'),
                   ),
                 ],
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 14),
+        ],
+        const SizedBox(height: 18),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -1447,29 +1910,57 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   Widget _buildAlertsTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
+    final filtered = _notifFilter == 'replyable'
+        ? _notifications.where((n) => n['can_reply'] == true).toList()
+        : _notifications;
+
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
+      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
         if (_activeCall != null) _buildIncomingCallBanner(palette),
+        Text('OneBridge bridge',
+            style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+        const SizedBox(height: 2),
+        Text('Notifications',
+            style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            ChoiceChip(
+              label: Text('All (${_notifications.length})'),
+              selected: _notifFilter == 'all',
+              onSelected: (_) => setState(() => _notifFilter = 'all'),
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('Replyable'),
+              selected: _notifFilter == 'replyable',
+              onSelected: (_) => setState(() => _notifFilter = 'replyable'),
+            ),
+            const Spacer(),
+            IconButton(
+              icon: Icon(Icons.tune, color: palette.accent),
+              tooltip: 'Notification Allowlist',
+              onPressed: _showAllowlistSheet,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Card(
           child: ListTile(
             leading: Icon(Icons.shield_outlined, color: palette.sage),
             title: Text(
-              'Alert mirroring active (${_allowlistPackages.length} apps allowed)',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              'Mirroring (${_allowlistPackages.length} apps allowed)',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
             subtitle: Text(
               'SMS Quota: ${_smsQuota?['hour_remaining'] ?? 5} / ${_smsQuota?['hour_limit'] ?? 5} remaining this hour',
-              style: TextStyle(color: palette.textSecondary),
-            ),
-            trailing: IconButton(
-              icon: const Icon(Icons.tune),
-              onPressed: _showAllowlistSheet,
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
             ),
           ),
         ),
         const SizedBox(height: 12),
-        if (_notifications.isEmpty)
+        if (filtered.isEmpty)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -1479,8 +1970,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
               ),
             ),
           ),
-        ..._notifications.map((n) {
+        ...filtered.map((n) {
           final id = n['id'].toString();
+          final appLabel = (n['app_name'] ?? n['package_name'] ?? 'A').toString();
+          final initial = appLabel.isNotEmpty ? appLabel[0].toUpperCase() : 'N';
           final ctrl =
               _replyControllers.putIfAbsent(id, () => TextEditingController());
           final canReply = n['can_reply'] == true;
@@ -1492,12 +1985,39 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${n['app_name'] ?? n['package_name']} • ${n['title'] ?? ''}',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700, color: palette.accent),
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF805B48),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          initial,
+                          style: const TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              appLabel,
+                              style: TextStyle(
+                                  fontSize: 11, color: palette.textSecondary),
+                            ),
+                            Text(
+                              (n['title'] ?? 'Notification').toString(),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                          ],
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close, size: 18),
@@ -1505,8 +2025,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 6),
                   Text((n['body'] ?? '').toString(),
-                      style: TextStyle(color: palette.textPrimary)),
+                      style: TextStyle(color: palette.textPrimary, fontSize: 13)),
                   if (canReply) ...[
                     const SizedBox(height: 10),
                     Row(
@@ -1608,62 +2129,120 @@ class _BeruHomePageState extends State<BeruHomePage> {
   Widget _buildSettingsTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
+      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
-        Card(
-          child: ListTile(
-            leading: Icon(Icons.psychology_outlined, color: palette.accent),
-            title: Text(_strings.settingsPersonalization),
-            subtitle: Text('Facts, preferences, routines & Danger Zone',
-                style: TextStyle(color: palette.textSecondary)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PersonalizationScreen(
-                    hubBaseUrl: _hubUrl,
-                    deviceToken: _deviceToken,
-                    strings: _strings,
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Hub Connection',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _hubUrlController,
-                        decoration: const InputDecoration(labelText: 'Hub URL'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: () => _saveHubUrl(_hubUrlController.text),
-                      child: const Text('Save'),
-                    ),
-                  ],
-                ),
+                Text('OneBridge',
+                    style:
+                        TextStyle(fontSize: 11, color: palette.textSecondary)),
+                Text('Settings',
+                    style: Theme.of(context).textTheme.headlineMedium),
               ],
             ),
+            IconButton.outlined(
+              onPressed: () => setState(() => _tabIndex = 0),
+              icon: const Icon(Icons.arrow_back_rounded),
+              tooltip: 'Back to Home',
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0xFF855D49),
+              child: Text('OB',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12)),
+            ),
+            title: const Text('Local Profile',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text('No cloud account required · Local hub',
+                style: TextStyle(color: palette.textSecondary, fontSize: 12)),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        Text('PRIVACY & CONTROL',
+            style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 1.0,
+                color: palette.textSecondary,
+                fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: Icon(Icons.shield_outlined, color: palette.accent),
+                title: const Text('Runtime Permissions'),
+                subtitle: Text('Microphone, Phone, SMS & Contacts',
+                    style:
+                        TextStyle(color: palette.textSecondary, fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  final ok = await _nativeBridge.requestPermissions();
+                  _showSnack(ok
+                      ? 'Core permissions granted'
+                      : 'Check denied permissions in Android settings');
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading:
+                    Icon(Icons.notifications_active_outlined, color: palette.accent),
+                title: const Text('Notification Listener Access'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _nativeBridge.openNotificationListenerSettings,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(Icons.battery_saver_outlined, color: palette.accent),
+                title: const Text('Battery Optimization Exemption'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _nativeBridge.openBatteryOptimizationSettings,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('PERSONALIZE',
+            style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 1.0,
+                color: palette.textSecondary,
+                fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(Icons.psychology_outlined, color: palette.accent),
+                title: Text(_strings.settingsPersonalization),
+                subtitle: Text('Facts, preferences, routines & Danger Zone',
+                    style:
+                        TextStyle(color: palette.textSecondary, fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PersonalizationScreen(
+                        hubBaseUrl: _hubUrl,
+                        deviceToken: _deviceToken,
+                        strings: _strings,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1),
               SwitchListTile(
                 title: const Text('Dark Espresso Theme'),
                 value: widget.isDarkMode,
@@ -1684,6 +2263,43 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('ONEBRIDGE',
+            style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 1.0,
+                color: palette.textSecondary,
+                fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Hub Connection',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _hubUrlController,
+                        decoration:
+                            const InputDecoration(labelText: 'Hub URL'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () => _saveHubUrl(_hubUrlController.text),
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 12),

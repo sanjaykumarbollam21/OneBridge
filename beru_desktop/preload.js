@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("beruApi", {
     ipcRenderer.invoke("beru:notification-action", { notifId, action, replyText }),
   clearNotifications: () => ipcRenderer.invoke("beru:clear-notifications"),
   callAction: (action) => ipcRenderer.invoke("beru:call-action", action),
+  chooseFile: () => ipcRenderer.invoke("beru:choose-file"),
   uploadFile: (filePath, toDevice) => ipcRenderer.invoke("beru:upload-file", { filePath, toDevice }),
   toggleVoice: () => ipcRenderer.invoke("beru:toggle-voice"),
   hideOverlay: () => ipcRenderer.invoke("beru:hide-overlay"),

@@ -1,33 +1,32 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Source-of-truth warm espresso/caramel/sand palette per UX_SPEC.md Section 9.
+/// Warm Sand / Caramel / Espresso palette from the OneBridge Figma redesign.
 class BeruColors {
   // Dark Theme Tokens
-  static const Color darkCanvas = Color(0xFF1A120E);
-  static const Color darkSurface = Color(0xFF3A2418);
-  static const Color darkElevated = Color(0xFF48372D);
-  static const Color darkSaddle = Color(0xFF6B4A2E);
-  static const Color darkCaramel = Color(0xFFA88462);
-  static const Color darkTextPrimary = Color(0xFFD5C4AE);
-  static const Color darkTextSecondary = Color(0xFFB8A28A);
-  static const Color darkTextMuted =
-      Color(0xFF8C7662); // >=18sp / incidental only
-  static const Color darkBorder = Color(0xFF4A4A46);
+  static const Color darkCanvas = Color(0xFF181411);
+  static const Color darkSurface = Color(0xFF231D19);
+  static const Color darkElevated = Color(0xFF302721);
+  static const Color darkSaddle = Color(0xFF271B16);
+  static const Color darkCaramel = Color(0xFFB8733E);
+  static const Color darkTextPrimary = Color(0xFFF6EFE7);
+  static const Color darkTextSecondary = Color(0xFFB9ADA4);
+  static const Color darkTextMuted = Color(0xFF8C7662);
+  static const Color darkBorder = Color(0xFF493D35);
   static const Color darkSage = Color(0xFF78A36E);
   static const Color darkAmber = Color(0xFFDE8F3A);
   static const Color darkTerracotta = Color(0xFFDE725B);
 
-  // Light Theme Tokens
-  static const Color lightCanvas = Color(0xFFF3EBDD);
-  static const Color lightSurface = Color(0xFFFAF6F0);
-  static const Color lightElevated = Color(0xFFECE2D0);
-  static const Color lightTextPrimary = Color(0xFF1A120E);
-  static const Color lightTextSecondary = Color(0xFF3A2418);
-  static const Color lightTextMuted = Color(0xFF6B4A2E);
-  static const Color lightBorder = Color(0xFFD5C4AE);
-  static const Color lightSage = Color(0xFF2E6126);
-  static const Color lightAmber = Color(0xFF8A4D07);
-  static const Color lightTerracotta = Color(0xFF9C2C1D);
+  // Light Theme Tokens (Figma mobile-app.css / desktop-app.css)
+  static const Color lightCanvas = Color(0xFFFBF8F2);
+  static const Color lightSurface = Color(0xFFFFFDF9);
+  static const Color lightElevated = Color(0xFFF1E9DF);
+  static const Color lightTextPrimary = Color(0xFF2B2521);
+  static const Color lightTextSecondary = Color(0xFF7E7269);
+  static const Color lightTextMuted = Color(0xFF9A8B7F);
+  static const Color lightBorder = Color(0xFFE2D9D0);
+  static const Color lightSage = Color(0xFF547060);
+  static const Color lightAmber = Color(0xFFB8733E);
+  static const Color lightTerracotta = Color(0xFF9A4B3F);
 }
 
 class BeruPalette extends ThemeExtension<BeruPalette> {
@@ -69,7 +68,7 @@ class BeruPalette extends ThemeExtension<BeruPalette> {
     elevated: BeruColors.darkElevated,
     saddle: BeruColors.darkSaddle,
     accent: BeruColors.darkCaramel,
-    onAccent: BeruColors.darkCanvas,
+    onAccent: BeruColors.darkTextPrimary,
     textPrimary: BeruColors.darkTextPrimary,
     textSecondary: BeruColors.darkTextSecondary,
     textMuted: BeruColors.darkTextMuted,
@@ -85,7 +84,7 @@ class BeruPalette extends ThemeExtension<BeruPalette> {
     surface: BeruColors.lightSurface,
     elevated: BeruColors.lightElevated,
     saddle: BeruColors.darkSaddle,
-    accent: BeruColors.darkSaddle,
+    accent: BeruColors.darkCaramel,
     onAccent: BeruColors.lightSurface,
     textPrimary: BeruColors.lightTextPrimary,
     textSecondary: BeruColors.lightTextSecondary,
@@ -98,7 +97,7 @@ class BeruPalette extends ThemeExtension<BeruPalette> {
   );
 
   static BeruPalette of(BuildContext context) {
-    return Theme.of(context).extension<BeruPalette>() ?? dark;
+    return Theme.of(context).extension<BeruPalette>() ?? light;
   }
 
   @override
@@ -159,28 +158,45 @@ class BeruPalette extends ThemeExtension<BeruPalette> {
 }
 
 class BeruTheme {
-  static ThemeData dark() {
-    const p = BeruPalette.dark;
+  static ThemeData dark() => _build(BeruPalette.dark);
+
+  static ThemeData light() => _build(BeruPalette.light);
+
+  static ThemeData _build(BeruPalette p) {
+    final scheme = p.isDark
+        ? ColorScheme.dark(
+            primary: p.accent,
+            onPrimary: p.onAccent,
+            secondary: p.saddle,
+            onSecondary: p.textPrimary,
+            surface: p.surface,
+            onSurface: p.textPrimary,
+            error: p.terracotta,
+            onError: p.canvas,
+            outline: p.border,
+          )
+        : ColorScheme.light(
+            primary: p.saddle,
+            onPrimary: p.onAccent,
+            secondary: p.accent,
+            onSecondary: p.onAccent,
+            surface: p.surface,
+            onSurface: p.textPrimary,
+            error: p.terracotta,
+            onError: p.surface,
+            outline: p.border,
+          );
+
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: p.isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: p.canvas,
-      colorScheme: ColorScheme.dark(
-        primary: p.accent,
-        onPrimary: p.onAccent,
-        secondary: p.saddle,
-        onSecondary: p.textPrimary,
-        surface: p.surface,
-        onSurface: p.textPrimary,
-        error: p.terracotta,
-        onError: p.canvas,
-        outline: p.border,
-      ),
+      colorScheme: scheme,
       cardTheme: CardThemeData(
         color: p.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: p.border, width: 1),
         ),
       ),
@@ -192,11 +208,10 @@ class BeruTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: p.accent,
+          backgroundColor: p.isDark ? p.accent : p.saddle,
           foregroundColor: p.onAccent,
-          minimumSize: const Size(48, 48),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+          minimumSize: const Size(48, 46),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
@@ -204,9 +219,8 @@ class BeruTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: p.textPrimary,
           side: BorderSide(color: p.border),
-          minimumSize: const Size(48, 48),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
+          minimumSize: const Size(48, 46),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -215,75 +229,38 @@ class BeruTheme {
         hintStyle: TextStyle(color: p.textSecondary),
         labelStyle: TextStyle(color: p.textSecondary),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: p.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
       ),
       textTheme: TextTheme(
-        headlineMedium:
-            TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
-        titleLarge:
-            TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-        titleMedium:
-            TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+        headlineMedium: TextStyle(
+          color: p.textPrimary,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.6,
+        ),
+        titleLarge: TextStyle(
+          color: p.textPrimary,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
+        titleMedium: TextStyle(
+          color: p.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
         bodyLarge: TextStyle(color: p.textPrimary),
         bodyMedium: TextStyle(color: p.textPrimary),
         bodySmall: TextStyle(color: p.textSecondary),
       ),
-      extensions: const [p],
-    );
-  }
-
-  static ThemeData light() {
-    const p = BeruPalette.light;
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: p.canvas,
-      colorScheme: ColorScheme.light(
-        primary: p.accent,
-        onPrimary: p.onAccent,
-        secondary: BeruColors.darkCaramel,
-        onSecondary: p.textPrimary,
-        surface: p.surface,
-        onSurface: p.textPrimary,
-        error: p.terracotta,
-        onError: p.surface,
-        outline: p.border,
-      ),
-      cardTheme: CardThemeData(
-        color: p.surface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: p.border, width: 1),
-        ),
-      ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: p.canvas,
-        foregroundColor: p.textPrimary,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: p.accent,
-          foregroundColor: p.onAccent,
-          minimumSize: const Size(48, 48),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-      ),
-      extensions: const [p],
+      extensions: [p],
     );
   }
 }

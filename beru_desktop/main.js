@@ -5,7 +5,7 @@
  * Single WebSocket router multiplexes commands, notifications, calls, clipboard, wake, and handover.
  */
 
-const { app, BrowserWindow, ipcMain, safeStorage, shell, Notification, clipboard, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, Notification, clipboard, screen, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -732,6 +732,21 @@ ipcMain.handle("beru:call-action", async (event, action) => {
   const res = await callOverlay.dispatchCallAction(appState.hubUrl, token, action);
   pushStateToRenderer();
   return res;
+});
+
+ipcMain.handle("beru:choose-file", async () => {
+  try {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      properties: ["openFile"],
+      title: "Choose file to send to phone"
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) {
+      return { ok: false, canceled: true };
+    }
+    return { ok: true, filePath: res.filePaths[0] };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
 });
 
 ipcMain.handle("beru:upload-file", async (event, { filePath, toDevice }) => {
