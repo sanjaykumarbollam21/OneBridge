@@ -53,6 +53,17 @@ class BeruNativeBridgeService {
     }
   }
 
+  Future<bool> requestMicrophonePermission() async {
+    if (!_useAndroid) return true;
+    try {
+      final res = await _permChannel.invokeMethod<bool>('requestMicrophonePermission');
+      return res ?? false;
+    } catch (e) {
+      debugPrint('[NativeBridge] requestMicrophonePermission error: $e');
+      return false;
+    }
+  }
+
   Future<Map<String, bool>> checkPermissionStatus() async {
     if (!_useAndroid) {
       return {
@@ -188,6 +199,14 @@ class BeruNativeBridgeService {
           'outcome': 'unsupported',
           'error': 'Unsupported quick_settings target: $setting',
           'result': {'status': 'unsupported', 'missing': setting, 'setting': setting},
+        };
+      }
+      if (action == 'lock' || action == 'lock_device') {
+        return {
+          'status': 'error',
+          'outcome': 'unsupported',
+          'error': '$action is not supported on android',
+          'result': {'status': 'unsupported', 'missing': action},
         };
       }
       return {'status': 'ok', 'outcome': 'done', 'result': {'simulated': true, 'action': action, 'status': 'done'}};
@@ -381,7 +400,12 @@ class BeruNativeBridgeService {
           final ok = await clearNotifications();
           return {'status': ok ? 'ok' : 'error'};
         default:
-          return {'status': 'error', 'error': 'unsupported'};
+          return {
+            'status': 'error',
+            'outcome': 'unsupported',
+            'error': '$action is not supported on android',
+            'result': {'status': 'unsupported', 'missing': action},
+          };
       }
     } catch (e) {
       return {'status': 'error', 'error': e.toString()};

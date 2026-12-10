@@ -48,6 +48,7 @@ class BeruAudioEngine(private val context: Context) {
     fun startCapture(): Boolean {
         if (capturing.get()) return true
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            android.util.Log.w("BeruAudioEngine", "RECORD_AUDIO permission not granted")
             return false
         }
         val sampleRate = 16000
@@ -57,21 +58,32 @@ class BeruAudioEngine(private val context: Context) {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(1280)
 
-        val rec = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf * 2
-        )
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            rec.release()
+        var rec = createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, minBuf)
+        if (rec == null) {
+            rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, minBuf)
+        }
+        if (rec == null) {
+            android.util.Log.w("BeruAudioEngine", "AudioRecord initialization failed")
+            return false
+        }
+
+        try {
+            rec.startRecording()
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                rec.release()
+                android.util.Log.w("BeruAudioEngine", "AudioRecord did not enter recording state")
+                return false
+            }
+        } catch (t: Throwable) {
+            try {
+                rec.release()
+            } catch (_: Throwable) {}
+            android.util.Log.w("BeruAudioEngine", "AudioRecord startRecording failed: ${t.message}")
             return false
         }
 
         audioRecord = rec
         capturing.set(true)
-        rec.startRecording()
 
         captureThread = Thread {
             val buf = ByteArray(1280) // 40ms @ 16kHz 16-bit mono
@@ -84,6 +96,26 @@ class BeruAudioEngine(private val context: Context) {
             }
         }.apply { start() }
         return true
+    }
+
+    private fun createAudioRecord(source: Int, sampleRate: Int, minBuf: Int): AudioRecord? {
+        return try {
+            val rec = AudioRecord(
+                source,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf * 2
+            )
+            if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                rec
+            } else {
+                rec.release()
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun stopCapture() {

@@ -44,6 +44,7 @@ class VADDetector:
         self.silence_start_time = None
         self.consecutive_silence_ms = 0.0
         self.audio_buffer = bytearray()
+        self._silero_tail = np.empty(0, dtype=np.float32)
         if self.model and hasattr(self.model, "reset_states"):
             try:
                 self.model.reset_states()
@@ -51,15 +52,18 @@ class VADDetector:
                 pass
 
     def _calculate_energy(self, pcm_chunk: bytes) -> float:
-        if not pcm_chunk:
-            return 0.0
         count = len(pcm_chunk) // 2
-        shorts = struct.unpack(f"<{count}h", pcm_chunk)
+        if count <= 0:
+            return 0.0
+        shorts = struct.unpack(f"<{count}h", pcm_chunk[: count * 2])
         samples = np.array(shorts, dtype=np.float32) / 32768.0
+        # Remove DC offset so laptop/phone mic electrical bias does not look like continuous speech
+        samples = samples - float(np.mean(samples))
         return float(np.sqrt(np.mean(samples ** 2)))
 
     def is_speech_chunk(self, pcm_chunk: bytes) -> bool:
-        if len(pcm_chunk) < 64:
+        count = len(pcm_chunk) // 2
+        if count < 32:
             return False
 
         energy = self._calculate_energy(pcm_chunk)
@@ -67,25 +71,27 @@ class VADDetector:
         if self.model is not None:
             try:
                 import torch
-                count = len(pcm_chunk) // 2
-                shorts = struct.unpack(f"<{count}h", pcm_chunk)
-                tensor = torch.tensor(shorts, dtype=torch.float32) / 32768.0
+                shorts = struct.unpack(f"<{count}h", pcm_chunk[: count * 2])
+                samples = np.array(shorts, dtype=np.float32) / 32768.0
+                samples = samples - float(np.mean(samples))
+                combined = np.concatenate([self._silero_tail, samples])
 
-                # Silero VAD prefers 512 samples for 16kHz
-                if len(tensor) < 512:
-                    padding = torch.zeros(512 - len(tensor), dtype=torch.float32)
-                    tensor = torch.cat([tensor, padding])
-                elif len(tensor) > 512:
-                    tensor = tensor[:512]
-
-                speech_prob = float(self.model(tensor, self.sample_rate).item())
-                if speech_prob >= self.speech_threshold:
+                detected = False
+                offset = 0
+                while offset + 512 <= len(combined):
+                    window = torch.from_numpy(combined[offset : offset + 512])
+                    speech_prob = float(self.model(window, self.sample_rate).item())
+                    if speech_prob >= self.speech_threshold:
+                        detected = True
+                    offset += 512
+                self._silero_tail = combined[offset:]
+                if detected:
                     return True
-                return energy >= 0.08
+                return energy >= 0.04
             except Exception:
                 pass
 
-        # Fallback energy calculation
+        # Fallback energy calculation (AC RMS after DC removal)
         return energy >= 0.015
 
 

@@ -730,18 +730,40 @@
     window.beruApi.onStateChange(updateUI);
 
     // Renderer Web Audio 16kHz mono PCM capture + TTS/PCM playback
+    let micDesired = false;
     let micStream = null;
     let audioCtx = null;
     let processorNode = null;
+    let silentGainNode = null;
 
     async function startMicCapture() {
+      micDesired = true;
       if (micStream) return;
       try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, sampleRate: 16000 } });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            sampleRate: 16000,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        if (!micDesired) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+        micStream = stream;
         audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
         const source = audioCtx.createMediaStreamSource(micStream);
         processorNode = audioCtx.createScriptProcessor(1024, 1, 1);
+        silentGainNode = audioCtx.createGain();
+        silentGainNode.gain.value = 0;
         processorNode.onaudioprocess = (e) => {
+          if (!micDesired) return;
           const input = e.inputBuffer.getChannelData(0);
           const int16 = new Int16Array(input.length);
           for (let i = 0; i < input.length; i++) {
@@ -751,14 +773,22 @@
           window.beruApi.sendAudioChunk(int16.buffer);
         };
         source.connect(processorNode);
-        processorNode.connect(audioCtx.destination);
+        processorNode.connect(silentGainNode);
+        silentGainNode.connect(audioCtx.destination);
       } catch (err) {
-        console.warn("[Renderer Audio] Mic unavailable:", err.message);
+        const errDetail = err && err.message ? err.message : "Permission denied or no microphone";
+        console.warn("[Renderer Audio] Mic unavailable:", errDetail);
+        stopMicCapture();
+        if (window.beruApi && window.beruApi.reportAudioError) {
+          window.beruApi.reportAudioError(errDetail);
+        }
       }
     }
 
     function stopMicCapture() {
+      micDesired = false;
       if (processorNode) { processorNode.disconnect(); processorNode = null; }
+      if (silentGainNode) { silentGainNode.disconnect(); silentGainNode = null; }
       if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
       if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
     }

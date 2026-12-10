@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("beruApi", {
   toggleVoice: () => ipcRenderer.invoke("beru:toggle-voice"),
   hideOverlay: () => ipcRenderer.invoke("beru:hide-overlay"),
   sendAudioChunk: (pcmArrayBuffer) => ipcRenderer.send("beru:audio-chunk", pcmArrayBuffer),
+  reportAudioError: (errDetail) => ipcRenderer.send("beru:audio-error", errDetail),
   toggleClipboardSync: (enabled) => ipcRenderer.invoke("beru:toggle-clipboard", enabled),
   toggleWakeWord: (enabled) => ipcRenderer.invoke("beru:toggle-wake-word", enabled),
   getPersonalization: () => ipcRenderer.invoke("beru:get-personalization"),

@@ -768,6 +768,16 @@ ipcMain.handle("beru:hide-overlay", () => {
   return { ok: true };
 });
 
+ipcMain.on("beru:audio-error", (_event, errDetail) => {
+  if (hotkeyManager) hotkeyManager.reset();
+  if (voiceClient && voiceClient.inSession) {
+    voiceClient.cancelSession();
+  }
+  appState.orbState = "error";
+  appState.lastReply = errDetail ? `Microphone error: ${errDetail}` : "Microphone unavailable.";
+  pushStateToRenderer();
+});
+
 ipcMain.on("beru:audio-chunk", (event, arrayBuffer) => {
   if (audioCapture && arrayBuffer) {
     const buf = Buffer.from(arrayBuffer);
@@ -855,6 +865,19 @@ app.whenReady().then(() => {
   clipboardWatcher = new DesktopClipboardWatcher(wsWrapper, appState.deviceId);
   handoverClient = new DesktopHandoverClient(wsWrapper, appState.deviceId);
   audioCapture = new AudioCapture();
+  audioCapture.on("started", () => {
+    appState.orbState = "listening";
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("beru:audio-control", true);
+    }
+    showOverlayWindow();
+    pushStateToRenderer();
+  });
+  audioCapture.on("stopped", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("beru:audio-control", false);
+    }
+  });
   ttsPlayer = new TTSPlayer({
     onSpeak: (text) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -871,9 +894,16 @@ app.whenReady().then(() => {
   const token = loadToken();
   voiceClient = new DesktopVoiceClient(appState.hubUrl || "http://127.0.0.1:8000", token || "", audioCapture, ttsPlayer);
   voiceClient.onEvent = (msg) => {
-    if (msg.type === "final_transcript") appState.lastTranscript = msg.text || "";
-    else if (msg.type === "reply") { appState.lastReply = msg.text || ""; appState.orbState = "speaking"; }
-    else if (msg.type === "done") {
+    if (msg.type === "listening") {
+      appState.orbState = "listening";
+    } else if (msg.type === "thinking") {
+      appState.orbState = "thinking";
+    } else if (msg.type === "partial_transcript" || msg.type === "final_transcript") {
+      appState.lastTranscript = msg.text || "";
+    } else if (msg.type === "reply") {
+      appState.lastReply = msg.text || "";
+      appState.orbState = msg.expect_reply ? "listening" : "speaking";
+    } else if (msg.type === "done") {
       appState.orbState = "idle";
       if (hotkeyManager) hotkeyManager.reset();
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("beru:audio-control", false);
@@ -881,6 +911,7 @@ app.whenReady().then(() => {
       appState.orbState = "error";
       appState.lastReply = msg.message || "Voice error";
       if (hotkeyManager) hotkeyManager.reset();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("beru:audio-control", false);
     }
     pushStateToRenderer();
   };

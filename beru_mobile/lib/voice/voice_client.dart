@@ -67,35 +67,52 @@ class BeruVoiceClient {
       final uri = Uri.parse('$wsBase/voice?ticket=$ticket&protocol_version=2.0');
 
       _channel = WebSocketChannel.connect(uri);
+      await _channel!.ready.timeout(const Duration(seconds: 5));
       _wsSubscription = _channel!.stream.listen(
         handleIncomingMessage,
         onError: (_) {
           _inSession = false;
+          audioCapture.stopRecording();
+          _audioSubscription?.cancel();
           onStateChange?.call('error: Voice stream disconnected');
         },
         onDone: () {
           if (_inSession) {
             _inSession = false;
+            audioCapture.stopRecording();
+            _audioSubscription?.cancel();
             onStateChange?.call('idle');
           }
         },
       );
+
+      await _audioSubscription?.cancel();
+      _audioSubscription = audioCapture.audioStream.listen((pcmChunk) {
+        if (_inSession) {
+          _sendWsBytes(Uint8List.fromList(pcmChunk));
+        }
+      });
+
+      final started = await audioCapture.startRecording();
+      if (!started) {
+        _inSession = false;
+        await _audioSubscription?.cancel();
+        await _wsSubscription?.cancel();
+        await _channel?.sink.close();
+        onStateChange?.call('error: Microphone permission missing or unavailable');
+        return;
+      }
 
       _sendWsText(jsonEncode({
         'type': 'voice_start',
         'mode': mode,
         'tts': tts,
       }));
-
-      await audioCapture.startRecording();
-      _audioSubscription?.cancel();
-      _audioSubscription = audioCapture.audioStream.listen((pcmChunk) {
-        if (_inSession) {
-          _sendWsBytes(Uint8List.fromList(pcmChunk));
-        }
-      });
     } catch (e) {
       _inSession = false;
+      await audioCapture.stopRecording();
+      await _audioSubscription?.cancel();
+      await _channel?.sink.close();
       onStateChange?.call('error: $e');
     }
   }

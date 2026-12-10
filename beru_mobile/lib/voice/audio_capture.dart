@@ -27,11 +27,11 @@ class AudioCapture {
   Stream<List<int>> get audioStream => _controller.stream;
   bool get isRecording => _isRecording;
 
-  Future<void> startRecording() async {
+  Future<bool> startRecording() async {
     _isRecording = true;
     if (!kIsWeb && Platform.isAndroid) {
       try {
-        _nativeSub?.cancel();
+        await _nativeSub?.cancel();
         _nativeSub = _audioChannel.receiveBroadcastStream().listen(
           (chunk) {
             if (_isRecording && chunk is Uint8List) {
@@ -42,13 +42,28 @@ class AudioCapture {
           },
           onError: (e) => debugPrint('[AudioCapture] Stream error: $e'),
         );
-        await _nativeChannel.invokeMethod<bool>('startAudioCapture');
+        final started =
+            await _nativeChannel.invokeMethod<bool>('startAudioCapture') ??
+                false;
+        if (!started) {
+          _isRecording = false;
+          await _nativeSub?.cancel();
+          _nativeSub = null;
+          return false;
+        }
+        return true;
       } on MissingPluginException {
         // Running inside unit/widget tests without Android embedding
+        return true;
       } catch (e) {
+        _isRecording = false;
+        await _nativeSub?.cancel();
+        _nativeSub = null;
         debugPrint('[AudioCapture] Failed to start native capture: $e');
+        return false;
       }
     }
+    return true;
   }
 
   /// Push raw PCM frame manually or in tests.

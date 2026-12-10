@@ -13,11 +13,10 @@ class AudioCapture extends EventEmitter {
   }
 
   start() {
+    if (this.isCapturing) return;
     this.isCapturing = true;
     console.log("[AudioCapture] Capturing 16kHz mono PCM audio...");
-    // In Electron renderer / node-record-lpcm16 / Web Audio API:
-    // Captures raw PCM buffers and emits 'data' event:
-    // this.emit("data", pcmBuffer);
+    this.emit("started");
   }
 
   pushChunk(pcmBuffer) {
@@ -27,8 +26,12 @@ class AudioCapture extends EventEmitter {
   }
 
   stop() {
+    const wasCapturing = this.isCapturing;
     this.isCapturing = false;
-    console.log("[AudioCapture] Stopped audio capture.");
+    if (wasCapturing) {
+      console.log("[AudioCapture] Stopped audio capture.");
+    }
+    this.emit("stopped");
   }
 }
 

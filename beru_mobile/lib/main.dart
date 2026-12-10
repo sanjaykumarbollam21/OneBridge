@@ -687,6 +687,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
       return;
     }
 
+    final micOk = await _nativeBridge.requestMicrophonePermission();
+    if (!micOk) {
+      if (mounted) {
+        setState(() {
+          _orbState = BeruOrbState.error;
+          _assistantReply = 'Microphone permission is required for voice commands.';
+        });
+        _showSnack('Grant Microphone permission to record voice.');
+      }
+      return;
+    }
+
     _wakeWordService.beginPushToTalk(source: 'orb');
     _voiceClient = BeruVoiceClient(
       hubBaseUrl: _hubUrl,
@@ -705,7 +717,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
             _orbState = BeruOrbState.speaking;
           } else if (st.startsWith('error')) {
             _orbState = BeruOrbState.error;
-            _assistantReply = 'I didn\'t catch that. Please tap and try again.';
+            final detail = st.startsWith('error:') ? st.substring(6).trim() : '';
+            _assistantReply = detail.isNotEmpty
+                ? detail
+                : 'I didn\'t catch that. Please tap and try again.';
           } else {
             _orbState = BeruOrbState.idle;
           }

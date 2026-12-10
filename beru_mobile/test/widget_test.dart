@@ -225,5 +225,15 @@ void main() {
         'make_call', {'recipient': '112', 'dial_only': true});
     expect(emergCall['outcome'], 'opened_ui');
     expect(emergCall['result']['dialer_only'], true);
+
+    final lockUnsupported = await bridge.executeSkillAction('lock', {});
+    expect(lockUnsupported['status'], 'error');
+    expect(lockUnsupported['outcome'], 'unsupported');
+    expect(lockUnsupported['result']['missing'], 'lock');
+
+    final cap = AudioCapture();
+    expect(await cap.startRecording(), true);
+    await cap.stopRecording();
+    cap.dispose();
   });
 }

@@ -78,6 +78,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestPermissions" -> requestCorePermissions(result)
+                    "requestMicrophonePermission" -> requestMicrophonePermission(result)
                     "checkPermissionStatus" -> result.success(getPermissionStatusMap())
                     "openNotificationListenerSettings" -> {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -270,10 +271,21 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun requestMicrophonePermission(result: MethodChannel.Result) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            result.success(true)
+            return
+        }
+        pendingPermResult = result
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 102)
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101) {
-            callMonitor?.start()
+        if (requestCode == 101 || requestCode == 102) {
+            if (requestCode == 101) {
+                callMonitor?.start()
+            }
             val allGranted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
             pendingPermResult?.success(allGranted)
             pendingPermResult = null

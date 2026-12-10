@@ -253,7 +253,15 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(voiceClient.inSession, false);
   assert(voiceEvents.some((e) => e.code === "ws_rejected"));
   assert(voiceEvents.some((e) => e.code === "ws_error"));
-  console.log("PASS: DesktopVoiceClient 403/error safety & credential sync verified");
+  let audioStartedCount = 0;
+  let audioStoppedCount = 0;
+  audioCapture.on("started", () => { audioStartedCount += 1; });
+  audioCapture.on("stopped", () => { audioStoppedCount += 1; });
+  fakeSock.emit("open");
+  assert.strictEqual(audioStartedCount, 1);
+  voiceClient.handleControlMessage({ type: "error", code: "stt_failed", message: "boom" });
+  assert.strictEqual(audioStoppedCount, 1);
+  console.log("PASS: DesktopVoiceClient 403/error safety, AudioCapture lifecycle events & credential sync verified");
 
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

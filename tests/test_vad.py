@@ -56,3 +56,12 @@ def test_vad_hard_cap_timeout():
     time.sleep(0.25)
     status, _ = vad.process_frame(generate_pcm_sine(duration_sec=0.05))
     assert status == "hard_cap"
+
+
+def test_vad_ignores_dc_offset_hum():
+    vad = VADDetector(silence_timeout_ms=200, initial_timeout_sec=3.0, hard_cap_sec=5.0)
+    # Constant +0.15 DC bias (0.15 * 32767) has zero AC speech and must not trigger speech
+    dc_samples = np.full(1024, int(0.15 * 32767), dtype=np.int16)
+    status, _ = vad.process_frame(dc_samples.tobytes())
+    assert status == "listening"
+    assert vad.has_speech is False
