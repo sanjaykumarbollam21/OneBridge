@@ -123,12 +123,18 @@ class BeruVoiceClient {
       final type = data['type'];
 
       if (type == 'listening') {
+        if (_inSession && !audioCapture.isRecording) {
+          await audioCapture.startRecording();
+        }
         onStateChange?.call('listening');
       } else if (type == 'partial_transcript') {
         onTranscript?.call((data['text'] ?? '').toString(), false);
       } else if (type == 'final_transcript') {
         onTranscript?.call((data['text'] ?? '').toString(), true);
       } else if (type == 'thinking') {
+        if (audioCapture.isRecording) {
+          await audioCapture.stopRecording();
+        }
         onStateChange?.call('thinking');
       } else if (type == 'reply') {
         onStateChange?.call('speaking');

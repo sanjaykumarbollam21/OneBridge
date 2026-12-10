@@ -175,13 +175,18 @@ async def voice_websocket_endpoint(
                 logger.error(f"TTS synthesis failed: {e}")
 
         if not expect_reply:
+            session.state = "idle"
             await websocket.send_json({"type": "done"})
 
     async def handle_complete_utterance():
-        await websocket.send_json({"type": "thinking"})
+        session.state = "thinking"
         audio_bytes = session.get_audio_bytes()
+        # Reset VAD immediately so trailing frames cannot re-trigger STT on old audio
+        session.vad.reset()
+        await websocket.send_json({"type": "thinking"})
 
         if len(audio_bytes) < 100:
+            session.state = "idle"
             await websocket.send_json({
                 "type": "error",
                 "code": "no_speech",
@@ -196,6 +201,7 @@ async def voice_websocket_endpoint(
             )
         except Exception as e:
             logger.error(f"STT failed: {e}")
+            session.state = "idle"
             await websocket.send_json({
                 "type": "error",
                 "code": "stt_failed",
@@ -210,6 +216,7 @@ async def voice_websocket_endpoint(
 
         text = strip_wake_phrase(raw_transcript)
         if not text:
+            session.state = "idle"
             await websocket.send_json({"type": "done"})
             return
 

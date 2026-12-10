@@ -259,8 +259,15 @@ console.log("PASS: PersonalizationViewController verified");
   audioCapture.on("stopped", () => { audioStoppedCount += 1; });
   fakeSock.emit("open");
   assert.strictEqual(audioStartedCount, 1);
-  voiceClient.handleControlMessage({ type: "error", code: "stt_failed", message: "boom" });
+  voiceClient.handleControlMessage({ type: "thinking" });
   assert.strictEqual(audioStoppedCount, 1);
+  voiceClient.handleControlMessage({ type: "listening" });
+  assert.strictEqual(audioStartedCount, 2);
+  let sockClosedCount = 0;
+  fakeSock.close = () => { sockClosedCount += 1; };
+  voiceClient.handleControlMessage({ type: "error", code: "stt_failed", message: "boom" });
+  assert.strictEqual(audioStoppedCount, 2);
+  assert.strictEqual(sockClosedCount, 1);
   console.log("PASS: DesktopVoiceClient 403/error safety, AudioCapture lifecycle events & credential sync verified");
 
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");

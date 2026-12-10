@@ -209,3 +209,35 @@ def test_voice_ws_spoken_confirmation_flow(client):
 
             done_msg = ws_voice.receive_json()
             assert done_msg["type"] == "done"
+
+
+def test_voice_ws_trailing_frames_after_endpoint_do_not_replay(client):
+    phone, _ = register_user_phone_and_pc(client)
+    stt_orchestrator.mock_provider.set_transcript("ping")
+    calls_before = stt_orchestrator.mock_provider.call_count
+
+    tkt_phone = get_ticket(client, phone["token"])
+    with client.websocket_connect(f"/voice?ticket={tkt_phone}") as ws_voice:
+        ws_voice.send_json({"type": "voice_start", "mode": "hotkey", "tts": "client"})
+        assert ws_voice.receive_json()["type"] == "listening"
+
+        # Speech followed by >800ms silence triggers VAD endpoint_detected
+        ws_voice.send_bytes(generate_pcm_sine(duration_sec=0.2))
+        for _ in range(10):
+            ws_voice.send_bytes(b"\x00\x00" * 1600)  # 100ms silence each -> 1000ms total
+
+        assert ws_voice.receive_json()["type"] == "thinking"
+        assert ws_voice.receive_json()["type"] == "final_transcript"
+        reply_msg = ws_voice.receive_json()
+        assert reply_msg["type"] == "reply"
+        assert ws_voice.receive_json()["type"] == "done"
+
+        # Send trailing frames buffered in flight; session must stay idle and not replay STT
+        for _ in range(5):
+            ws_voice.send_bytes(b"\x00\x00" * 1600)
+
+        ws_voice.send_json({"type": "voice_cancel"})
+        cancel_done = ws_voice.receive_json()
+        assert cancel_done["type"] == "done"
+
+    assert stt_orchestrator.mock_provider.call_count == calls_before + 1

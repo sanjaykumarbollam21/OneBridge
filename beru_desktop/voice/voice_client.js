@@ -126,7 +126,15 @@ class DesktopVoiceClient {
     console.log("[VoiceClient] Received message type:", eventType);
     if (this.onEvent) this.onEvent(msg);
 
-    if (eventType === "reply") {
+    if (eventType === "listening") {
+      if (this.inSession && this.audioCapture && !this.audioCapture.isCapturing) {
+        this.audioCapture.start();
+      }
+    } else if (eventType === "thinking") {
+      if (this.audioCapture && this.audioCapture.isCapturing) {
+        this.audioCapture.stop();
+      }
+    } else if (eventType === "reply") {
       if (msg.speak && msg.tts === "client") {
         this.ttsPlayer.speak(msg.text);
       }
@@ -136,11 +144,23 @@ class DesktopVoiceClient {
     } else if (eventType === "done") {
       this.inSession = false;
       this.audioCapture.stop();
+      this._closeSocket();
     } else if (eventType === "error") {
       const errCode = msg && msg.code ? msg.code : "unknown";
       console.error("[VoiceClient] Error type:", errCode);
       this.inSession = false;
       this.audioCapture.stop();
+      this._closeSocket();
+    }
+  }
+
+  _closeSocket() {
+    if (this.ws) {
+      const sock = this.ws;
+      this.ws = null;
+      if (typeof sock.close === "function" && (sock.readyState === WebSocket.OPEN || sock.readyState === WebSocket.CONNECTING)) {
+        try { sock.close(); } catch (_) {}
+      }
     }
   }
 
@@ -157,6 +177,7 @@ class DesktopVoiceClient {
     }
     this.inSession = false;
     this.audioCapture.stop();
+    this._closeSocket();
   }
 }
 
