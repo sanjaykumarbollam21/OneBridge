@@ -213,5 +213,23 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(callCtrl.activeCall, null);
 
   console.log("PASS: DesktopSkillExecutor, NotificationClient, and CallOverlayController verified");
+
+  // Stage 1C env var alias & deprecation warning tests
+  const { resolveHubUrlEnv } = require("../env_config");
+  const envWarnings = [];
+  assert.strictEqual(
+    resolveHubUrlEnv({ ONEBRIDGE_HUB_URL: "https://hub.local", BERU_HUB_URL: "http://legacy.local" }, (w) => envWarnings.push(w)),
+    "https://hub.local"
+  );
+  assert.strictEqual(envWarnings.length, 0);
+  assert.strictEqual(
+    resolveHubUrlEnv({ BERU_HUB_URL: "http://legacy.local" }, (w) => envWarnings.push(w)),
+    "http://legacy.local"
+  );
+  assert.strictEqual(envWarnings.length, 1);
+  assert(envWarnings[0].includes("BERU_HUB_URL") && envWarnings[0].includes("ONEBRIDGE_HUB_URL"));
+  assert.strictEqual(resolveHubUrlEnv({}, (w) => envWarnings.push(w)), "");
+  console.log("PASS: Stage 1C resolveHubUrlEnv alias & deprecation verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

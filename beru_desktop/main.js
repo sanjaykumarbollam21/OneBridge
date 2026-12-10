@@ -14,6 +14,7 @@ const { v4: uuidv4 } = require("uuid");
 const QRCode = require("qrcode");
 
 const { DesktopLifecycleManager } = require("./updater");
+const { resolveHubUrlEnv } = require("./env_config");
 const DesktopClipboardWatcher = require("./clipboard/clipboard_watcher");
 const DesktopHandoverClient = require("./handover/handover_client");
 const DesktopFileIndex = require("./files/file_index");
@@ -61,7 +62,7 @@ let pairingExpiryTimer = null;
 let clipboardPollTimer = null;
 
 let appState = {
-  hubUrl: process.env.BERU_HUB_URL || "",
+  hubUrl: resolveHubUrlEnv(),
   deviceId: "",
   isRegistered: false,
   deviceRevoked: false,

@@ -7,15 +7,17 @@ services:
       dockerfile: deploy/Dockerfile
     restart: unless-stopped
     environment:
-      - DATABASE_URL=sqlite:////app/data/beru.db
-      - HUB_BASE_URL=https://${DOMAIN:-localhost}
-      - BACKUP_DIR=/app/backups
-      - TRANSFER_STORAGE_DIR=/app/data/transfers
-      - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      - BACKUP_ENCRYPTION_KEY=${BACKUP_ENCRYPTION_KEY:-}
-      - TRANSFER_ENCRYPTION_KEY=${TRANSFER_ENCRYPTION_KEY:-}
+      - ONEBRIDGE_DATABASE_URL=${ONEBRIDGE_DATABASE_URL:-${BERU_DATABASE_URL:-${DATABASE_URL:-sqlite:////app/data/beru.db}}}
+      - ONEBRIDGE_HUB_URL=${ONEBRIDGE_HUB_URL:-${BERU_HUB_URL:-${HUB_BASE_URL:-https://${ONEBRIDGE_DOMAIN:-${DOMAIN:-localhost}}}}}
+      - ONEBRIDGE_APP_NAME=${ONEBRIDGE_APP_NAME:-${BERU_APP_NAME:-OneBridge Hub}}
+      - ONEBRIDGE_ASSISTANT_NAME=${ONEBRIDGE_ASSISTANT_NAME:-${BERU_ASSISTANT_NAME:-OneBridge}}
+      - ONEBRIDGE_BACKUP_DIR=${ONEBRIDGE_BACKUP_DIR:-${BACKUP_DIR:-/app/backups}}
+      - ONEBRIDGE_TRANSFER_STORAGE_DIR=${ONEBRIDGE_TRANSFER_STORAGE_DIR:-${TRANSFER_STORAGE_DIR:-/app/data/transfers}}
+      - ONEBRIDGE_GROQ_API_KEY=${ONEBRIDGE_GROQ_API_KEY:-${BERU_GROQ_API_KEY:-${GROQ_API_KEY:-}}}
+      - ONEBRIDGE_GEMINI_API_KEY=${ONEBRIDGE_GEMINI_API_KEY:-${BERU_GEMINI_API_KEY:-${GEMINI_API_KEY:-}}}
+      - ONEBRIDGE_OLLAMA_BASE_URL=${ONEBRIDGE_OLLAMA_BASE_URL:-${BERU_OLLAMA_BASE_URL:-${OLLAMA_BASE_URL:-http://host.docker.internal:11434}}}
+      - ONEBRIDGE_BACKUP_ENCRYPTION_KEY=${ONEBRIDGE_BACKUP_ENCRYPTION_KEY:-${BERU_BACKUP_ENCRYPTION_KEY:-${BACKUP_ENCRYPTION_KEY:-}}}
+      - ONEBRIDGE_TRANSFER_ENCRYPTION_KEY=${ONEBRIDGE_TRANSFER_ENCRYPTION_KEY:-${BERU_TRANSFER_ENCRYPTION_KEY:-${TRANSFER_ENCRYPTION_KEY:-}}}
     volumes:
       - beru_data:/app/data
       - beru_backups:/app/backups
@@ -35,7 +37,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      - DOMAIN=${DOMAIN:-localhost}
+      - DOMAIN=${ONEBRIDGE_DOMAIN:-${BERU_DOMAIN:-${DOMAIN:-localhost}}}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
