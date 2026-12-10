@@ -1327,7 +1327,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           ),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: 2),
+              padding: const EdgeInsets.only(right: 6),
               child: Chip(
                 backgroundColor: palette.surface,
                 side: BorderSide(color: palette.border),
@@ -1345,21 +1345,6 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ),
             ),
-            if (_isRefreshing)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: BeruEmberSpinner(size: 18),
-                ),
-              )
-            else
-              IconButton(
-                icon: Icon(Icons.refresh_rounded, color: palette.textPrimary),
-                tooltip: 'Refresh',
-                onPressed: _refreshAll,
-              ),
             IconButton(
               icon: Icon(
                 Icons.notifications_none_rounded,
@@ -1382,16 +1367,6 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
             const SizedBox(width: 4),
           ],
-          bottom: _isRefreshing
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(2),
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
-                    color: palette.accent,
-                    backgroundColor: palette.elevated,
-                  ),
-                )
-              : null,
         ),
         body: IndexedStack(
           index: _tabIndex,
