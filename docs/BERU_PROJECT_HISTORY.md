@@ -13,11 +13,11 @@
 | Mobile client | Flutter (`package:flutter/material.dart`, Kotlin/Android native interop) |
 | Desktop client | Electron (Node.js, JavaScript) |
 | Speech-to-text | Groq Whisper API → `faster-whisper` local fallback |
-| Text-to-speech | Piper neural TTS (`hub/voice/tts/piper_tts.py`), Android TTS (`beru_mobile/lib/voice/tts_player.dart` stub) |
+| Text-to-speech | Piper neural TTS (`hub/voice/tts/piper_tts.py`), Android `TextToSpeech` + `AudioTrack` (`beru_mobile/android/.../BeruAudioEngine.kt`), Electron renderer Web Speech / `AudioContext` |
 | Voice Activity Detection | Silero VAD + energy fallback |
 | LLM | Groq → Gemini → Ollama local fallback |
 | Encryption | `cryptography` (Fernet / AES-128-CBC + HMAC) |
-| Testing | pytest (**135** tests across 23 files), Flutter (**7** tests), Android (**3** JUnit tests in `BeruNativeTest.kt`), Electron (**9** Node test blocks in `test_modules.js`) |
+| Testing | pytest (**136** tests across 23 files), Flutter (**7** tests), Android (**4** JUnit tests in `BeruNativeTest.kt`, unrun locally), Electron (**9** Node test blocks in `test_modules.js`) |
 | Packaging | Docker Compose + Caddy TLS, Electron-builder NSIS (`beru_desktop/electron-builder.yml`), GitHub Actions CI/CD |
 
 ---
@@ -139,9 +139,9 @@
 | Layer | Files | Purpose |
 |---|---|---|
 | **Hub Notifications** | `hub/notifications/{models.py, filters.py, store.py, relay.py}`, `hub/skills/notifications.py` | 200-item in-memory ring buffer per user, default-deny allowlist, banking/authenticator blocklist, OTP regex filter, reconnect snapshot, `read_notifications`, `reply_to_notification`, `dismiss_notification`, `clear_notifications` |
-| **Hub Calls** | `hub/calls/relay.py`, `hub/skills/calls.py` | Call state relay (`ringing`/`active`/`ended`), `caller_display` masking (`••••• <last4>`), `answer_call`, `reject_call`, `make_call` |
+| **Hub Calls** | `hub/calls/relay.py`, `hub/skills/calls.py` | Call state relay (`ringing`/`active`/`ended`), `caller_display` masking (`••••• <last4>`), `answer_call`, `reject_call`, `make_call` (emergency `+91`/trunk normalization forced to dialer-only) |
 | **Hub SMS** | `hub/skills/sms.py`, `hub/router.py`, `hub/confirm.py` | E.164 normalization (`+91` default), blocked short codes/prefixes, 5/hr & 20/day rate limits, `GET /sms/quota`, ephemeral-salted HMAC repeat-recipient tracking (`hard` vs `soft` confirmation) |
-| **Android Native Engine** | `BeruNotificationListener.kt`, `BeruCallMonitor.kt`, `BeruTelephonyActions.kt`, `BeruNativeBridge.kt`, `BeruAudioEngine.kt`, `BeruForegroundService.kt`, `MainActivity.kt`, `AndroidManifest.xml` | Native `NotificationListenerService`, `TelephonyCallback`/`PhoneStateListener`, `TelecomManager` (with emergency number blocklist), multipart `SmsManager`, `AudioRecord`/`TextToSpeech`/`AudioTrack`, `Settings.Panel` quick settings, unified `specialUse\|microphone` foreground service with `"Tap to Talk"` action (wired via `MethodChannel`/`EventChannel`, without `flutter_foreground_task`) |
+| **Android Native Engine** | `BeruNotificationListener.kt`, `BeruCallMonitor.kt`, `BeruTelephonyActions.kt`, `BeruNativeBridge.kt`, `BeruAudioEngine.kt`, `BeruForegroundService.kt`, `MainActivity.kt`, `AndroidManifest.xml` | Native `NotificationListenerService`, `TelephonyCallback`/`PhoneStateListener`, `TelecomManager` (`ACTION_DIAL` emergency guard), multipart `SmsManager`, `AudioRecord`/`TextToSpeech`/`AudioTrack`, `Settings.Panel` quick settings (`opened_ui`) + `WRITE_SETTINGS` brightness (`done`/`permission_missing`), WhatsApp package install check, unified `specialUse\|microphone` foreground service with `"Tap to Talk"` action |
 | **Desktop Companion** | `beru_desktop/notifications/notification_client.js`, `beru_desktop/calls/call_overlay.js` | Mirrored notification cards with inline reply, incoming call banner with Answer/Decline |
 | **Metrics & Privacy Audit** | `hub/reliability/health.py`, `tests/test_privacy_audit.py` | Prometheus counters (`notifications_relayed_total`, `notifications_filtered_total`, `notification_actions_total`, `call_actions_total`, `sms_sent_total`, `sms_blocked_total`) + AST/canary privacy audit |
 
@@ -163,7 +163,7 @@
 
 ## Actual Test Coverage
 
-### Hub Python (`pytest tests/ -q` — **135 tests** across 23 files)
+### Hub Python (`pytest tests/ -q` — **136 tests** across 23 files)
 
 | Test File | Phase | Tests | Coverage |
 |---|---|---:|---|
@@ -188,10 +188,24 @@
 | `tests/test_backup.py` | 6 | 4 | Encrypted backup, retention, restore integrity |
 | `tests/e2e/test_e2e_flow.py` | 6 | 1 | Full cross-device simulation with hardening |
 | `tests/test_phase7_notifications_calls_sms.py` | 7 | 5 | Notification filtering, DB allowlist persistence, `read_notifications`, SMS limits/masking, E2E relay & metrics |
-| `tests/test_phase8_skills.py` | 8 | 24 | Phase 8 skills, YAML EN/Hinglish rule matching, emergency guard, WhatsApp/panel wording |
-| `tests/test_privacy_audit.py` | 7 | 3 | AST logger audit, E2E canary leak audit, LLM-fallback log audit |
+| `tests/test_phase8_skills.py` | 8 | 24 | Phase 8 skills, YAML EN/Hinglish rule matching, emergency dialer-only guard, status vocabulary (`done`, `opened_ui`, `unsupported`, `permission_missing`, `failed`) & WhatsApp/panel replies |
+| `tests/test_privacy_audit.py` | 7 | 4 | AST logger audit, E2E canary leak audit, LLM-fallback metadata audit, Desktop JS `console.*` privacy audit |
 
 ### Client Test Suites
-- **Flutter Mobile (`beru_mobile/test/widget_test.dart`)**: **7** tests (`BeruApp`, `OnboardingScreen`, `PersonalizationScreen`, `BeruOrb`, `ConfirmationCard`, `BeruFloatingNavBar`/`BeruLoaders`/`BeruStrings`, `BeruVoiceClient` & `BeruNativeBridgeService`).
-- **Desktop Electron (`beru_desktop/test/test_modules.js`)**: **9** Node unit test sections (`DesktopFileIndex`, `DesktopTransferClient`, `DesktopHandoverClient`, `WakeWord` + `WakeClaimClient`, `AudioCapture` + `TTSPlayer`, `HotkeyManager` fallback, `DesktopClipboardWatcher`, `PersonalizationViewController`, `DesktopSkillExecutor` + `NotificationClient` + `CallOverlayController`).
-- **Android Native (`beru_mobile/android/app/src/test/kotlin/com/beru/assistant/BeruNativeTest.kt`)**: **3** JUnit tests (`foregroundServiceActionsAreUnique`, `emergencyNumbersAreBlocked`, `quickSettingsPanelActionsResolveForWifiBluetoothData`).
+- **Flutter Mobile (`beru_mobile/test/widget_test.dart`)**: **7** tests (`BeruApp`, `OnboardingScreen`, `PersonalizationScreen`, `BeruOrb`, `ConfirmationCard`, `BeruFloatingNavBar`/`BeruLoaders`/`BeruStrings`, `BeruVoiceClient` & `BeruNativeBridgeService` including `quick_settings`, `brightness`/`WRITE_SETTINGS`, `send_whatsapp` missing check, `make_call` `dial_only`).
+- **Desktop Electron (`beru_desktop/test/test_modules.js`)**: **9** Node unit test sections (`DesktopFileIndex`, `DesktopTransferClient`, `DesktopHandoverClient`, `WakeWord` + `WakeClaimClient`, `AudioCapture` + `TTSPlayer`, `HotkeyManager` primary/fallback/failure warning, `DesktopClipboardWatcher`, `PersonalizationViewController`, `DesktopSkillExecutor` + `NotificationClient` + `CallOverlayController`).
+- **Android Native (`beru_mobile/android/app/src/test/kotlin/com/beru/assistant/BeruNativeTest.kt`)**: **4** JUnit tests (`foregroundServiceActionsAreUnique`, `emergencyNumbersAreBlocked`, `callIntentActionUsesDialerForEmergencyAndDialOnly`, `quickSettingsPanelActionsResolveForWifiBluetoothData`) — *not executed locally due to OneDrive locking the Flutter SDK Gradle cache*.
+
+---
+
+## Known gaps
+The following items have not yet been verified on a real physical Android device or live Windows/LAN multi-device session:
+- **Android JVM & Device Execution**: `BeruNativeTest.kt` (4 JUnit tests) and `flutter build apk --debug` are blocked in this workspace because the external Flutter SDK lives inside OneDrive (`C:\Users\sanja\OneDrive\Desktop\flutter`), causing Gradle Kotlin cache locks. Moving the Flutter SDK outside OneDrive and running on a physical Android phone is still required to verify:
+  - Live `AudioRecord` PCM capture, `AudioTrack`, and `TextToSpeech` playback on device hardware.
+  - `TelecomManager.acceptRingingCall()` / `endCall()`, `Intent.ACTION_DIAL` vs `ACTION_CALL`, `Settings.System.canWrite` (`WRITE_SETTINGS`) brightness writes, `Settings.Panel` launches (`wifi`/`bluetooth`/`mobile_data`), WhatsApp package presence checks, multipart `SmsManager` `SENT` broadcasts, and `NotificationListenerService` reply/dismiss actions.
+  - `BeruForegroundService` sticky background survival and `"Tap to Talk"` notification action.
+- **Desktop Electron Live Runtime & Wake Word Model**:
+  - Live Electron `globalShortcut` OS hotkey conflict behavior (`Super+Alt+B` -> `CommandOrControl+Shift+Space` -> warning notification), `ms-settings:` Windows URI launches (including Windows Focus Assist / `quick_settings`), renderer Web Audio `getUserMedia` capture, and floating `overlay.html` window focus handling have only been exercised via Node unit tests with mocks/doubles, not an interactive desktop session.
+  - `DesktopWakeWordDetector` in `beru_desktop/wake/wake_word.js` uses pluggable scoring hooks and PCM RMS energy scoring; no pre-trained ONNX `openWakeWord` model file is bundled in the repository.
+- **End-to-End Hardware Voice & LAN Session**:
+  - Multi-device simultaneous wake-word arbitration, Groq/Piper/local-Whisper real audio round-trips, and real TLS Caddy pairing (`MobileScanner` QR camera scan) on physical Android + Windows hardware on a LAN.
