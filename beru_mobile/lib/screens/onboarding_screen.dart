@@ -159,7 +159,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Beru runs on your local network, connecting your Android phone and Windows PC without cloud surveillance.',
+          'OneBridge runs on your local network, connecting your Android phone and Windows PC without cloud surveillance.',
           style: TextStyle(color: palette.textSecondary, height: 1.45),
         ),
         const SizedBox(height: 20),
@@ -207,7 +207,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Connect to Beru Hub',
+        Text('Connect to OneBridge Hub',
             style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         Text(
@@ -303,7 +303,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       style: TextStyle(color: palette.textPrimary)),
                   const SizedBox(height: 10),
                   Text(
-                    '1. Verify Beru Hub is running on your PC.\n'
+                    '1. Verify OneBridge Hub is running on your PC.\n'
                     '2. Verify phone and PC share the same Wi-Fi (AP isolation off).\n'
                     '3. Check Windows Firewall allows inbound port 8000.',
                     style:
@@ -333,7 +333,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         Text(
-          'Scan the QR code from Beru Desktop or enter the 6-character pairing code. If this is your very first device, register it directly.',
+          'Scan the QR code from OneBridge Desktop or enter the 6-character pairing code. If this is your very first device, register it directly.',
           style: TextStyle(color: palette.textSecondary),
         ),
         const SizedBox(height: 16),

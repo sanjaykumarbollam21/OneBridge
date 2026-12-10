@@ -265,25 +265,38 @@ class _BeruHomePageState extends State<BeruHomePage> {
     return 'Android Phone';
   }
 
+  String _extractHubError(String rawBody, int statusCode) {
+    try {
+      final parsed = jsonDecode(rawBody);
+      if (parsed is Map && parsed['detail'] != null) {
+        return parsed['detail'].toString();
+      }
+    } catch (_) {}
+    final trimmed = rawBody.trim();
+    return trimmed.isNotEmpty ? trimmed : 'HTTP $statusCode';
+  }
+
   Future<bool> _registerFirstDevice(String hubUrl) async {
     try {
       final devName = await _getDeviceName();
-      final res = await http.post(
-        Uri.parse('$hubUrl/register-first-device'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'device_name': devName,
-          'platform': 'android',
-          'capabilities': _androidCapabilities,
-        }),
-      );
+      final res = await http
+          .post(
+            Uri.parse('$hubUrl/register-first-device'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'device_name': devName,
+              'platform': 'android',
+              'capabilities': _androidCapabilities,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         await _persistAuth(
             hubUrl, data['token'].toString(), data['device_id'].toString());
         return true;
       }
-      _showSnack('Registration failed: ${res.body}');
+      _showSnack('Registration failed: ${_extractHubError(res.body, res.statusCode)}');
     } catch (e) {
       _showSnack('Error connecting to hub: $e');
     }
@@ -293,23 +306,25 @@ class _BeruHomePageState extends State<BeruHomePage> {
   Future<bool> _pairWithCode(String hubUrl, String code) async {
     try {
       final devName = await _getDeviceName();
-      final res = await http.post(
-        Uri.parse('$hubUrl/pair/complete'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'code': code.trim(),
-          'device_name': devName,
-          'platform': 'android',
-          'capabilities': _androidCapabilities,
-        }),
-      );
+      final res = await http
+          .post(
+            Uri.parse('$hubUrl/pair/complete'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'code': code.trim().toUpperCase(),
+              'device_name': devName,
+              'platform': 'android',
+              'capabilities': _androidCapabilities,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         await _persistAuth(
             hubUrl, data['token'].toString(), data['device_id'].toString());
         return true;
       }
-      _showSnack('Invalid or expired code. Please scan the refreshed QR code.');
+      _showSnack(_extractHubError(res.body, res.statusCode));
     } catch (e) {
       _showSnack('Pairing failed: $e');
     }
@@ -2266,6 +2281,77 @@ class _BeruHomePageState extends State<BeruHomePage> {
     );
   }
 
+  Widget _settingsLeadingIcon(BeruPalette palette, IconData icon) {
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: palette.elevated,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 18, color: palette.accent),
+    );
+  }
+
+  void _showHubAndDiagnosticsSheet(BeruPalette palette) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Hub & Diagnostics',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(
+              'OneBridge v1.0 · Device ID: ${_deviceId.isEmpty ? "unregistered" : _deviceId.substring(0, _deviceId.length > 8 ? 8 : _deviceId.length)}',
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _hubUrlController,
+                    decoration: const InputDecoration(labelText: 'Hub URL'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () {
+                    _saveHubUrl(_hubUrlController.text);
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.battery_saver_outlined, color: palette.accent),
+              title: const Text('Battery Optimization Exemption'),
+              subtitle: const Text('Keep OneBridge connected reliably in background'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(ctx);
+                _nativeBridge.openBatteryOptimizationSettings();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSettingsTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
     return ListView(
@@ -2278,54 +2364,69 @@ class _BeruHomePageState extends State<BeruHomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('OneBridge',
-                    style:
-                        TextStyle(fontSize: 11, color: palette.textSecondary)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: palette.textSecondary,
+                        fontWeight: FontWeight.w500)),
                 Text('Settings',
                     style: Theme.of(context).textTheme.headlineMedium),
               ],
             ),
             IconButton.outlined(
-              onPressed: () => setState(() => _tabIndex = 0),
-              icon: const Icon(Icons.arrow_back_rounded),
-              tooltip: 'Back to Home',
+              onPressed: () => _showHubAndDiagnosticsSheet(palette),
+              icon: const Icon(Icons.more_horiz_rounded),
+              tooltip: 'Hub & Diagnostics',
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         Card(
           child: ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             leading: const CircleAvatar(
+              radius: 22,
               backgroundColor: Color(0xFF855D49),
               child: Text('OB',
                   style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w700,
-                      fontSize: 12)),
+                      fontSize: 13)),
             ),
-            title: const Text('Local Profile',
+            title: const Text('Local profile',
                 style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('No cloud account required · Local hub',
+            subtitle: Text('No cloud account · Local hub',
                 style: TextStyle(color: palette.textSecondary, fontSize: 12)),
+            trailing: Icon(Icons.chevron_right, color: palette.textSecondary),
+            onTap: () => _showHubAndDiagnosticsSheet(palette),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         Text('PRIVACY & CONTROL',
             style: TextStyle(
                 fontSize: 10,
                 letterSpacing: 1.0,
                 color: palette.textSecondary,
                 fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Card(
           child: Column(
             children: [
               ListTile(
-                leading: Icon(Icons.shield_outlined, color: palette.accent),
-                title: const Text('Runtime Permissions'),
-                subtitle: Text('Microphone, Phone, SMS & Contacts',
-                    style:
-                        TextStyle(color: palette.textSecondary, fontSize: 12)),
-                trailing: const Icon(Icons.chevron_right),
+                leading:
+                    _settingsLeadingIcon(palette, Icons.verified_user_outlined),
+                title: const Text('Permissions',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('4 core',
+                        style: TextStyle(
+                            color: palette.textSecondary, fontSize: 12)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: palette.textSecondary),
+                  ],
+                ),
                 onTap: () async {
                   final ok = await _nativeBridge.requestPermissions();
                   _showSnack(ok
@@ -2335,40 +2436,64 @@ class _BeruHomePageState extends State<BeruHomePage> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading:
-                    Icon(Icons.notifications_active_outlined, color: palette.accent),
-                title: const Text('Notification Listener Access'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _nativeBridge.openNotificationListenerSettings,
+                leading: _settingsLeadingIcon(palette, Icons.mic_none_rounded),
+                title: const Text('Voice & microphone',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('On-device',
+                        style: TextStyle(
+                            color: palette.textSecondary, fontSize: 12)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: palette.textSecondary),
+                  ],
+                ),
+                onTap: () async {
+                  final ok = await _nativeBridge.requestMicrophonePermission();
+                  _showSnack(ok
+                      ? 'Microphone permission active for voice commands'
+                      : 'Microphone access denied — allow in Android settings');
+                },
               ),
               const Divider(height: 1),
               ListTile(
-                leading: Icon(Icons.battery_saver_outlined, color: palette.accent),
-                title: const Text('Battery Optimization Exemption'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _nativeBridge.openBatteryOptimizationSettings,
+                leading: _settingsLeadingIcon(
+                    palette, Icons.notifications_none_rounded),
+                title: const Text('Notification access',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('System',
+                        style: TextStyle(
+                            color: palette.textSecondary, fontSize: 12)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: palette.textSecondary),
+                  ],
+                ),
+                onTap: _nativeBridge.openNotificationListenerSettings,
               ),
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         Text('PERSONALIZE',
             style: TextStyle(
                 fontSize: 10,
                 letterSpacing: 1.0,
                 color: palette.textSecondary,
                 fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Card(
           child: Column(
             children: [
               ListTile(
-                leading: Icon(Icons.psychology_outlined, color: palette.accent),
-                title: Text(_strings.settingsPersonalization),
-                subtitle: Text('Facts, preferences, routines & Danger Zone',
-                    style:
-                        TextStyle(color: palette.textSecondary, fontSize: 12)),
-                trailing: const Icon(Icons.chevron_right),
+                leading:
+                    _settingsLeadingIcon(palette, Icons.auto_awesome_outlined),
+                title: const Text('Routines & memory',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Icon(Icons.chevron_right, color: palette.textSecondary),
                 onTap: () {
                   Navigator.push(
                     context,
@@ -2383,16 +2508,34 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 },
               ),
               const Divider(height: 1),
-              SwitchListTile(
-                title: const Text('Dark Espresso Theme'),
-                value: widget.isDarkMode,
-                onChanged: widget.onToggleTheme,
+              ListTile(
+                leading:
+                    _settingsLeadingIcon(palette, Icons.wb_sunny_outlined),
+                title: const Text('Appearance',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.isDarkMode ? 'Dark' : 'Light',
+                        style: TextStyle(
+                            color: palette.textSecondary, fontSize: 12)),
+                    const SizedBox(width: 8),
+                    Switch(
+                      value: widget.isDarkMode,
+                      onChanged: widget.onToggleTheme,
+                    ),
+                  ],
+                ),
+                onTap: () => widget.onToggleTheme?.call(!widget.isDarkMode),
               ),
               const Divider(height: 1),
               ListTile(
-                title: const Text('Language / भाषा'),
+                leading: _settingsLeadingIcon(palette, Icons.translate_rounded),
+                title: const Text('Language / भाषा',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
                 trailing: DropdownButton<String>(
                   value: widget.localeCode,
+                  underline: const SizedBox.shrink(),
                   items: const [
                     DropdownMenuItem(value: 'en', child: Text('English')),
                     DropdownMenuItem(value: 'hi', child: Text('हिन्दी')),
@@ -2405,61 +2548,56 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         Text('ONEBRIDGE',
             style: TextStyle(
                 fontSize: 10,
                 letterSpacing: 1.0,
                 color: palette.textSecondary,
                 fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Hub Connection',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Row(
+          child: Column(
+            children: [
+              ListTile(
+                leading:
+                    _settingsLeadingIcon(palette, Icons.settings_outlined),
+                title: const Text('About & diagnostics',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _hubUrlController,
-                        decoration:
-                            const InputDecoration(labelText: 'Hub URL'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: () => _saveHubUrl(_hubUrlController.text),
-                      child: const Text('Save'),
-                    ),
+                    Text('v1.0',
+                        style: TextStyle(
+                            color: palette.textSecondary, fontSize: 12)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: palette.textSecondary),
                   ],
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: Icon(Icons.logout, color: palette.terracotta),
-            title: Text('Reset Registration',
-                style: TextStyle(color: palette.terracotta)),
-            subtitle: Text('Unpair this phone and clear local credentials',
-                style: TextStyle(color: palette.textSecondary)),
-            onTap: () async {
-              _disconnectWebSocket();
-              await _storage.delete(key: 'device_token');
-              await _storage.delete(key: 'device_id');
-              setState(() {
-                _deviceToken = '';
-                _deviceId = '';
-                _onlineDevices = [];
-              });
-            },
+                onTap: () => _showHubAndDiagnosticsSheet(palette),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: _settingsLeadingIcon(palette, Icons.logout),
+                title: Text('Reset Registration',
+                    style: TextStyle(
+                        color: palette.terracotta,
+                        fontWeight: FontWeight.w600)),
+                subtitle: Text('Unpair this phone and clear local credentials',
+                    style:
+                        TextStyle(color: palette.textSecondary, fontSize: 12)),
+                onTap: () async {
+                  _disconnectWebSocket();
+                  await _storage.delete(key: 'device_token');
+                  await _storage.delete(key: 'device_id');
+                  setState(() {
+                    _deviceToken = '';
+                    _deviceId = '';
+                    _onlineDevices = [];
+                  });
+                },
+              ),
+            ],
           ),
         ),
       ],
