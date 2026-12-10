@@ -55,4 +55,11 @@ class BeruNativeTest {
         assertNotNull(BeruTelephonyActions.quickSettingsIntentAction("wifi", 26))
         assertNull(BeruTelephonyActions.quickSettingsIntentAction("unknown_setting", 33))
     }
+
+    @Test
+    fun openAppResolvesKnownAliases() {
+        assertEquals("com.whatsapp", BeruTelephonyActions.resolveKnownPackage("WhatsApp"))
+        assertEquals("com.google.android.youtube", BeruTelephonyActions.resolveKnownPackage("youtube"))
+        assertNull(BeruTelephonyActions.resolveKnownPackage("some_custom_app"))
+    }
 }

@@ -736,7 +736,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       ..onReply = (text, _, __) {
         if (!mounted) return;
         setState(() => _assistantReply = text);
-        _addActivity('Beru', text);
+        _addActivity('OneBridge', text);
       };
 
     setState(() {

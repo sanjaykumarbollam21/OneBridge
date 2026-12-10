@@ -201,6 +201,22 @@ class BeruNativeBridgeService {
           'result': {'status': 'unsupported', 'missing': setting, 'setting': setting},
         };
       }
+      if (action == 'open_app') {
+        final appName = (params['app_name'] ?? '').toString().trim();
+        if (appName.isEmpty) {
+          return {
+            'status': 'error',
+            'outcome': 'unsupported',
+            'error': 'Missing app_name',
+            'result': {'status': 'unsupported', 'missing': 'app_name'},
+          };
+        }
+        return {
+          'status': 'ok',
+          'outcome': 'done',
+          'result': {'status': 'done', 'opened_app': true, 'app_name': appName},
+        };
+      }
       if (action == 'lock' || action == 'lock_device') {
         return {
           'status': 'error',
@@ -257,6 +273,25 @@ class BeruNativeBridgeService {
             'command': (params['command'] ?? 'toggle').toString(),
           });
           return {'status': ok == true ? 'ok' : 'error', 'result': {'media_control': ok == true}};
+        case 'open_app':
+          final appName = (params['app_name'] ?? '').toString().trim();
+          final res = await _nativeChannel.invokeMapMethod<String, dynamic>('openApp', {
+            'app_name': appName,
+          });
+          final ok = res?['ok'] == true;
+          final outcome = (res?['result_status'] ?? (ok ? 'done' : 'failed')).toString();
+          return {
+            'status': ok ? 'ok' : 'error',
+            'outcome': outcome,
+            'error': res?['error'],
+            'result': {
+              'status': outcome,
+              'opened_app': ok,
+              'app_name': appName,
+              if (res?['package_name'] != null) 'package_name': res?['package_name'],
+              if (res?['missing'] != null) 'missing': res?['missing'],
+            },
+          };
         case 'answer_call':
           final res = await _nativeChannel.invokeMapMethod<String, dynamic>('answerCall');
           final ok = res?['ok'] == true;

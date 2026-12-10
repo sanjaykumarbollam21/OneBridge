@@ -189,6 +189,10 @@ class MainActivity : FlutterActivity() {
                         val value = call.argument<Int>("value")
                         result.success(BeruTelephonyActions.handleQuickSettings(this, setting, value))
                     }
+                    "openApp" -> {
+                        val appName = call.argument<String>("app_name") ?: ""
+                        result.success(BeruTelephonyActions.openApp(this, appName))
+                    }
                     "openUrl" -> {
                         val url = call.argument<String>("url") ?: ""
                         val opened = try {

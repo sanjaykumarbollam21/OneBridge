@@ -27,6 +27,24 @@ object BeruTelephonyActions {
     private const val ACTION_SMS_SENT = "com.beru.assistant.SMS_SENT"
     private var flashlightOn = false
     private val EMERGENCY_NUMBERS = setOf("112", "911", "999", "100", "101", "102", "108", "181", "1091", "1098")
+    private val KNOWN_APP_PACKAGES = mapOf(
+        "whatsapp" to "com.whatsapp",
+        "whatsapp business" to "com.whatsapp.w4b",
+        "chrome" to "com.android.chrome",
+        "google chrome" to "com.android.chrome",
+        "youtube" to "com.google.android.youtube",
+        "gmail" to "com.google.android.gm",
+        "maps" to "com.google.android.apps.maps",
+        "google maps" to "com.google.android.apps.maps",
+        "spotify" to "com.spotify.music",
+        "instagram" to "com.instagram.android",
+        "telegram" to "org.telegram.messenger",
+    )
+
+    fun resolveKnownPackage(appName: String): String? {
+        val key = appName.trim().lowercase()
+        return KNOWN_APP_PACKAGES[key]
+    }
 
     fun normalizeNumber(raw: String): String {
         val digits = raw.trim().filter { it.isDigit() }
@@ -475,5 +493,76 @@ object BeruTelephonyActions {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    fun openApp(context: Context, appName: String): Map<String, Any?> {
+        val raw = appName.trim()
+        if (raw.isEmpty()) {
+            return mapOf(
+                "ok" to false,
+                "result_status" to "unsupported",
+                "missing" to "app_name",
+                "error" to "App name is empty"
+            )
+        }
+        val lower = raw.lowercase()
+        if (lower == "settings" || lower == "device settings") {
+            return try {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                mapOf("ok" to true, "opened_app" to true, "app_name" to raw, "result_status" to "done")
+            } catch (e: Throwable) {
+                mapOf("ok" to false, "result_status" to "failed", "error" to (e.message ?: "Failed to open Settings"))
+            }
+        }
+
+        val pm = context.packageManager
+        val knownPkg = resolveKnownPackage(raw)
+        if (knownPkg != null) {
+            val knownIntent = pm.getLaunchIntentForPackage(knownPkg)
+            if (knownIntent != null) {
+                knownIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                return try {
+                    context.startActivity(knownIntent)
+                    mapOf("ok" to true, "opened_app" to true, "app_name" to raw, "package_name" to knownPkg, "result_status" to "done")
+                } catch (e: Throwable) {
+                    mapOf("ok" to false, "result_status" to "failed", "error" to (e.message ?: "Failed to launch $raw"))
+                }
+            }
+        }
+
+        val launcherQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val candidates = pm.queryIntentActivities(launcherQuery, 0)
+        val exactMatch = candidates.firstOrNull { info ->
+            val label = info.loadLabel(pm)?.toString()?.trim()?.lowercase() ?: ""
+            val pkg = info.activityInfo?.packageName?.lowercase() ?: ""
+            label == lower || pkg == lower
+        }
+        val fuzzyMatch = exactMatch ?: candidates.firstOrNull { info ->
+            val label = info.loadLabel(pm)?.toString()?.trim()?.lowercase() ?: ""
+            val pkg = info.activityInfo?.packageName?.lowercase() ?: ""
+            label.contains(lower) || pkg.contains(lower)
+        }
+        val matchedPkg = fuzzyMatch?.activityInfo?.packageName
+        if (matchedPkg != null) {
+            val launchIntent = pm.getLaunchIntentForPackage(matchedPkg)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                return try {
+                    context.startActivity(launchIntent)
+                    mapOf("ok" to true, "opened_app" to true, "app_name" to raw, "package_name" to matchedPkg, "result_status" to "done")
+                } catch (e: Throwable) {
+                    mapOf("ok" to false, "result_status" to "failed", "error" to (e.message ?: "Failed to launch $raw"))
+                }
+            }
+        }
+
+        return mapOf(
+            "ok" to false,
+            "result_status" to "unsupported",
+            "missing" to raw,
+            "error" to "$raw is not installed on your phone"
+        )
     }
 }

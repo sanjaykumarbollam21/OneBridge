@@ -231,6 +231,15 @@ void main() {
     expect(lockUnsupported['outcome'], 'unsupported');
     expect(lockUnsupported['result']['missing'], 'lock');
 
+    final openWa = await bridge.executeSkillAction('open_app', {'app_name': 'WhatsApp'});
+    expect(openWa['status'], 'ok');
+    expect(openWa['outcome'], 'done');
+    expect(openWa['result']['opened_app'], true);
+
+    final openEmpty = await bridge.executeSkillAction('open_app', {'app_name': ''});
+    expect(openEmpty['status'], 'error');
+    expect(openEmpty['outcome'], 'unsupported');
+
     final cap = AudioCapture();
     expect(await cap.startRecording(), true);
     await cap.stopRecording();
