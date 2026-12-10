@@ -89,6 +89,13 @@ class BeruNativeBridgeService {
     await _permChannel.invokeMethod('openNotificationListenerSettings');
   }
 
+  Future<void> openAppSettings() async {
+    if (!_useAndroid) return;
+    try {
+      await _permChannel.invokeMethod('openAppSettings');
+    } catch (_) {}
+  }
+
   Future<void> openBatteryOptimizationSettings() async {
     if (!_useAndroid) return;
     await _permChannel.invokeMethod('openBatteryOptimizationSettings');

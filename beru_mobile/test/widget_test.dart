@@ -6,6 +6,7 @@ import 'package:beru_mobile/l10n/beru_localizations.dart';
 import 'package:beru_mobile/main.dart';
 import 'package:beru_mobile/screens/onboarding_screen.dart';
 import 'package:beru_mobile/services/native_bridge.dart';
+import 'package:beru_mobile/settings/app_permissions_screen.dart';
 import 'package:beru_mobile/settings/personalization_screen.dart';
 import 'package:beru_mobile/theme/beru_theme.dart';
 import 'package:beru_mobile/voice/audio_capture.dart';
@@ -372,5 +373,38 @@ void main() {
     expect(darkDivider.thickness, 0.75);
     expect(lightDivider.color, isNotNull);
     expect(darkDivider.color, isNotNull);
+  });
+
+  testWidgets('AppPermissionsScreen lists only OneBridge-used permissions',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.light(),
+        home: AppPermissionsScreen(nativeBridge: BeruNativeBridgeService()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('App permissions'), findsOneWidget);
+    for (final name in [
+      'Camera',
+      'Contacts',
+      'Microphone',
+      'Notifications',
+      'Notifications access',
+      'Phone',
+      'SMS',
+    ]) {
+      await tester.scrollUntilVisible(find.text(name), 120.0);
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(find.text('Settings'), findsWidgets);
+    expect(find.text('Allowed'), findsWidgets);
+
+    // Unrelated permissions from the reference image must not appear
+    expect(find.text('Device location'), findsNothing);
+    expect(find.text('Nearby devices'), findsNothing);
+    expect(find.text('Call logs'), findsNothing);
+    expect(find.text('All files access'), findsNothing);
   });
 }
