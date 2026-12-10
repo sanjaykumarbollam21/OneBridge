@@ -16,8 +16,8 @@ ENV/
 *.db-journal
 *.sqlite
 *.sqlite3
-data/
-backups/
+/data/
+/backups/
 
 # Environment & Secrets
 .env
@@ -82,4 +82,5 @@ onebridge_desktop/dist/
 demo_*.py
 
 # Data & transfer chunks
-data/
+/data/
+!hub/skills/data/

@@ -1,0 +1,365 @@
+# Declarative English + Hinglish rule patterns for Beru Intent Router (Phase 7 & 8)
+# Patterns are evaluated with named regex groups mapped into skill parameters.
+
+rules:
+  # --- Phase 7: Calls ---
+  - skill: answer_call
+    target: phone
+    confidence: 0.96
+    patterns:
+      - '^(?:please\s+)?(?:answer|pick\s+up|accept)\s+(?:the\s+|incoming\s+)?(?:call|phone)$'
+      - '^(?:call|phone)\s+uthao$'
+
+  - skill: reject_call
+    target: phone
+    confidence: 0.96
+    patterns:
+      - '^(?:please\s+)?(?:reject|decline|dismiss|end|hang\s+up)\s+(?:the\s+|incoming\s+|current\s+)?(?:call|phone)?$'
+      - '^(?:call|phone)\s+(?:kaat\s+do|band\s+karo)$'
+
+  # --- Phase 8: Outgoing Calls ---
+  - skill: make_call
+    target: phone
+    confidence: 0.95
+    patterns:
+      - '^(?:please\s+)?(?:call|dial|ring)\s+(?P<recipient>.+)$'
+      - '^(?P<recipient>.+?)\s+ko\s+(?:call|phone)\s+(?:karo|laga\s+do|lagao)$'
+
+  # --- Phase 7: SMS ---
+  - skill: send_sms
+    target: phone
+    confidence: 0.96
+    patterns:
+      - '^send\s+(?:an?\s+)?sms\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\s]+?)\s+(?:saying|that|:)\s+(?P<text>.+)$'
+      - '^sms\s+(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:saying\s+)?(?P<text>.+)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+ko\s+sms\s+(?:bhejo|karo)\s+(?P<text>.+)$'
+      - '^send\s+(?:an?\s+)?sms(?:\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+]+))?$'
+
+  # --- Phase 8: WhatsApp ---
+  - skill: send_whatsapp
+    target: phone
+    confidence: 0.95
+    patterns:
+      - '^send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\s]+?)\s+(?:saying|that|:)\s+(?P<message>.+)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+ko\s+whatsapp\s+(?:pe|par)\s+(?P<message>.+?)\s+(?:bhejo|likho)$'
+
+  # --- Phase 7: Notifications ---
+  - skill: read_notifications
+    target: null
+    confidence: 0.95
+    patterns:
+      - '^(?:read|check|show|list)\s+(?:my\s+)?(?:unread\s+)?(?:phone\s+)?notifications(?:\s+from\s+(?P<app_name>[a-zA-Z0-9_\-\s]+))?$'
+      - '^(?:mere\s+)?notifications\s+(?:padho|sunao|dikhao)$'
+      - '^kya\s+notifications\s+aaye\s+hain$'
+
+  - skill: reply_to_notification
+    target: phone
+    confidence: 0.94
+    patterns:
+      - '^reply\s+to\s+(?:the\s+)?(?:(?P<app_name>[a-zA-Z0-9_\-]+)\s+)?notification\s+(?:saying|with)\s+(?P<reply_text>.+)$'
+      - '^notification\s+(?:ka|pe)\s+reply\s+(?:karo|bhejo)\s+(?P<reply_text>.+)$'
+
+  - skill: clear_notifications
+    target: phone
+    confidence: 0.96
+    patterns:
+      - '^(?:clear|dismiss)\s+all\s+(?:my\s+)?notifications$'
+      - '^(?:sab|saare)\s+notifications\s+(?:hatao|clear\s+karo)$'
+
+  - skill: dismiss_notification
+    target: phone
+    confidence: 0.92
+    patterns:
+      - '^dismiss\s+(?:the\s+)?(?:(?P<app_name>[a-zA-Z0-9_\-]+)\s+)?notification$'
+
+  # --- Phase 8: Timers ---
+  - skill: set_timer
+    target: null
+    confidence: 0.95
+    patterns:
+      - '^(?:set\s+(?:a\s+)?)?timer\s+(?:for|of)\s+(?P<duration>.+?)(?:\s+(?:for|named|called)\s+(?P<label>.+))?$'
+      - '^(?P<duration>\d+\s*(?:sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours))\s+ka\s+timer\s+(?:lagao|set\s+karo)$'
+
+  # --- Phase 8: DND ---
+  - skill: toggle_dnd
+    target: phone
+    confidence: 0.95
+    static_params:
+      state: "on"
+    patterns:
+      - '^(?:turn\s+on|enable|start)\s+(?:dnd|do\s+not\s+disturb)(?:\s+mode)?$'
+      - '^(?:dnd|silent\s+mode)\s+(?:on|chalu)\s+karo$'
+
+  - skill: toggle_dnd
+    target: phone
+    confidence: 0.95
+    static_params:
+      state: "off"
+    patterns:
+      - '^(?:turn\s+off|disable|stop)\s+(?:dnd|do\s+not\s+disturb)(?:\s+mode)?$'
+      - '^(?:dnd|silent\s+mode)\s+(?:off|band)\s+karo$'
+
+  - skill: toggle_dnd
+    target: phone
+    confidence: 0.92
+    static_params:
+      state: toggle
+    patterns:
+      - '^(?:toggle\s+)?(?:dnd|do\s+not\s+disturb)$'
+
+  # --- Phase 8: Quick Settings ---
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: wifi
+      state: "on"
+    patterns:
+      - '^(?:turn\s+on|enable)\s+wi-?fi$'
+      - '^wi-?fi\s+(?:on|chalu)\s+karo$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: wifi
+      state: "off"
+    patterns:
+      - '^(?:turn\s+off|disable)\s+wi-?fi$'
+      - '^wi-?fi\s+(?:off|band)\s+karo$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: bluetooth
+      state: "on"
+    patterns:
+      - '^(?:turn\s+on|enable)\s+bluetooth$'
+      - '^bluetooth\s+(?:on|chalu)\s+karo$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: bluetooth
+      state: "off"
+    patterns:
+      - '^(?:turn\s+off|disable)\s+bluetooth$'
+      - '^bluetooth\s+(?:off|band)\s+karo$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: hotspot
+      state: "on"
+    patterns:
+      - '^(?:turn\s+on|enable)\s+(?:mobile\s+)?hotspot$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: hotspot
+      state: "off"
+    patterns:
+      - '^(?:turn\s+off|disable)\s+(?:mobile\s+)?hotspot$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: data
+      state: "on"
+    patterns:
+      - '^(?:turn\s+on|enable)\s+(?:mobile\s+)?data$'
+      - '^(?:mobile\s+)?data\s+(?:on|chalu)\s+karo$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: data
+      state: "off"
+    patterns:
+      - '^(?:turn\s+off|disable)\s+(?:mobile\s+)?data$'
+      - '^(?:mobile\s+)?data\s+(?:off|band)\s+karo$'
+
+  - skill: quick_settings
+    target: phone
+    confidence: 0.94
+    static_params:
+      setting: brightness
+    patterns:
+      - '^(?:set\s+)?brightness\s+(?:to\s+)?(?P<value>\d+)(?:%)?$'
+
+  # --- Phase 8: Media Control ---
+  - skill: media_control
+    target: null
+    confidence: 0.95
+    static_params:
+      command: pause
+    patterns:
+      - '^(?:pause|stop)\s+(?:the\s+)?(?:music|media|song|playback|video)$'
+      - '^gaana\s+(?:roko|pause\s+karo)$'
+
+  - skill: media_control
+    target: null
+    confidence: 0.95
+    static_params:
+      command: play
+    patterns:
+      - '^(?:play|resume)\s+(?:the\s+)?(?:music|media|song|playback)$'
+      - '^gaana\s+(?:bajao|chalao)$'
+
+  - skill: media_control
+    target: null
+    confidence: 0.95
+    static_params:
+      command: next
+    patterns:
+      - '^(?:next|skip)\s+(?:song|track|music)$'
+      - '^(?:agla\s+gaana|gaana\s+badlo)$'
+
+  - skill: media_control
+    target: null
+    confidence: 0.95
+    static_params:
+      command: previous
+    patterns:
+      - '^(?:previous|last)\s+(?:song|track|music)$'
+      - '^pichla\s+gaana$'
+
+  - skill: media_control
+    target: null
+    confidence: 0.94
+    static_params:
+      command: mute
+    patterns:
+      - '^mute(?:\s+(?:the\s+)?(?:audio|sound|volume|media))?$'
+
+  - skill: media_control
+    target: null
+    confidence: 0.94
+    static_params:
+      command: unmute
+    patterns:
+      - '^unmute(?:\s+(?:the\s+)?(?:audio|sound|volume|media))?$'
+
+  # --- Phase 8: Calendar Event ---
+  - skill: add_calendar_event
+    target: phone
+    confidence: 0.93
+    patterns:
+      - '^(?:add|create|schedule)\s+(?:a\s+)?(?:calendar\s+)?(?:event|meeting)\s+(?P<title>.+?)\s+(?:at|on|for)\s+(?P<start_time>.+)$'
+      - '^(?P<start_time>.+?)\s+(?:ko|pe)\s+(?P<title>.+?)\s+(?:calendar\s+mein\s+add\s+karo|schedule\s+karo)$'
+
+  # --- Phase 8: Navigation ---
+  - skill: navigate_to
+    target: phone
+    confidence: 0.94
+    patterns:
+      - '^(?:navigate|directions|route|take\s+me)\s+to\s+(?P<destination>.+)$'
+      - '^(?P<destination>.+?)\s+(?:ka\s+rasta\s+dikhao|le\s+chalo)$'
+
+  # --- Phase 8: Web Search ---
+  - skill: web_search
+    target: null
+    confidence: 0.93
+    patterns:
+      - '^(?:search|google)\s+(?:(?P<engine>google|youtube|duckduckgo|bing)\s+)?(?:for\s+)?(?!(?:the\s+)?file\b)(?P<query>.+)$'
+      - '^(?:(?P<engine>google|youtube)|web)\s+(?:pe|par)\s+(?P<query>.+?)\s+search\s+karo$'
+
+  # --- Phase 8: PC File & System ---
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: screenshot
+    patterns:
+      - '^(?:take\s+(?:a\s+)?)?screenshot$'
+      - '^screenshot\s+(?:lo|le\s+lo)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: shutdown
+    patterns:
+      - '^(?:shut\s*down|power\s+off)\s+(?:the\s+|my\s+)?(?:pc|computer|laptop)?$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: restart
+    patterns:
+      - '^(?:restart|reboot)\s+(?:the\s+|my\s+)?(?:pc|computer|laptop)?$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: sleep
+    patterns:
+      - '^(?:put\s+(?:the\s+|my\s+)?(?:pc|computer|laptop)\s+to\s+)?sleep(?:\s+pc)?$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.94
+    static_params:
+      operation: disk_usage
+    patterns:
+      - '^(?:check\s+)?(?:disk\s+(?:space|usage)|storage\s+space)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.94
+    static_params:
+      operation: battery_status
+    patterns:
+      - '^(?:check\s+)?(?:battery\s+(?:status|level)|kitni\s+battery\s+hai)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.93
+    static_params:
+      operation: open_folder
+    patterns:
+      - '^open\s+(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?$'
+
+  # --- Hinglish aliases for Phase 2 skills ---
+  - skill: lock_device
+    target: pc
+    confidence: 0.95
+    patterns:
+      - '^(?:pc|laptop|phone|screen)\s+lock\s+karo$'
+
+  - skill: set_volume
+    target: null
+    confidence: 0.94
+    patterns:
+      - '^volume\s+(?P<level>\d+)\s+karo$'
+
+  - skill: toggle_flashlight
+    target: phone
+    confidence: 0.95
+    static_params:
+      state: "on"
+    patterns:
+      - '^(?:torch|flashlight)\s+(?:on\s+karo|jalao)$'
+
+  - skill: toggle_flashlight
+    target: phone
+    confidence: 0.95
+    static_params:
+      state: "off"
+    patterns:
+      - '^(?:torch|flashlight)\s+(?:off\s+karo|band\s+karo|bujhao)$'
+
+  - skill: set_alarm
+    target: phone
+    confidence: 0.94
+    patterns:
+      - '^(?P<time>.+?)\s+ka\s+alarm\s+(?:lagao|set\s+karo)$'
