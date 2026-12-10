@@ -271,21 +271,26 @@
 
           <div class="card-block">
             <h3>Registration &amp; pairing</h3>
-            <div id="unregisteredSection" class="field-row">
+            <div id="unregisteredSection" class="field-row" style="flex-wrap:wrap;">
               <button class="desktop-primary" id="registerFirstBtn">Register as First Device</button>
+              <button class="desktop-secondary" id="pairQrUnregBtn">Pair a new device (QR)</button>
               <input type="text" class="text-input" id="pairCodeInput" placeholder="6-char code" style="max-width: 170px;">
               <button class="desktop-secondary" id="pairCodeBtn">Pair</button>
             </div>
             <div id="registeredSection" style="display:none;">
               <div class="field-row">
-                <button class="desktop-primary" id="genPairBtn">Refresh Pairing QR / Code</button>
+                <button class="desktop-primary" id="genPairBtn">Pair a new device</button>
                 <button class="desktop-secondary" id="resetAuthBtn">Reset Auth</button>
               </div>
             </div>
             <div id="pairingCodeBox" class="pairing-box" style="display:none;">
-              <div style="font-size: 12px; color: var(--d-muted);">Open OneBridge on your phone &rarr; Devices &rarr; Pair a new device, then scan this QR</div>
+              <div style="font-size: 12px; color: var(--d-muted);">Open OneBridge on your phone &rarr; Devices &rarr; Pair a new device, then scan this QR (valid 60s)</div>
               <div style="margin: 12px 0;"><img id="displayPairQr" src="" alt="Pairing QR" style="max-width:190px; border-radius:10px;"></div>
               <div id="displayPairCode" class="pairing-code">------</div>
+              <div style="margin-top: 10px; display:flex; justify-content:center; gap:10px;">
+                <button class="desktop-secondary" id="refreshQrInsideBtn">Refresh QR</button>
+                <button class="desktop-secondary" id="hideQrInsideBtn">Hide QR</button>
+              </div>
             </div>
             <div id="regStatusResult" style="margin-top: 8px; font-size: 12px; color: var(--d-muted);" aria-live="polite"></div>
           </div>
@@ -460,13 +465,6 @@
         p.classList.toggle("active", p.id === `pane-${pane}`);
       });
       if (pane === "settings") loadPersonalization();
-      if (pane === "devices") {
-        window.beruApi.ensurePairingQr(document.getElementById("hubUrlInput").value.trim()).then((res) => {
-          if (res && !res.ok && res.error) {
-            setStatusNote("regStatusResult", `QR ready once Hub reachable: ${res.error}`, "warn");
-          }
-        });
-      }
     }
 
     navButtons.forEach((btn, idx) => {
@@ -539,6 +537,7 @@
       document.getElementById("registeredSection").style.display = state.isRegistered ? "flex" : "none";
       document.getElementById("registeredSection").style.flexDirection = "column";
 
+      const genPairBtnEl = document.getElementById("genPairBtn");
       if (state.pairingCode) {
         document.getElementById("pairingCodeBox").style.display = "block";
         document.getElementById("displayPairCode").innerText = state.pairingCode;
@@ -547,8 +546,10 @@
           qr.src = state.pairingQrDataUrl;
           qr.style.display = "inline-block";
         }
+        if (genPairBtnEl) genPairBtnEl.innerText = "Hide Pairing QR";
       } else {
         document.getElementById("pairingCodeBox").style.display = "none";
+        if (genPairBtnEl) genPairBtnEl.innerText = "Pair a new device";
       }
 
       // Orb
@@ -937,16 +938,31 @@
       if (e.key === "Enter") document.getElementById("pairCodeBtn").click();
     });
 
-    document.getElementById("genPairBtn").addEventListener("click", async () => {
-      const btn = document.getElementById("genPairBtn");
+    async function openFreshPairingQr(triggerBtn) {
       const rawUrl = hubUrlInputEl.value.trim();
       setStatusNote("regStatusResult", "Generating pairing QR...", "warn");
-      const res = await withBusyBtn(btn, "Refreshing...", () => window.beruApi.generatePairingCode(rawUrl));
+      const res = await withBusyBtn(triggerBtn, "Generating...", () => window.beruApi.generatePairingCode(rawUrl));
       if (res.ok) {
         setStatusNote("regStatusResult", "Pairing QR active for 60s.", "ok");
       } else {
         setStatusNote("regStatusResult", `Could not generate pairing QR: ${res.error || "Unknown error"}`, "error");
       }
+    }
+
+    document.getElementById("genPairBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("genPairBtn");
+      if (state.pairingCode) {
+        await window.beruApi.clearPairingQr();
+        setStatusNote("regStatusResult", "", "muted");
+        return;
+      }
+      await openFreshPairingQr(btn);
+    });
+    document.getElementById("pairQrUnregBtn").addEventListener("click", () => openFreshPairingQr(document.getElementById("pairQrUnregBtn")));
+    document.getElementById("refreshQrInsideBtn").addEventListener("click", () => openFreshPairingQr(document.getElementById("refreshQrInsideBtn")));
+    document.getElementById("hideQrInsideBtn").addEventListener("click", async () => {
+      await window.beruApi.clearPairingQr();
+      setStatusNote("regStatusResult", "", "muted");
     });
 
     document.getElementById("resetAuthBtn").addEventListener("click", async () => {

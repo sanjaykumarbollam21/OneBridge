@@ -227,6 +227,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
   String _notifFilter = 'all';
   bool _shareNotifications = true;
   bool _fileAccessEnabled = true;
+  bool _isRefreshing = false;
 
   BeruStrings get _strings => BeruStrings(widget.localeCode);
 
@@ -1215,6 +1216,21 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }
   }
 
+  Future<void> _refreshAll() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      if (_connectionStatus != 'connected' && _deviceToken.isNotEmpty) {
+        _connectWebSocket();
+      }
+      await _fetchAlertsAndQuota()
+          .timeout(const Duration(seconds: 5), onTimeout: () {});
+      await Future.delayed(const Duration(milliseconds: 350));
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   void _addActivity(String title, String detail) {
     setState(() {
       _recentActivity.insert(0, {'title': title, 'detail': detail});
@@ -1311,7 +1327,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           ),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.only(right: 2),
               child: Chip(
                 backgroundColor: palette.surface,
                 side: BorderSide(color: palette.border),
@@ -1329,6 +1345,21 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ),
             ),
+            if (_isRefreshing)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: BeruEmberSpinner(size: 18),
+                ),
+              )
+            else
+              IconButton(
+                icon: Icon(Icons.refresh_rounded, color: palette.textPrimary),
+                tooltip: 'Refresh',
+                onPressed: _refreshAll,
+              ),
             IconButton(
               icon: Icon(
                 Icons.notifications_none_rounded,
@@ -1351,6 +1382,16 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
             const SizedBox(width: 4),
           ],
+          bottom: _isRefreshing
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(2),
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    color: palette.accent,
+                    backgroundColor: palette.elevated,
+                  ),
+                )
+              : null,
         ),
         body: IndexedStack(
           index: _tabIndex,
@@ -1397,8 +1438,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
           colors: [palette.accent.withValues(alpha: 0.12), palette.canvas],
         ),
       ),
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(18, 10, 18, bottomPad),
+      child: RefreshIndicator(
+        color: palette.accent,
+        backgroundColor: palette.surface,
+        onRefresh: _refreshAll,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(18, 10, 18, bottomPad),
         children: [
           if (_connectionStatus == 'reconnecting') const BeruPullRefresh(),
           if (_activeCall != null) _buildIncomingCallBanner(palette),
@@ -1652,7 +1698,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
               onTap: _pickAndUploadFileToPc,
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1671,8 +1718,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   Widget _buildFilesTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
+    return RefreshIndicator(
+      color: palette.accent,
+      backgroundColor: palette.surface,
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
         Text('Local transfer',
             style: TextStyle(fontSize: 11, color: palette.textSecondary)),
@@ -1790,7 +1842,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1804,8 +1857,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
     final pcTitle =
         pcOnline ? (pcDevice['name'] ?? 'Windows PC').toString() : 'Windows PC';
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
+    return RefreshIndicator(
+      color: palette.accent,
+      backgroundColor: palette.surface,
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
         Text('Local network',
             style: TextStyle(fontSize: 11, color: palette.textSecondary)),
@@ -2025,7 +2083,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
           );
         }),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2138,8 +2197,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
         ? _notifications.where((n) => n['can_reply'] == true).toList()
         : _notifications;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
+    return RefreshIndicator(
+      color: palette.accent,
+      backgroundColor: palette.surface,
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
         if (_activeCall != null) _buildIncomingCallBanner(palette),
         Text('OneBridge bridge',
@@ -2283,7 +2347,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
           );
         }),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2423,8 +2488,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   Widget _buildSettingsTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
+    return RefreshIndicator(
+      color: palette.accent,
+      backgroundColor: palette.surface,
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2669,7 +2739,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ],
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }

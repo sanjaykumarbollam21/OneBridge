@@ -364,4 +364,13 @@ void main() {
 
     expect(result, 'WB6K2T');
   });
+
+  test('BeruTheme configures subtle warm dividers', () {
+    final lightDivider = BeruTheme.light().dividerTheme;
+    final darkDivider = BeruTheme.dark().dividerTheme;
+    expect(lightDivider.thickness, 0.75);
+    expect(darkDivider.thickness, 0.75);
+    expect(lightDivider.color, isNotNull);
+    expect(darkDivider.color, isNotNull);
+  });
 }

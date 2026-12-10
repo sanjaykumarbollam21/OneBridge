@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("beruApi", {
   registerFirstDevice: (hubUrl) => ipcRenderer.invoke("beru:register-first-device", hubUrl),
   ensurePairingQr: (hubUrl) => ipcRenderer.invoke("beru:ensure-pairing-qr", hubUrl),
   generatePairingCode: (hubUrl) => ipcRenderer.invoke("beru:generate-pairing-code", hubUrl),
+  clearPairingQr: () => ipcRenderer.invoke("beru:clear-pairing-qr"),
   pairWithCode: (code, hubUrl) => ipcRenderer.invoke("beru:pair-with-code", { code, hubUrl }),
   revokeDevice: (deviceId) => ipcRenderer.invoke("beru:revoke-device", deviceId),
   resetAuth: () => ipcRenderer.invoke("beru:reset-auth"),

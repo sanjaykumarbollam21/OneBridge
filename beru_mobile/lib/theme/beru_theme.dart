@@ -174,6 +174,7 @@ class BeruTheme {
             error: p.terracotta,
             onError: p.canvas,
             outline: p.border,
+            outlineVariant: p.border.withValues(alpha: 0.45),
           )
         : ColorScheme.light(
             primary: p.saddle,
@@ -185,6 +186,7 @@ class BeruTheme {
             error: p.terracotta,
             onError: p.surface,
             outline: p.border,
+            outlineVariant: p.border.withValues(alpha: 0.55),
           );
 
     return ThemeData(
@@ -192,6 +194,12 @@ class BeruTheme {
       brightness: p.isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: p.canvas,
       colorScheme: scheme,
+      dividerColor: p.border.withValues(alpha: p.isDark ? 0.4 : 0.55),
+      dividerTheme: DividerThemeData(
+        color: p.border.withValues(alpha: p.isDark ? 0.4 : 0.55),
+        thickness: 0.75,
+        space: 1,
+      ),
       cardTheme: CardThemeData(
         color: p.surface,
         elevation: 0,

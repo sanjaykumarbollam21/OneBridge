@@ -546,7 +546,7 @@ function stopDesktopSessionPoll() {
   }
 }
 
-async function generateAndStorePairingQr(hubUrlArg, autoRefresh = true) {
+async function generateAndStorePairingQr(hubUrlArg, autoRefresh = false) {
   const token = loadToken();
   const targetHub = normalizeHubUrl(hubUrlArg, appState.hubUrl || "http://127.0.0.1:8000");
   if (!targetHub) {
@@ -636,7 +636,6 @@ async function generateAndStorePairingQr(hubUrlArg, autoRefresh = true) {
         addActivity("Device Paired", `Paired ${getLocalDeviceName()} via phone QR scan`);
         pushStateToRenderer();
         connectWebSocket();
-        generateAndStorePairingQr(appState.hubUrl, true);
       } else if (!poll.ok && poll.expired) {
         stopDesktopSessionPoll();
       }
@@ -658,7 +657,6 @@ ipcMain.handle("beru:set-hub-url", (event, url) => {
   if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
   pushStateToRenderer();
   if (appState.isRegistered) connectWebSocket();
-  generateAndStorePairingQr(clean, true);
   return { ok: true, hubUrl: clean };
 });
 
@@ -668,7 +666,6 @@ ipcMain.handle("beru:test-hub-health", async (event, url) => {
     appState.hubUrl = result.hubUrl;
     if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
     pushStateToRenderer();
-    generateAndStorePairingQr(result.hubUrl, true);
   }
   return result;
 });
@@ -691,7 +688,6 @@ ipcMain.handle("beru:register-first-device", async (event, hubUrlArg) => {
   addActivity("Device Registered", `Registered ${getLocalDeviceName()}`);
   pushStateToRenderer();
   connectWebSocket();
-  await generateAndStorePairingQr(result.hubUrl, true);
   return { ok: true, hubUrl: result.hubUrl, deviceId: result.device_id };
 });
 
@@ -699,11 +695,19 @@ ipcMain.handle("beru:ensure-pairing-qr", async (event, hubUrlArg) => {
   if (appState.pairingCode && appState.pairingQrDataUrl) {
     return { ok: true, code: appState.pairingCode, qr: appState.pairingQrDataUrl };
   }
-  return generateAndStorePairingQr(hubUrlArg || appState.hubUrl, true);
+  return generateAndStorePairingQr(hubUrlArg || appState.hubUrl, false);
 });
 
 ipcMain.handle("beru:generate-pairing-code", async (event, hubUrlArg) => {
-  return generateAndStorePairingQr(hubUrlArg || appState.hubUrl, true);
+  return generateAndStorePairingQr(hubUrlArg || appState.hubUrl, false);
+});
+
+ipcMain.handle("beru:clear-pairing-qr", () => {
+  stopDesktopSessionPoll();
+  if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
+  clearPairingState();
+  pushStateToRenderer();
+  return { ok: true };
 });
 
 ipcMain.handle("beru:pair-with-code", async (event, payload) => {
@@ -727,7 +731,6 @@ ipcMain.handle("beru:pair-with-code", async (event, payload) => {
   addActivity("Device Paired", `Paired ${getLocalDeviceName()}`);
   pushStateToRenderer();
   connectWebSocket();
-  await generateAndStorePairingQr(result.hubUrl, true);
   return { ok: true, hubUrl: result.hubUrl, deviceId: result.device_id };
 });
 
@@ -749,11 +752,11 @@ ipcMain.handle("beru:revoke-device", async (event, deviceId) => {
 
 ipcMain.handle("beru:reset-auth", () => {
   stopDesktopSessionPoll();
+  if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
   if (wsClient) {
     try { wsClient.close(); } catch (_) {}
   }
   clearToken(false);
-  generateAndStorePairingQr(appState.hubUrl, true);
   return { ok: true };
 });
 
@@ -1080,7 +1083,6 @@ app.whenReady().then(() => {
   if (appState.isRegistered && appState.hubUrl) {
     connectWebSocket();
   }
-  generateAndStorePairingQr(appState.hubUrl || "http://127.0.0.1:8000", true);
 });
 
 app.on("will-quit", () => {
