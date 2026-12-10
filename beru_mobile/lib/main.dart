@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:beru_mobile/clipboard/clipboard_action.dart';
+import 'package:beru_mobile/files/send_files_screen.dart';
 import 'package:beru_mobile/files/transfer_client.dart';
 import 'package:beru_mobile/handover/handover_client.dart';
 import 'package:beru_mobile/l10n/beru_localizations.dart';
@@ -743,49 +744,79 @@ class _BeruHomePageState extends State<BeruHomePage> {
       return;
     }
     final pickedPath = await _nativeBridge.pickFilePath();
-    if (pickedPath == null || pickedPath.isEmpty) return;
+    if (pickedPath == null || pickedPath.isEmpty || !mounted) return;
     final file = File(pickedPath);
     final fileName =
         file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : 'file';
-    try {
-      setState(() {
-        _recentTransfers.insert(0, {
-          'name': fileName,
-          'status': 'Sending',
-          'detail': 'Uploading to Windows PC...',
-        });
+
+    final pcDevice = _onlineDevices.firstWhere(
+      (d) => d['platform'] == 'windows',
+      orElse: () => <String, dynamic>{},
+    );
+    final pcOnline = pcDevice.isNotEmpty;
+    final pcName =
+        pcOnline ? (pcDevice['name'] ?? 'Windows PC').toString() : 'Windows PC';
+
+    setState(() {
+      _recentTransfers.insert(0, {
+        'name': fileName,
+        'status': 'Sending',
+        'detail': 'Uploading to $pcName...',
       });
-      final transferClient = MobileTransferClient(
-        hubBaseUrl: _hubUrl,
-        deviceToken: _deviceToken,
-      );
-      await transferClient.uploadFile(file: file, toDevice: 'windows');
-      if (!mounted) return;
-      setState(() {
-        if (_recentTransfers.isNotEmpty &&
-            _recentTransfers.first['name'] == fileName) {
-          _recentTransfers[0] = {
-            'name': fileName,
-            'status': 'Sent',
-            'detail': 'To Windows PC · Verified',
-          };
-        }
-      });
-      _addActivity('File Sent', '$fileName sent to Windows PC');
-      _showSnack('Sent $fileName to PC');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        if (_recentTransfers.isNotEmpty &&
-            _recentTransfers.first['name'] == fileName) {
-          _recentTransfers[0] = {
-            'name': fileName,
-            'status': 'Failed',
-            'detail': e.toString(),
-          };
-        }
-      });
-      _showSnack('File transfer failed: $e');
+    });
+
+    final transferClient = MobileTransferClient(
+      hubBaseUrl: _hubUrl,
+      deviceToken: _deviceToken,
+    );
+
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SendFilesScreen(
+          targetDeviceName: pcName,
+          fileName: fileName,
+          pcOnline: pcOnline,
+          performUpload: (onProgress) async {
+            try {
+              await transferClient.uploadFile(
+                file: file,
+                toDevice: 'windows',
+                onProgress: onProgress,
+              );
+              if (!mounted) return;
+              setState(() {
+                if (_recentTransfers.isNotEmpty &&
+                    _recentTransfers.first['name'] == fileName) {
+                  _recentTransfers[0] = {
+                    'name': fileName,
+                    'status': 'Sent',
+                    'detail': 'To $pcName · Verified',
+                  };
+                }
+              });
+              _addActivity('File Sent', '$fileName sent to $pcName');
+            } catch (e) {
+              if (mounted) {
+                setState(() {
+                  if (_recentTransfers.isNotEmpty &&
+                      _recentTransfers.first['name'] == fileName) {
+                    _recentTransfers[0] = {
+                      'name': fileName,
+                      'status': 'Failed',
+                      'detail': e.toString(),
+                    };
+                  }
+                });
+              }
+              rethrow;
+            }
+          },
+        ),
+      ),
+    );
+    if (ok == true && mounted) {
+      _showSnack('Sent $fileName to $pcName');
     }
   }
 

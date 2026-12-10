@@ -18,12 +18,26 @@ class MobileTransferClient {
     this.downloadDirectory = "/storage/emulated/0/Download/Beru",
   });
 
-  /// Uploads a file in chunks to Beru Hub
+  String _deriveMime(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.mp4')) return 'video/mp4';
+    if (lower.endsWith('.zip')) return 'application/zip';
+    return 'application/octet-stream';
+  }
+
+  /// Uploads a file in chunks to Hub
   Future<String> uploadFile({
     required File file,
     required String toDevice,
     String? mimeType,
+    void Function(double progress)? onProgress,
   }) async {
+    onProgress?.call(0.0);
     final bytes = await file.readAsBytes();
     final fileSize = bytes.length;
     final sha256Hash = sha256.convert(bytes).toString();
@@ -43,7 +57,7 @@ class MobileTransferClient {
         "name": fileName,
         "size": fileSize,
         "sha256": sha256Hash,
-        "mime": mimeType ?? "application/octet-stream",
+        "mime": mimeType ?? _deriveMime(fileName),
       }),
     );
 
@@ -56,6 +70,7 @@ class MobileTransferClient {
     final int chunkSize = (startData["chunk_size"] as num).toInt();
     final String uploadToken = startData["upload_token"];
     final int totalChunks = (startData["total_chunks"] as num).toInt();
+    onProgress?.call(0.05);
 
     // 2. Upload each chunk
     for (int i = 0; i < totalChunks; i++) {
@@ -76,6 +91,7 @@ class MobileTransferClient {
       if (chunkRes.statusCode != 200) {
         throw Exception("Chunk $i upload failed: ${chunkRes.body}");
       }
+      onProgress?.call((i + 1) / totalChunks);
     }
 
     return transferId;

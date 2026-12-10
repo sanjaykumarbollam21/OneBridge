@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:beru_mobile/files/send_files_screen.dart';
 import 'package:beru_mobile/l10n/beru_localizations.dart';
 import 'package:beru_mobile/main.dart';
 import 'package:beru_mobile/screens/onboarding_screen.dart';
@@ -406,5 +408,38 @@ void main() {
     expect(find.text('Nearby devices'), findsNothing);
     expect(find.text('Call logs'), findsNothing);
     expect(find.text('All files access'), findsNothing);
+  });
+
+  testWidgets('SendFilesScreen shows Phone Link preparing -> sent stages and help',
+      (WidgetTester tester) async {
+    final completer = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.light(),
+        home: SendFilesScreen(
+          targetDeviceName: 'SanjayKumar (PC)',
+          fileName: 'photo.jpg',
+          pcOnline: true,
+          performUpload: (onProgress) async {
+            onProgress(0.0);
+            await completer.future;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Send files'), findsOneWidget);
+    expect(find.text('My devices'), findsOneWidget);
+    expect(find.text('SanjayKumar (PC)'), findsOneWidget);
+    expect(find.text('Preparing to send...'), findsOneWidget);
+    expect(find.text("Can't find your device?"), findsOneWidget);
+    expect(find.text('More about file sharing'), findsOneWidget);
+
+    completer.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sent photo.jpg!'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
   });
 }
