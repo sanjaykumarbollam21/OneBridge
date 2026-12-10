@@ -15,7 +15,7 @@ This guide walks through deploying the OneBridge Hub, setting up TLS termination
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/sanjaykumarbollam21/Beru.git
+   git clone https://github.com/sanjaykumarbollam21/OneBridge.git
    cd deploy
    ```
 

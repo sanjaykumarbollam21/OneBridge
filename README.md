@@ -2,7 +2,7 @@
 
 > The private, local-first alternative to Phone Link / Samsung Flow / Asus GlideX, with a bounded voice-first agentic assistant bridging Android mobile and Windows PC through an on-premises FastAPI Hub. *(Formerly built as "Beru"; `BERU_*` environment variable aliases and legacy `beru.db` / `beru_auth.enc` files remain migrated/supported until v1.1.)*
 
-[![CI](https://github.com/sanjaykumarbollam21/Beru/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjaykumarbollam21/Beru/actions/workflows/ci.yml)
+[![CI](https://github.com/sanjaykumarbollam21/OneBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjaykumarbollam21/OneBridge/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Flutter 3.x](https://img.shields.io/badge/flutter-3.x-blue.svg)](https://flutter.dev/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
