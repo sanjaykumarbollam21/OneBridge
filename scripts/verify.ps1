@@ -90,10 +90,14 @@ try {
 }
 
 if (-not $SkipAndroidGradle) {
+    $appResultsDir = Join-Path $RepoRoot "beru_mobile\build\app\test-results\testDebugUnitTest\binary"
+    if (Test-Path $appResultsDir) {
+        cmd /c "rmdir /s /q `"$appResultsDir`"" | Out-Null
+    }
     Push-Location (Join-Path $RepoRoot "beru_mobile\android")
     try {
-        & .\gradlew.bat testDebugUnitTest --no-daemon
-        Assert-ExitZero "Android JUnit testDebugUnitTest"
+        & .\gradlew.bat :app:testDebugUnitTest --no-daemon
+        Assert-ExitZero "Android JUnit :app:testDebugUnitTest"
     } finally {
         Pop-Location
     }

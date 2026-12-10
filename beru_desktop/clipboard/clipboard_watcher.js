@@ -9,7 +9,10 @@ let clipboard = {
   writeText: () => {}
 };
 try {
-  ({ clipboard } = require("electron"));
+  const electronMod = require("electron");
+  if (electronMod && typeof electronMod === "object" && electronMod.clipboard) {
+    clipboard = electronMod.clipboard;
+  }
 } catch (_) {}
 const crypto = require("crypto");
 

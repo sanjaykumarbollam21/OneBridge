@@ -3,12 +3,13 @@
  * Handles handover_request notifications, auto-accept setting, and context resumption.
  */
 
-let shell = null;
+let shell = { openExternal: async () => {} };
 try {
-  ({ shell } = require("electron"));
-} catch (_) {
-  shell = { openExternal: async () => {} };
-}
+  const electronMod = require("electron");
+  if (electronMod && typeof electronMod === "object" && electronMod.shell) {
+    shell = electronMod.shell;
+  }
+} catch (_) {}
 
 class DesktopHandoverClient {
   constructor(wsClient, deviceId, autoAccept = true) {

@@ -5,7 +5,10 @@
 
 let electronGlobalShortcut = null;
 try {
-  ({ globalShortcut: electronGlobalShortcut } = require("electron"));
+  const electronMod = require("electron");
+  if (electronMod && typeof electronMod === "object" && electronMod.globalShortcut) {
+    electronGlobalShortcut = electronMod.globalShortcut;
+  }
 } catch (_) {
   electronGlobalShortcut = null;
 }
