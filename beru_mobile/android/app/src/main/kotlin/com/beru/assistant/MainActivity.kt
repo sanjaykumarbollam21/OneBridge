@@ -34,12 +34,12 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         callMonitor = BeruCallMonitor(this).also { it.start() }
         audioEngine = BeruAudioEngine(this)
-        handleTapToTalkIntent(intent)
+        handleLaunchIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleTapToTalkIntent(intent)
+        handleLaunchIntent(intent)
     }
 
     override fun onDestroy() {
@@ -48,9 +48,13 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private fun handleTapToTalkIntent(intent: Intent?) {
+    private fun handleLaunchIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("tap_to_talk", false) == true) {
             BeruNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "intent"))
+        }
+        val openTab = intent?.getStringExtra("open_tab")
+        if (!openTab.isNullOrBlank()) {
+            BeruNativeBridge.emitEvent("open_tab", mapOf("tab" to openTab))
         }
     }
 
@@ -108,10 +112,23 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "startForegroundService" -> {
+                        val peerName = call.argument<String>("peer_name")
+                        val connected = call.argument<Boolean>("connected") ?: true
                         val svc = Intent(this, BeruForegroundService::class.java).apply {
                             action = BeruForegroundService.ACTION_START
+                            putExtra(BeruForegroundService.EXTRA_CONNECTED, connected)
+                            if (peerName != null) {
+                                putExtra(BeruForegroundService.EXTRA_PEER_NAME, peerName)
+                            }
                         }
                         ContextCompat.startForegroundService(this, svc)
+                        result.success(true)
+                    }
+                    "stopForegroundService" -> {
+                        val svc = Intent(this, BeruForegroundService::class.java).apply {
+                            action = BeruForegroundService.ACTION_STOP
+                        }
+                        startService(svc)
                         result.success(true)
                     }
                     "replyToNotification" -> {

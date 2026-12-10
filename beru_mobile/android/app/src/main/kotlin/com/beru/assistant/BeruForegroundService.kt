@@ -16,9 +16,35 @@ class BeruForegroundService : Service() {
         const val ACTION_STOP = "com.beru.action.STOP"
         const val ACTION_RESTART_LISTENING = "com.beru.action.RESTART_LISTENING"
         const val ACTION_TAP_TO_TALK = "com.beru.action.TAP_TO_TALK"
+        const val ACTION_MANAGE = "com.beru.action.MANAGE"
+        const val ACTION_DISCONNECT = "com.beru.action.DISCONNECT"
+        const val EXTRA_PEER_NAME = "peer_name"
+        const val EXTRA_CONNECTED = "connected"
+
+        fun formatStatusNotification(
+            listening: Boolean,
+            connected: Boolean,
+            peerName: String?
+        ): Pair<String, String> {
+            if (listening) {
+                return "OneBridge is listening." to "Speak your command now."
+            }
+            if (!connected) {
+                return "Connecting to OneBridge..." to "Waiting for Hub connection."
+            }
+            val cleanPeer = peerName?.trim().orEmpty()
+            return if (cleanPeer.isNotEmpty()) {
+                "Your devices are connected." to "Connected to $cleanPeer."
+            } else {
+                "Connected to OneBridge Hub." to "Tap Manage to view devices."
+            }
+        }
     }
 
     private var isListening: Boolean = false
+    private var isHubConnected: Boolean = true
+    private var connectedPeerName: String? = null
+    private var connectedSinceMs: Long = System.currentTimeMillis()
 
     override fun onCreate() {
         super.onCreate()
@@ -29,10 +55,25 @@ class BeruForegroundService : Service() {
         val action = intent?.action ?: ACTION_START
 
         when (action) {
-            ACTION_STOP -> {
+            ACTION_STOP, ACTION_DISCONNECT -> {
                 isListening = false
+                isHubConnected = false
+                if (action == ACTION_DISCONNECT) {
+                    BeruNativeBridge.emitEvent("service_disconnect", emptyMap())
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_MANAGE -> {
+                BeruNativeBridge.emitEvent("open_tab", mapOf("tab" to "devices"))
+                val manageIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra("open_tab", "devices")
+                }
+                if (manageIntent != null) {
+                    startActivity(manageIntent)
+                }
             }
             ACTION_TAP_TO_TALK -> {
                 BeruNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "notification"))
@@ -50,6 +91,16 @@ class BeruForegroundService : Service() {
             }
             else -> {
                 isListening = false
+                if (intent?.hasExtra(EXTRA_CONNECTED) == true) {
+                    val nowConnected = intent.getBooleanExtra(EXTRA_CONNECTED, true)
+                    if (nowConnected && !isHubConnected) {
+                        connectedSinceMs = System.currentTimeMillis()
+                    }
+                    isHubConnected = nowConnected
+                }
+                if (intent?.hasExtra(EXTRA_PEER_NAME) == true) {
+                    connectedPeerName = intent.getStringExtra(EXTRA_PEER_NAME)
+                }
                 startStickyForeground(false)
             }
         }
@@ -80,10 +131,10 @@ class BeruForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "OneBridge Assistant Background Service",
+                "Link to OneBridge",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps OneBridge connected to the hub with Tap to Talk access"
+                description = "Shows device connection status with quick Manage and Disconnect actions"
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -100,25 +151,50 @@ class BeruForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val manageIntent = Intent(this, BeruForegroundService::class.java).apply {
+            action = ACTION_MANAGE
+        }
+        val managePendingIntent = PendingIntent.getService(
+            this,
+            1,
+            manageIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val disconnectIntent = Intent(this, BeruForegroundService::class.java).apply {
+            action = ACTION_DISCONNECT
+        }
+        val disconnectPendingIntent = PendingIntent.getService(
+            this,
+            2,
+            disconnectIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val talkIntent = Intent(this, BeruForegroundService::class.java).apply {
             action = ACTION_TAP_TO_TALK
         }
         val talkPendingIntent = PendingIntent.getService(
             this,
-            1,
+            3,
             talkIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (listening) "OneBridge is listening" else "OneBridge is connected"
-        val content = if (listening) "Speak your command now" else "Connected to Hub • Tap to Talk anytime"
+        val (title, content) = formatStatusNotification(listening, isHubConnected, connectedPeerName)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_onebridge_notif)
+            .setColor(0xFFB8733E.toInt())
+            .setWhen(connectedSinceMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
-            .addAction(android.R.drawable.ic_btn_speak_now, "Tap to Talk", talkPendingIntent)
+            .addAction(0, "Manage", managePendingIntent)
+            .addAction(0, "Disconnect", disconnectPendingIntent)
+            .addAction(0, "Tap to Talk", talkPendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

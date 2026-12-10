@@ -94,13 +94,23 @@ class BeruNativeBridgeService {
     await _permChannel.invokeMethod('openBatteryOptimizationSettings');
   }
 
-  Future<void> startForegroundService() async {
+  Future<void> startForegroundService({String? peerName, bool connected = true}) async {
     if (!_useAndroid) return;
     try {
-      await _nativeChannel.invokeMethod('startForegroundService');
+      await _nativeChannel.invokeMethod('startForegroundService', {
+        'connected': connected,
+        if (peerName != null) 'peer_name': peerName,
+      });
     } catch (e) {
       debugPrint('[NativeBridge] startForegroundService failed: $e');
     }
+  }
+
+  Future<void> stopForegroundService() async {
+    if (!_useAndroid) return;
+    try {
+      await _nativeChannel.invokeMethod('stopForegroundService');
+    } catch (_) {}
   }
 
   Future<bool> openUrl(String url) async {

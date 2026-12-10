@@ -17,9 +17,27 @@ class BeruNativeTest {
             BeruForegroundService.ACTION_STOP,
             BeruForegroundService.ACTION_RESTART_LISTENING,
             BeruForegroundService.ACTION_TAP_TO_TALK,
+            BeruForegroundService.ACTION_MANAGE,
+            BeruForegroundService.ACTION_DISCONNECT,
         )
-        assertEquals(4, actions.size)
+        assertEquals(6, actions.size)
         assertTrue(BeruForegroundService.NOTIFICATION_ID > 0)
+        assertEquals(
+            "Your devices are connected." to "Connected to SanjayKumar.",
+            BeruForegroundService.formatStatusNotification(
+                listening = false,
+                connected = true,
+                peerName = "SanjayKumar"
+            )
+        )
+        assertEquals(
+            "Connected to OneBridge Hub." to "Tap Manage to view devices.",
+            BeruForegroundService.formatStatusNotification(
+                listening = false,
+                connected = true,
+                peerName = null
+            )
+        )
     }
 
     @Test

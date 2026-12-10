@@ -426,6 +426,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _connectionStatus = _shouldReconnect ? 'reconnecting' : 'offline';
     });
     if (_shouldReconnect) {
+      _nativeBridge.startForegroundService(connected: false);
       _reconnectAttempts++;
       final base = (_reconnectAttempts < 5) ? (1 << _reconnectAttempts) : 16;
       final jitter = Random().nextInt(1000);
@@ -454,6 +455,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
               .map((e) => Map<String, dynamic>.from(e as Map))
               .toList();
           setState(() => _onlineDevices = list);
+          final pcPeer = list.firstWhere(
+            (d) => d['platform'] == 'windows',
+            orElse: () => <String, dynamic>{},
+          );
+          _nativeBridge.startForegroundService(
+            peerName: pcPeer.isNotEmpty ? pcPeer['name']?.toString() : null,
+            connected: _connectionStatus == 'connected',
+          );
           break;
         case 'notification_snapshot':
           final list = (msg['notifications'] as List? ?? [])
@@ -722,6 +731,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
     final evtType = event['event_type']?.toString();
     if (evtType == 'tap_to_talk') {
       _toggleVoiceOrb();
+      return;
+    }
+    if (evtType == 'open_tab') {
+      final tab = event['tab']?.toString();
+      if (mounted && tab == 'devices') {
+        setState(() => _tabIndex = 3);
+      }
+      return;
+    }
+    if (evtType == 'service_disconnect') {
+      _disconnectWebSocket();
+      _addActivity('Connection', 'Disconnected from notification');
       return;
     }
     if (_channel == null || _connectionStatus != 'connected') return;
