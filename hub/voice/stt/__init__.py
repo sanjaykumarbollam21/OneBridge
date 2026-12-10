@@ -1,5 +1,7 @@
 import logging
 
+from hub.config import settings
+from hub.voice.stt.assemblyai_stt import AssemblyAISTTProvider
 from hub.voice.stt.base import MockSTTProvider, STTProvider
 from hub.voice.stt.groq_stt import GroqSTTProvider
 from hub.voice.stt.local_whisper import LocalWhisperSTTProvider
@@ -13,7 +15,23 @@ class STTOrchestrator:
     def get_providers(self) -> list[STTProvider]:
         if self.mock_provider is not None:
             return [self.mock_provider]
-        return [GroqSTTProvider(), LocalWhisperSTTProvider()]
+
+        preferred = (settings.DEFAULT_STT_PROVIDER or "groq").strip().lower()
+        has_assemblyai = bool(settings.ASSEMBLYAI_API_KEY)
+
+        if preferred == "assemblyai":
+            return [AssemblyAISTTProvider(), GroqSTTProvider(), LocalWhisperSTTProvider()]
+        if preferred in ("local", "local_whisper", "whisper"):
+            providers: list[STTProvider] = [LocalWhisperSTTProvider(), GroqSTTProvider()]
+            if has_assemblyai:
+                providers.append(AssemblyAISTTProvider())
+            return providers
+
+        providers = [GroqSTTProvider()]
+        if has_assemblyai:
+            providers.append(AssemblyAISTTProvider())
+        providers.append(LocalWhisperSTTProvider())
+        return providers
 
     async def transcribe_with_fallback(
         self,
@@ -54,6 +72,7 @@ class STTOrchestrator:
 stt_orchestrator = STTOrchestrator()
 
 __all__ = [
+    "AssemblyAISTTProvider",
     "GroqSTTProvider",
     "LocalWhisperSTTProvider",
     "MockSTTProvider",

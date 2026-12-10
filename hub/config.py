@@ -22,6 +22,7 @@ LEGACY_ENV_ALIASES: tuple[tuple[str, str], ...] = (
     ("BERU_TRANSFER_STORAGE_DIR", "ONEBRIDGE_TRANSFER_STORAGE_DIR"),
     ("BERU_TRANSFER_ENCRYPTION_KEY", "ONEBRIDGE_TRANSFER_ENCRYPTION_KEY"),
     ("BERU_GROQ_API_KEY", "ONEBRIDGE_GROQ_API_KEY"),
+    ("BERU_ASSEMBLYAI_API_KEY", "ONEBRIDGE_ASSEMBLYAI_API_KEY"),
     ("BERU_GEMINI_API_KEY", "ONEBRIDGE_GEMINI_API_KEY"),
     ("BERU_OLLAMA_BASE_URL", "ONEBRIDGE_OLLAMA_BASE_URL"),
     ("BERU_BACKUP_DIR", "ONEBRIDGE_BACKUP_DIR"),
@@ -99,8 +100,9 @@ class Settings(BaseSettings):
     SCORE_WEIGHT_CONTEXT: float = 0.25
     CONTEXT_INJECTION_MAX_CHARS: int = 1000  # ~250-300 tokens
 
-    # LLM Provider keys & endpoints
+    # LLM & Cloud STT Provider keys & endpoints
     GROQ_API_KEY: str = Field(default="", validation_alias=_env_alias("GROQ_API_KEY"))
+    ASSEMBLYAI_API_KEY: str = Field(default="", validation_alias=_env_alias("ASSEMBLYAI_API_KEY"))
     GEMINI_API_KEY: str = Field(default="", validation_alias=_env_alias("GEMINI_API_KEY"))
     OLLAMA_BASE_URL: str = Field(default="http://localhost:11434", validation_alias=_env_alias("OLLAMA_BASE_URL"))
 

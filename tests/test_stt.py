@@ -1,10 +1,13 @@
 import io
+import json
 import wave
 
+import httpx
 import pytest
 
+from hub.config import settings
 from hub.voice.session import strip_wake_phrase
-from hub.voice.stt import stt_orchestrator
+from hub.voice.stt import AssemblyAISTTProvider, stt_orchestrator
 from hub.voice.stt.base import MockSTTProvider, STTProvider, pcm_to_wav_bytes
 
 
@@ -51,3 +54,58 @@ def test_strip_wake_phrase():
     assert strip_wake_phrase("Beru, turn on flashlight") == "turn on flashlight"
     assert strip_wake_phrase("Ok Beru set an alarm for 6 am") == "set an alarm for 6 am"
     assert strip_wake_phrase("lock my laptop") == "lock my laptop"
+
+
+@pytest.mark.asyncio
+async def test_assemblyai_stt_provider_missing_key():
+    provider = AssemblyAISTTProvider(api_key="")
+    with pytest.raises(ValueError, match="not configured"):
+        await provider.transcribe(b"\x00" * 3200)
+
+
+@pytest.mark.asyncio
+async def test_assemblyai_stt_provider_upload_and_poll():
+    poll_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal poll_calls
+        assert request.headers.get("authorization") == "test-aai-key"
+        if request.url.path == "/v2/upload":
+            assert request.content.startswith(b"RIFF")
+            return httpx.Response(200, json={"upload_url": "https://cdn.assemblyai.com/test.wav"})
+        if request.url.path == "/v2/transcript" and request.method == "POST":
+            body = json.loads(request.content.decode("utf-8"))
+            assert body["audio_url"] == "https://cdn.assemblyai.com/test.wav"
+            return httpx.Response(200, json={"id": "tr-123", "status": "queued"})
+        if request.url.path == "/v2/transcript/tr-123" and request.method == "GET":
+            poll_calls += 1
+            if poll_calls == 1:
+                return httpx.Response(200, json={"id": "tr-123", "status": "processing"})
+            return httpx.Response(200, json={"id": "tr-123", "status": "completed", "text": "  Open WhatsApp  "})
+        return httpx.Response(404)
+
+    provider = AssemblyAISTTProvider(
+        api_key="test-aai-key",
+        poll_interval_sec=0.0,
+        poll_timeout_sec=2.0,
+        transport=httpx.MockTransport(handler),
+    )
+    out = await provider.transcribe(b"\x00" * 3200)
+    assert out == "Open WhatsApp"
+    assert poll_calls == 2
+
+
+def test_stt_orchestrator_orders_assemblyai(monkeypatch):
+    monkeypatch.setattr(settings, "ASSEMBLYAI_API_KEY", "aai-key")
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "groq")
+    names_groq_first = [p.name for p in stt_orchestrator.get_providers()]
+    assert names_groq_first == ["groq", "assemblyai", "local_whisper"]
+
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "assemblyai")
+    names_aai_first = [p.name for p in stt_orchestrator.get_providers()]
+    assert names_aai_first == ["assemblyai", "groq", "local_whisper"]
+
+    monkeypatch.setattr(settings, "ASSEMBLYAI_API_KEY", "")
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "groq")
+    names_no_aai = [p.name for p in stt_orchestrator.get_providers()]
+    assert names_no_aai == ["groq", "local_whisper"]
