@@ -270,5 +270,72 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(sockClosedCount, 1);
   console.log("PASS: DesktopVoiceClient 403/error safety, AudioCapture lifecycle events & credential sync verified");
 
+  // Desktop registration_client URL normalization, timeouts, and error extraction
+  const regClient = require("../registration_client");
+  assert.strictEqual(regClient.normalizeHubUrl("192.168.88.10:8000/"), "http://192.168.88.10:8000");
+  assert.strictEqual(regClient.normalizeHubUrl(" https://hub.local/ "), "https://hub.local");
+  assert.strictEqual(regClient.normalizeHubUrl("not a url://bad"), "");
+
+  const regMissingUrl = await regClient.registerFirstDevice({ hubUrl: "", deviceName: "TestPC" });
+  assert.strictEqual(regMissingUrl.ok, false);
+  assert(regMissingUrl.error.includes("Hub URL"));
+
+  const regAlready = await regClient.registerFirstDevice({
+    hubUrl: "127.0.0.1:8000",
+    deviceName: "TestPC",
+    fetchFn: async (url) => {
+      assert.strictEqual(url, "http://127.0.0.1:8000/register-first-device");
+      return {
+        ok: false,
+        status: 400,
+        async text() { return JSON.stringify({ detail: "First device has already been registered for this user" }); }
+      };
+    }
+  });
+  assert.strictEqual(regAlready.ok, false);
+  assert.strictEqual(regAlready.error, "First device has already been registered for this user");
+
+  const regTimeout = await regClient.registerFirstDevice({
+    hubUrl: "http://127.0.0.1:8000",
+    deviceName: "TestPC",
+    fetchFn: async () => {
+      const err = new Error("Aborted");
+      err.name = "TimeoutError";
+      throw err;
+    }
+  });
+  assert.strictEqual(regTimeout.ok, false);
+  assert(regTimeout.error.includes("Timed out"));
+
+  const pairOk = await regClient.pairWithCode({
+    hubUrl: "127.0.0.1:8000",
+    code: " ab12cd ",
+    deviceName: "TestPC",
+    fetchFn: async (url, opts) => {
+      assert.strictEqual(url, "http://127.0.0.1:8000/pair/complete");
+      const parsedBody = JSON.parse(opts.body);
+      assert.strictEqual(parsedBody.code, "AB12CD");
+      return {
+        ok: true,
+        async json() { return { token: "tok-new", device_id: "dev-2", user_id: "u-1" }; }
+      };
+    }
+  });
+  assert.strictEqual(pairOk.ok, true);
+  assert.strictEqual(pairOk.token, "tok-new");
+  assert.strictEqual(pairOk.hubUrl, "http://127.0.0.1:8000");
+
+  const healthRefused = await regClient.testHubHealth({
+    hubUrl: "http://127.0.0.1:8000",
+    fetchFn: async () => {
+      const err = new Error("fetch failed");
+      err.cause = { code: "ECONNREFUSED" };
+      throw err;
+    }
+  });
+  assert.strictEqual(healthRefused.ok, false);
+  assert(healthRefused.error.includes("Connection refused"));
+  console.log("PASS: Desktop registration_client helpers verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

@@ -15,6 +15,13 @@ const QRCode = require("qrcode");
 
 const { DesktopLifecycleManager } = require("./updater");
 const { resolveHubUrlEnv } = require("./env_config");
+const {
+  normalizeHubUrl,
+  testHubHealth,
+  registerFirstDevice,
+  pairWithCode,
+  requestPairingCode
+} = require("./registration_client");
 const DesktopClipboardWatcher = require("./clipboard/clipboard_watcher");
 const DesktopHandoverClient = require("./handover/handover_client");
 const DesktopFileIndex = require("./files/file_index");
@@ -279,7 +286,8 @@ async function connectWebSocket() {
       headers: {
         "Authorization": `Bearer ${token}`,
         "Content-Type": "application/json"
-      }
+      },
+      signal: AbortSignal.timeout(5000)
     });
 
     if (!ticketRes.ok) {
@@ -529,62 +537,55 @@ function getLocalDeviceName() {
 ipcMain.handle("beru:get-state", () => buildRendererState());
 
 ipcMain.handle("beru:set-hub-url", (event, url) => {
-  appState.hubUrl = url.trim().replace(/\/+$/, "");
+  const clean = normalizeHubUrl(url);
+  if (!clean) {
+    return { ok: false, error: "Please enter a valid Hub URL (e.g. http://127.0.0.1:8000)." };
+  }
+  appState.hubUrl = clean;
   if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
   pushStateToRenderer();
   if (appState.isRegistered) connectWebSocket();
-  return { ok: true };
+  return { ok: true, hubUrl: clean };
 });
 
 ipcMain.handle("beru:test-hub-health", async (event, url) => {
-  const clean = (url || appState.hubUrl || "").trim().replace(/\/+$/, "");
-  try {
-    const res = await fetch(`${clean}/health`, { signal: AbortSignal.timeout(3000) });
-    if (res.ok) {
-      appState.hubUrl = clean;
-      if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
-      pushStateToRenderer();
-      return { ok: true, data: await res.json() };
-    }
-    return { ok: false, error: `HTTP ${res.status}` };
-  } catch (e) {
-    return { ok: false, error: e.message };
+  const result = await testHubHealth({ hubUrl: url, fallbackUrl: appState.hubUrl });
+  if (result.ok) {
+    appState.hubUrl = result.hubUrl;
+    if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
+    pushStateToRenderer();
   }
+  return result;
 });
 
-ipcMain.handle("beru:register-first-device", async () => {
-  if (!appState.hubUrl) return { ok: false, error: "Please enter a Hub URL first." };
-  try {
-    const res = await fetch(`${appState.hubUrl}/register-first-device`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        device_name: getLocalDeviceName(),
-        platform: "windows",
-        capabilities: WINDOWS_CAPABILITIES
-      })
-    });
-    if (!res.ok) throw new Error(await res.text());
-    const { token, device_id } = await res.json();
-    saveToken(token, device_id);
+ipcMain.handle("beru:register-first-device", async (event, hubUrlArg) => {
+  const result = await registerFirstDevice({
+    hubUrl: hubUrlArg,
+    fallbackUrl: appState.hubUrl,
+    deviceName: getLocalDeviceName(),
+    capabilities: WINDOWS_CAPABILITIES
+  });
+  if (!result.ok) {
+    addActivity("Registration Failed", result.error);
     pushStateToRenderer();
-    connectWebSocket();
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e.message };
+    return result;
   }
+  appState.hubUrl = result.hubUrl;
+  saveToken(result.token, result.device_id);
+  addActivity("Device Registered", `Registered ${getLocalDeviceName()}`);
+  pushStateToRenderer();
+  connectWebSocket();
+  return { ok: true, hubUrl: result.hubUrl, deviceId: result.device_id };
 });
 
 ipcMain.handle("beru:generate-pairing-code", async () => {
   const token = loadToken();
-  if (!token || !appState.hubUrl) return { ok: false, error: "Not registered or no Hub URL" };
+  const result = await requestPairingCode({ hubUrl: appState.hubUrl, token });
+  if (!result.ok) {
+    return result;
+  }
   try {
-    const res = await fetch(`${appState.hubUrl}/pair/start`, {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" }
-    });
-    if (!res.ok) throw new Error(await res.text());
-    const { code } = await res.json();
+    const code = result.code;
     appState.pairingCode = code;
     appState.pairingQrDataUrl = await QRCode.toDataURL(
       JSON.stringify({ code, hub_url: appState.hubUrl }),
@@ -602,28 +603,27 @@ ipcMain.handle("beru:generate-pairing-code", async () => {
   }
 });
 
-ipcMain.handle("beru:pair-with-code", async (event, code) => {
-  if (!appState.hubUrl) return { ok: false, error: "Please enter a Hub URL first." };
-  try {
-    const res = await fetch(`${appState.hubUrl}/pair/complete`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: code.trim(),
-        device_name: getLocalDeviceName(),
-        platform: "windows",
-        capabilities: WINDOWS_CAPABILITIES
-      })
-    });
-    if (!res.ok) throw new Error(await res.text());
-    const { token, device_id } = await res.json();
-    saveToken(token, device_id);
+ipcMain.handle("beru:pair-with-code", async (event, payload) => {
+  const code = typeof payload === "object" && payload !== null ? payload.code : payload;
+  const hubUrlArg = typeof payload === "object" && payload !== null ? payload.hubUrl : undefined;
+  const result = await pairWithCode({
+    hubUrl: hubUrlArg,
+    fallbackUrl: appState.hubUrl,
+    code,
+    deviceName: getLocalDeviceName(),
+    capabilities: WINDOWS_CAPABILITIES
+  });
+  if (!result.ok) {
+    addActivity("Pairing Failed", result.error);
     pushStateToRenderer();
-    connectWebSocket();
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e.message };
+    return result;
   }
+  appState.hubUrl = result.hubUrl;
+  saveToken(result.token, result.device_id);
+  addActivity("Device Paired", `Paired ${getLocalDeviceName()}`);
+  pushStateToRenderer();
+  connectWebSocket();
+  return { ok: true, hubUrl: result.hubUrl, deviceId: result.device_id };
 });
 
 ipcMain.handle("beru:revoke-device", async (event, deviceId) => {
@@ -632,7 +632,8 @@ ipcMain.handle("beru:revoke-device", async (event, deviceId) => {
   try {
     const res = await fetch(`${appState.hubUrl}/devices/${deviceId}`, {
       method: "DELETE",
-      headers: { "Authorization": `Bearer ${token}` }
+      headers: { "Authorization": `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000)
     });
     if (!res.ok) throw new Error(await res.text());
     return { ok: true };

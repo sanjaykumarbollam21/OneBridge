@@ -287,6 +287,7 @@
                 <div id="displayPairCode" class="pairing-code">------</div>
               </div>
             </div>
+            <div id="regStatusResult" style="margin-top: 8px; font-size: 12px; color: var(--d-muted);" aria-live="polite"></div>
           </div>
 
           <div class="card-block">
@@ -487,7 +488,9 @@
       document.getElementById("hotkeySubtitle").innerText = `Hotkey: ${state.hotkeyLabel || "Super+Alt+B"}`;
 
       const hubInput = document.getElementById("hubUrlInput");
-      if (state.hubUrl && !hubInput.value) hubInput.value = state.hubUrl;
+      if (!hubInput.dataset.dirty && !hubInput.value) {
+        hubInput.value = state.hubUrl || "http://127.0.0.1:8000";
+      }
 
       document.getElementById("revokedBanner").style.display = state.deviceRevoked ? "block" : "none";
       document.getElementById("unregisteredSection").style.display = state.isRegistered ? "none" : "flex";
@@ -790,22 +793,123 @@
     });
 
     // Device & Settings handlers
-    document.getElementById("saveHubBtn").addEventListener("click", () => {
-      const url = document.getElementById("hubUrlInput").value.trim();
-      if (url) window.beruApi.setHubUrl(url);
+    function setStatusNote(elId, msgText, tone = "muted") {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerText = msgText || "";
+      if (tone === "error") el.style.color = "var(--d-red)";
+      else if (tone === "ok") el.style.color = "var(--d-sage)";
+      else el.style.color = "var(--d-caramel)";
+    }
+
+    async function withBusyBtn(btn, busyLabel, fn) {
+      const original = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = busyLabel;
+      try {
+        return await fn();
+      } catch (err) {
+        return { ok: false, error: err && err.message ? err.message : "Unexpected error" };
+      } finally {
+        btn.disabled = false;
+        btn.innerText = original;
+      }
+    }
+
+    const hubUrlInputEl = document.getElementById("hubUrlInput");
+    hubUrlInputEl.addEventListener("input", () => { hubUrlInputEl.dataset.dirty = "1"; });
+
+    document.getElementById("saveHubBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("saveHubBtn");
+      const rawUrl = hubUrlInputEl.value.trim();
+      const res = await withBusyBtn(btn, "Saving...", () => window.beruApi.setHubUrl(rawUrl));
+      if (!res.ok) {
+        setStatusNote("healthResult", res.error || "Invalid Hub URL", "error");
+        return;
+      }
+      if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+      const health = await window.beruApi.testHubHealth(res.hubUrl || rawUrl);
+      if (health.ok) {
+        setStatusNote("healthResult", `Saved & reachable (${health.data.status}) at ${res.hubUrl}`, "ok");
+      } else {
+        setStatusNote("healthResult", `Saved URL (${res.hubUrl}), but Hub check failed: ${health.error}`, "error");
+      }
     });
+
+    hubUrlInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("saveHubBtn").click();
+    });
+
     document.getElementById("testHealthBtn").addEventListener("click", async () => {
-      const url = document.getElementById("hubUrlInput").value.trim();
-      const res = await window.beruApi.testHubHealth(url);
-      document.getElementById("healthResult").innerText = res.ok ? `Healthy (${res.data.status})` : `Unreachable: ${res.error}`;
+      const btn = document.getElementById("testHealthBtn");
+      const rawUrl = hubUrlInputEl.value.trim();
+      setStatusNote("healthResult", "Checking Hub...", "warn");
+      const res = await withBusyBtn(btn, "Testing...", () => window.beruApi.testHubHealth(rawUrl));
+      if (res.ok) {
+        if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+        setStatusNote("healthResult", `Healthy (${res.data.status}) at ${res.hubUrl || rawUrl}`, "ok");
+      } else {
+        setStatusNote("healthResult", `Unreachable: ${res.error}`, "error");
+      }
     });
-    document.getElementById("registerFirstBtn").addEventListener("click", () => window.beruApi.registerFirstDevice());
-    document.getElementById("pairCodeBtn").addEventListener("click", () => {
+
+    document.getElementById("registerFirstBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("registerFirstBtn");
+      const rawUrl = hubUrlInputEl.value.trim();
+      setStatusNote("regStatusResult", "Registering desktop device with Hub...", "warn");
+      const res = await withBusyBtn(btn, "Registering...", () => window.beruApi.registerFirstDevice(rawUrl));
+      if (res.ok) {
+        if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+        setStatusNote("regStatusResult", "Registered! Connecting to Hub...", "ok");
+      } else {
+        let errText = res.error || "Registration failed.";
+        if (errText.toLowerCase().includes("already been registered")) {
+          errText += " Open OneBridge on your paired phone -> Pair, and enter the 6-char code here.";
+        }
+        setStatusNote("regStatusResult", `Registration failed: ${errText}`, "error");
+      }
+    });
+
+    document.getElementById("pairCodeBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("pairCodeBtn");
       const code = document.getElementById("pairCodeInput").value.trim();
-      if (code) window.beruApi.pairWithCode(code);
+      const rawUrl = hubUrlInputEl.value.trim();
+      if (!code) {
+        setStatusNote("regStatusResult", "Enter the 6-character pairing code first.", "error");
+        return;
+      }
+      setStatusNote("regStatusResult", "Verifying pairing code...", "warn");
+      const res = await withBusyBtn(btn, "Pairing...", () => window.beruApi.pairWithCode(code, rawUrl));
+      if (res.ok) {
+        if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+        document.getElementById("pairCodeInput").value = "";
+        setStatusNote("regStatusResult", "Paired successfully! Connecting to Hub...", "ok");
+      } else {
+        setStatusNote("regStatusResult", `Pairing failed: ${res.error || "Unknown error"}`, "error");
+      }
     });
-    document.getElementById("genPairBtn").addEventListener("click", () => window.beruApi.generatePairingCode());
-    document.getElementById("resetAuthBtn").addEventListener("click", () => window.beruApi.resetAuth());
+
+    document.getElementById("pairCodeInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("pairCodeBtn").click();
+    });
+
+    document.getElementById("genPairBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("genPairBtn");
+      setStatusNote("regStatusResult", "Generating pairing code...", "warn");
+      const res = await withBusyBtn(btn, "Generating...", () => window.beruApi.generatePairingCode());
+      if (res.ok) {
+        setStatusNote("regStatusResult", "Pairing code active for 60s.", "ok");
+      } else {
+        setStatusNote("regStatusResult", `Could not generate pairing code: ${res.error || "Unknown error"}`, "error");
+      }
+    });
+
+    document.getElementById("resetAuthBtn").addEventListener("click", async () => {
+      const res = await window.beruApi.resetAuth();
+      if (res && res.ok) {
+        setStatusNote("regStatusResult", "Local credentials cleared. Register or enter a pairing code.", "warn");
+      }
+    });
     document.getElementById("rePairBtn").addEventListener("click", () => {
       window.beruApi.resetAuth();
       switchPane("devices");
