@@ -231,5 +231,29 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(resolveHubUrlEnv({}, (w) => envWarnings.push(w)), "");
   console.log("PASS: Stage 1C resolveHubUrlEnv alias & deprecation verified");
 
+  // DesktopVoiceClient credential sync, unregistered guard, and WS 403/error safety
+  const DesktopVoiceClient = require("../voice/voice_client");
+  const { EventEmitter } = require("events");
+  const voiceEvents = [];
+  const voiceClient = new DesktopVoiceClient("", "", audioCapture, ttsPlayer);
+  voiceClient.onEvent = (ev) => voiceEvents.push(ev);
+  await voiceClient.startSession();
+  assert.strictEqual(voiceEvents.length, 1);
+  assert.strictEqual(voiceEvents[0].code, "not_registered");
+  voiceClient.setCredentials("http://192.168.88.10:8000", "tok-123");
+  assert.strictEqual(voiceClient.hubUrl, "ws://192.168.88.10:8000");
+  assert.strictEqual(voiceClient.token, "tok-123");
+  const fakeSock = new EventEmitter();
+  fakeSock.readyState = 1;
+  fakeSock.send = () => {};
+  voiceClient.ws = fakeSock;
+  voiceClient._attachSocketHandlers(fakeSock);
+  fakeSock.emit("unexpected-response", {}, { statusCode: 403, resume() {} });
+  fakeSock.emit("error", new Error("Unexpected server response: 403"));
+  assert.strictEqual(voiceClient.inSession, false);
+  assert(voiceEvents.some((e) => e.code === "ws_rejected"));
+  assert(voiceEvents.some((e) => e.code === "ws_error"));
+  console.log("PASS: DesktopVoiceClient 403/error safety & credential sync verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

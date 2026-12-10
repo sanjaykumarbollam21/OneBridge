@@ -6,8 +6,8 @@ const WebSocket = require("ws");
 
 class DesktopVoiceClient {
   constructor(hubUrl, token, audioCapture, ttsPlayer) {
-    this.hubUrl = hubUrl.replace(/^http/, "ws");
-    this.token = token;
+    this.hubUrl = (hubUrl || "").replace(/^http/, "ws");
+    this.token = token || "";
     this.audioCapture = audioCapture;
     this.ttsPlayer = ttsPlayer;
     this.ws = null;
@@ -20,7 +20,30 @@ class DesktopVoiceClient {
     });
   }
 
+  setCredentials(hubUrl, token) {
+    if (hubUrl !== undefined) {
+      this.hubUrl = String(hubUrl || "").replace(/^http/, "ws");
+    }
+    if (token !== undefined) {
+      this.token = String(token || "");
+    }
+  }
+
+  _emitVoiceError(code, reasonText) {
+    this.inSession = false;
+    if (this.audioCapture) this.audioCapture.stop();
+    if (this.onEvent) {
+      this.onEvent({ type: "error", code, message: reasonText });
+    }
+  }
+
   async startSession(mode = "hotkey", tts = "client") {
+    if (!this.hubUrl || !this.token) {
+      console.warn("[VoiceClient] Cannot start voice session: device not registered.");
+      this._emitVoiceError("not_registered", "Pair or register this PC with your Hub first.");
+      return;
+    }
+
     let ticket = null;
     try {
       const httpUrl = this.hubUrl.replace(/^ws/, "http");
@@ -34,34 +57,65 @@ class DesktopVoiceClient {
       if (res.ok) {
         const data = await res.json();
         ticket = data.ticket;
+      } else {
+        console.error("[VoiceClient] Ticket request rejected:", res.status);
+        this._emitVoiceError("ticket_rejected", `Hub rejected voice ticket (${res.status}).`);
+        return;
       }
     } catch (e) {
       console.error("[VoiceClient] Failed to acquire ticket:", e && e.name ? e.name : "error");
+      this._emitVoiceError("ticket_failed", "Could not reach Hub for voice authentication.");
+      return;
     }
 
-    const wsUrl = ticket ? `${this.hubUrl}/voice?ticket=${ticket}` : `${this.hubUrl}/voice`;
-    this.ws = new WebSocket(wsUrl);
+    if (!ticket) {
+      this._emitVoiceError("ticket_missing", "Hub returned an empty voice ticket.");
+      return;
+    }
 
-    this.ws.on("open", () => {
+    const wsUrl = `${this.hubUrl}/voice?ticket=${ticket}`;
+    const socket = new WebSocket(wsUrl);
+    this.ws = socket;
+    this._attachSocketHandlers(socket, mode, tts);
+  }
+
+  _attachSocketHandlers(socket, mode = "hotkey", tts = "client") {
+    socket.on("open", () => {
       this.inSession = true;
       this.audioCapture.start();
-      this.ws.send(JSON.stringify({
+      socket.send(JSON.stringify({
         type: "voice_start",
         mode: mode,
         tts: tts
       }));
     });
 
-    this.ws.on("message", (data, isBinary) => {
+    socket.on("message", (data, isBinary) => {
       if (isBinary) {
         this.ttsPlayer.playAudioChunk(data);
       } else {
-        const msg = JSON.parse(data.toString());
-        this.handleControlMessage(msg);
+        try {
+          const parsed = JSON.parse(data.toString());
+          this.handleControlMessage(parsed);
+        } catch (err) {
+          console.error("[VoiceClient] Invalid control JSON:", err && err.name ? err.name : "parse_error");
+        }
       }
     });
 
-    this.ws.on("close", () => {
+    socket.on("unexpected-response", (_req, res) => {
+      const statusCode = res ? res.statusCode : 0;
+      console.error("[VoiceClient] Unexpected HTTP upgrade status:", statusCode);
+      if (res && typeof res.resume === "function") res.resume();
+      this._emitVoiceError("ws_rejected", `Voice connection rejected (HTTP ${statusCode}).`);
+    });
+
+    socket.on("error", (err) => {
+      console.error("[VoiceClient] WebSocket error:", err && err.code ? err.code : "ws_error");
+      this._emitVoiceError("ws_error", "Voice WebSocket connection error.");
+    });
+
+    socket.on("close", () => {
       this.inSession = false;
       this.audioCapture.stop();
     });

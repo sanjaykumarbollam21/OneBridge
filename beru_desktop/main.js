@@ -126,6 +126,7 @@ function saveToken(token, deviceId) {
     if (clipboardWatcher) clipboardWatcher.deviceId = deviceId;
     if (handoverClient) handoverClient.deviceId = deviceId;
     if (wakeClaimClient) wakeClaimClient.deviceId = deviceId;
+    if (voiceClient) voiceClient.setCredentials(appState.hubUrl, token);
   } catch (e) {
     console.error("[Main] Error saving token:", e);
   }
@@ -165,6 +166,7 @@ function clearToken(revoked = false) {
     appState.connectionStatus = "offline";
     if (clipboardWatcher) clipboardWatcher.deviceId = "";
     if (handoverClient) handoverClient.deviceId = "";
+    if (voiceClient) voiceClient.setCredentials(appState.hubUrl, "");
     if (reconnectTimer) clearTimeout(reconnectTimer);
     pushStateToRenderer();
   } catch (e) {
@@ -309,6 +311,17 @@ async function connectWebSocket() {
 
     wsClient.on("close", (code) => {
       if (code === 1008) {
+        clearToken(true);
+      } else {
+        handleWsDisconnect();
+      }
+    });
+
+    wsClient.on("unexpected-response", (_req, res) => {
+      const statusCode = res ? res.statusCode : 0;
+      console.error("[WS] Unexpected HTTP upgrade status:", statusCode);
+      if (res && typeof res.resume === "function") res.resume();
+      if (statusCode === 401 || statusCode === 403) {
         clearToken(true);
       } else {
         handleWsDisconnect();
@@ -515,6 +528,7 @@ ipcMain.handle("beru:get-state", () => buildRendererState());
 
 ipcMain.handle("beru:set-hub-url", (event, url) => {
   appState.hubUrl = url.trim().replace(/\/+$/, "");
+  if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
   pushStateToRenderer();
   if (appState.isRegistered) connectWebSocket();
   return { ok: true };
@@ -526,6 +540,7 @@ ipcMain.handle("beru:test-hub-health", async (event, url) => {
     const res = await fetch(`${clean}/health`, { signal: AbortSignal.timeout(3000) });
     if (res.ok) {
       appState.hubUrl = clean;
+      if (voiceClient) voiceClient.setCredentials(appState.hubUrl, loadToken() || "");
       pushStateToRenderer();
       return { ok: true, data: await res.json() };
     }
