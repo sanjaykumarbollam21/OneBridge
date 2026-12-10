@@ -16,6 +16,7 @@ import 'package:beru_mobile/widgets/beru_loaders.dart';
 import 'package:beru_mobile/widgets/beru_orb.dart';
 import 'package:beru_mobile/widgets/confirmation_card.dart';
 import 'package:beru_mobile/widgets/onebridge_brand.dart';
+import 'package:beru_mobile/widgets/pair_device_sheet.dart';
 
 void main() {
   setUp(() {
@@ -310,5 +311,55 @@ void main() {
     final rawCode = parseQrPairingPayload('  q1w2e3  ', 'http://192.168.88.10:8000/');
     expect(rawCode.code, 'Q1W2E3');
     expect(rawCode.hubUrl, 'http://192.168.88.10:8000');
+  });
+
+  testWidgets('PairDeviceSheet toggles QR viewfinder and manual code input',
+      (WidgetTester tester) async {
+    String? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showModalBottomSheet<String>(
+                    context: ctx,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => const PairDeviceSheet(
+                      scannerOverride: SizedBox.expand(),
+                    ),
+                  );
+                },
+                child: const Text('Open Scanner'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Scanner'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pair New Device'), findsOneWidget);
+    expect(find.byTooltip('Toggle flash'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+
+    await tester.tap(find.text('Having trouble? Enter pairing code'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PAIRING CODE'), findsOneWidget);
+    expect(find.text('Scan QR code instead'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'wb6k2t');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pair'), findsOneWidget);
+    await tester.tap(find.text('Pair'));
+    await tester.pumpAndSettle();
+
+    expect(result, 'WB6K2T');
   });
 }

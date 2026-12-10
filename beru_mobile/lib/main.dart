@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -28,6 +27,7 @@ import 'package:beru_mobile/widgets/beru_loaders.dart';
 import 'package:beru_mobile/widgets/beru_orb.dart';
 import 'package:beru_mobile/widgets/confirmation_card.dart';
 import 'package:beru_mobile/widgets/onebridge_brand.dart';
+import 'package:beru_mobile/widgets/pair_device_sheet.dart';
 
 class QrPairingPayload {
   final String code;
@@ -398,9 +398,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
   }
 
   Future<String?> _scanQr() async {
-    return Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const QrScannerScreen()),
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const PairDeviceSheet(),
     );
   }
 
@@ -2643,79 +2645,16 @@ class _BeruHomePageState extends State<BeruHomePage> {
   }
 }
 
-class QrScannerScreen extends StatefulWidget {
+class QrScannerScreen extends StatelessWidget {
   const QrScannerScreen({super.key});
-
-  @override
-  State<QrScannerScreen> createState() => _QrScannerScreenState();
-}
-
-class _QrScannerScreenState extends State<QrScannerScreen> {
-  final MobileScannerController _controller = MobileScannerController();
-  bool _handled = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Scan Desktop Pairing QR'),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              final ctrl = TextEditingController();
-              final entered = await showDialog<String>(
-                context: context,
-                builder: (dCtx) => AlertDialog(
-                  title: const Text('Enter Desktop Code'),
-                  content: TextField(
-                    controller: ctrl,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Code shown under Desktop QR',
-                      hintText: 'A1B2C3',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dCtx),
-                      child: const Text('Cancel'),
-                    ),
-                    ElevatedButton(
-                      onPressed: () =>
-                          Navigator.pop(dCtx, ctrl.text.trim().toUpperCase()),
-                      child: const Text('Pair'),
-                    ),
-                  ],
-                ),
-              );
-              ctrl.dispose();
-              if (entered != null && entered.isNotEmpty && context.mounted) {
-                Navigator.pop(context, entered);
-              }
-            },
-            child: const Text('Enter Code'),
-          ),
-        ],
-      ),
-      body: MobileScanner(
-        controller: _controller,
-        onDetect: (capture) {
-          if (_handled) return;
-          for (final barcode in capture.barcodes) {
-            final raw = barcode.rawValue;
-            if (raw != null && raw.isNotEmpty) {
-              _handled = true;
-              Navigator.pop(context, raw);
-              return;
-            }
-          }
-        },
+      backgroundColor: Colors.black.withValues(alpha: 0.6),
+      body: const Align(
+        alignment: Alignment.bottomCenter,
+        child: PairDeviceSheet(),
       ),
     );
   }
