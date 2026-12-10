@@ -749,13 +749,14 @@ ipcMain.handle("beru:upload-file", async (event, { filePath, toDevice }) => {
 
 ipcMain.handle("beru:toggle-voice", () => {
   if (hotkeyManager) {
-    hotkeyManager.toggleVoice();
-    appState.orbState = hotkeyManager.isListening ? "listening" : "thinking";
+    const nextListening = !hotkeyManager.isListening;
+    appState.orbState = nextListening ? "listening" : "thinking";
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("beru:audio-control", hotkeyManager.isListening);
+      mainWindow.webContents.send("beru:audio-control", nextListening);
     }
-    if (hotkeyManager.isListening) showOverlayWindow();
+    if (nextListening) showOverlayWindow();
     pushStateToRenderer();
+    hotkeyManager.toggleVoice();
   }
   return { ok: true };
 });
