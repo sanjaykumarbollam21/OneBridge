@@ -261,9 +261,9 @@ void main() {
             onCenterOrbTap: () => orbTapped = true,
             items: const [
               BeruNavItem(label: 'Home', icon: Icons.home_outlined),
-              BeruNavItem(label: 'Alerts', icon: Icons.notifications_none),
               BeruNavItem(label: 'Files', icon: Icons.folder_outlined),
               BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
+              BeruNavItem(label: 'Settings', icon: Icons.settings_outlined),
             ],
           ),
         ),

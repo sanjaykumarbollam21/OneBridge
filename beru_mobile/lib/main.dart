@@ -756,7 +756,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
     if (evtType == 'open_tab') {
       final tab = event['tab']?.toString();
       if (mounted && tab == 'devices') {
-        setState(() => _tabIndex = 3);
+        setState(() => _tabIndex = 2);
       }
       return;
     }
@@ -1195,11 +1195,23 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
             IconButton(
               icon: Icon(
-                _tabIndex == 4 ? Icons.settings : Icons.settings_outlined,
-                color: _tabIndex == 4 ? palette.accent : palette.textPrimary,
+                Icons.notifications_none_rounded,
+                color: _notifications.isNotEmpty
+                    ? palette.accent
+                    : palette.textPrimary,
               ),
-              tooltip: 'Settings',
-              onPressed: () => setState(() => _tabIndex = _tabIndex == 4 ? 0 : 4),
+              tooltip: 'Notifications',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Notifications')),
+                      body: _buildAlertsTab(palette),
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(width: 4),
           ],
@@ -1208,28 +1220,24 @@ class _BeruHomePageState extends State<BeruHomePage> {
           index: _tabIndex,
           children: [
             _buildHomeTab(palette),
-            _buildAlertsTab(palette),
             _buildFilesTab(palette),
             _buildDevicesTab(palette),
             _buildSettingsTab(palette),
           ],
         ),
         bottomNavigationBar: BeruFloatingNavBar(
-          currentIndex: _tabIndex < 4 ? _tabIndex : 0,
+          currentIndex: _tabIndex,
           onTap: (i) => setState(() => _tabIndex = i),
           centerOrbListening: _orbState == BeruOrbState.listening,
           onCenterOrbTap: () {
             if (_tabIndex != 0) setState(() => _tabIndex = 0);
             _toggleVoiceOrb();
           },
-          items: [
-            const BeruNavItem(label: 'Home', icon: Icons.home_outlined),
-            BeruNavItem(
-                label: 'Alerts',
-                icon: Icons.notifications_none_rounded,
-                badgeCount: _notifications.length),
-            const BeruNavItem(label: 'Files', icon: Icons.folder_outlined),
-            const BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
+          items: const [
+            BeruNavItem(label: 'Home', icon: Icons.home_outlined),
+            BeruNavItem(label: 'Files', icon: Icons.folder_outlined),
+            BeruNavItem(label: 'Devices', icon: Icons.devices_rounded),
+            BeruNavItem(label: 'Settings', icon: Icons.settings_outlined),
           ],
         ),
       ),
@@ -1484,7 +1492,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
               Text('Continue across devices',
                   style: Theme.of(context).textTheme.titleMedium),
               TextButton(
-                onPressed: () => setState(() => _tabIndex = 2),
+                onPressed: () => setState(() => _tabIndex = 1),
                 child: Text('Files', style: TextStyle(color: palette.accent)),
               ),
             ],
