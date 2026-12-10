@@ -135,9 +135,9 @@ def test_health_and_metrics_endpoints(client):
     metrics_res = client.get("/metrics")
     assert metrics_res.status_code == 200
     body = metrics_res.text
-    assert "beru_connected_devices" in body
-    assert "beru_commands_total" in body
-    assert "beru_hub_uptime_seconds" in body
+    assert "onebridge_connected_devices" in body
+    assert "onebridge_commands_total" in body
+    assert "onebridge_hub_uptime_seconds" in body
 
 def test_protocol_version_enforcement(client):
     """

@@ -17,7 +17,7 @@ jobs:
 
       - name: Build Hub Docker Image
         run: |
-          docker build -t beru-hub:${{ github.ref_name }} -f deploy/Dockerfile .
+          docker build -t onebridge-hub:${{ github.ref_name }} -f deploy/Dockerfile .
 
   build-desktop:
     runs-on: windows-latest
@@ -31,7 +31,7 @@ jobs:
           node-version: 20
 
       - name: Build Electron Installer (Signed when CSC_LINK + CSC_KEY_PASSWORD secrets configured)
-        working-directory: beru_desktop
+        working-directory: onebridge_desktop
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
@@ -42,8 +42,8 @@ jobs:
       - name: Upload Windows Installer Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: beru-windows-installer
-          path: beru_desktop/dist/*.exe
+          name: onebridge-windows-installer
+          path: onebridge_desktop/dist/*.exe
 
   # Android APK Release Build
   # Signing Status: Produces a cryptographically signed release APK when repository secrets
@@ -76,8 +76,8 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "Configuring release signing keystore..."
-            echo "$KEYSTORE_BASE64" | base64 --decode > beru_mobile/android/app/release.jks
-            cat <<EOF > beru_mobile/android/key.properties
+            echo "$KEYSTORE_BASE64" | base64 --decode > onebridge_mobile/android/app/release.jks
+            cat <<EOF > onebridge_mobile/android/key.properties
             storePassword=$KEYSTORE_PASSWORD
             keyPassword=$KEY_PASSWORD
             keyAlias=$KEY_ALIAS
@@ -88,7 +88,7 @@ jobs:
           fi
 
       - name: Build Release APK
-        working-directory: beru_mobile
+        working-directory: onebridge_mobile
         run: |
           flutter pub get
           flutter build apk --release
@@ -96,5 +96,5 @@ jobs:
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: beru-android-apk
-          path: beru_mobile/build/app/outputs/flutter-apk/*.apk
+          name: onebridge-android-apk
+          path: onebridge_mobile/build/app/outputs/flutter-apk/*.apk

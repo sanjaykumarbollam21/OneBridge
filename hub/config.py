@@ -42,7 +42,7 @@ def _env_alias(field_name: str, *extra_primary: str) -> AliasChoices:
 class Settings(BaseSettings):
     APP_NAME: str = Field(default="OneBridge Hub", validation_alias=_env_alias("APP_NAME"))
     DEBUG: bool = Field(default=False, validation_alias=_env_alias("DEBUG"))
-    DATABASE_URL: str = Field(default="sqlite:///./beru.db", validation_alias=_env_alias("DATABASE_URL"))
+    DATABASE_URL: str = Field(default="sqlite:///./onebridge.db", validation_alias=_env_alias("DATABASE_URL"))
     HUB_BASE_URL: str = Field(
         default="http://localhost:8000",
         validation_alias=AliasChoices(

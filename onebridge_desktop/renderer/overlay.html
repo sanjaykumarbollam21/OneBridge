@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline';">
+  <title>OneBridge Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #2b2521;
+      padding: 8px;
+      user-select: none;
+    }
+    .pill {
+      background: #fffdfa;
+      border: 1px solid #ded6cc;
+      border-radius: 18px;
+      box-shadow: 0 18px 46px rgba(36, 26, 21, 0.24);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #b8733e;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    .state i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #b8733e;
+    }
+    .text { font-size: 13px; font-weight: 600; color: #2b2521; line-height: 1.4; }
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .primary { background: #241a15; color: #fbf8f2; }
+    .secondary { background: #f1e9df; color: #2b2521; border: 1px solid #ded6cc; }
+  </style>
+</head>
+<body>
+  <div class="pill" role="dialog" aria-label="OneBridge Floating Voice Overlay">
+    <div class="row">
+      <span class="state"><i></i> <span id="ovState">IDLE</span></span>
+      <button class="secondary" id="closeOvBtn" style="padding: 4px 8px;" aria-label="Close overlay">✕</button>
+    </div>
+    <div class="text" id="ovText">Listening...</div>
+    <div class="row" id="ovActions" style="display:none; justify-content:flex-end;">
+      <button class="secondary" id="ovSecondaryBtn">Cancel</button>
+      <button class="primary" id="ovPrimaryBtn">Confirm</button>
+    </div>
+  </div>
+  <script>
+    let current = {};
+    function render(st) {
+      current = st || {};
+      const stateEl = document.getElementById("ovState");
+      const textEl = document.getElementById("ovText");
+      const actionsEl = document.getElementById("ovActions");
+      const secBtn = document.getElementById("ovSecondaryBtn");
+      const priBtn = document.getElementById("ovPrimaryBtn");
+
+      if (current.activeCall) {
+        stateEl.innerText = "INCOMING CALL";
+        textEl.innerText = current.activeCall.callerDisplay;
+        actionsEl.style.display = "flex";
+        secBtn.innerText = "Decline";
+        priBtn.innerText = "Answer";
+        priBtn.style.display = current.activeCall.state === "ringing" ? "inline-block" : "none";
+        secBtn.onclick = () => window.onebridgeApi.callAction("reject");
+        priBtn.onclick = () => window.onebridgeApi.callAction("answer");
+      } else if (current.pendingConfirm) {
+        stateEl.innerText = "CONFIRMATION";
+        textEl.innerText = current.pendingConfirm.prompt;
+        actionsEl.style.display = "flex";
+        secBtn.innerText = "Cancel";
+        priBtn.innerText = "Confirm";
+        priBtn.style.display = "inline-block";
+        secBtn.onclick = () => window.onebridgeApi.cancelPending(current.pendingConfirm.confirmationId);
+        priBtn.onclick = () => window.onebridgeApi.confirmPending(current.pendingConfirm.confirmationId);
+      } else {
+        actionsEl.style.display = "none";
+        stateEl.innerText = (current.orbState || "idle").toUpperCase();
+        textEl.innerText = current.lastReply || current.lastTranscript || "Speak your command...";
+      }
+    }
+    document.getElementById("closeOvBtn").addEventListener("click", () => window.onebridgeApi.hideOverlay());
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.onebridgeApi.hideOverlay();
+    });
+    window.onebridgeApi.getInitialState().then(render);
+    window.onebridgeApi.onStateChange(render);
+  </script>
+</body>
+</html>

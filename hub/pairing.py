@@ -125,7 +125,7 @@ def pair_start(
         details={"require_approval": require_approval}
     )
 
-    qr_payload = f"beru://pair?code={code}&hub={settings.HUB_BASE_URL}"
+    qr_payload = f"onebridge://pair?code={code}&hub={settings.HUB_BASE_URL}"
 
     # Generate QR image as base64 data URI
     qr_img = qrcode.make(qr_payload)

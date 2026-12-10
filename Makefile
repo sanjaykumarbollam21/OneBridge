@@ -15,14 +15,14 @@ test-hub:
 	$(PYTHON) -m pytest tests/ -q
 
 test-mobile:
-	cd beru_mobile && flutter analyze --no-pub && flutter test --no-pub
+	cd onebridge_mobile && flutter analyze --no-pub && flutter test --no-pub
 
 test-android-junit:
-	cd beru_mobile/android && (if [ -f gradlew ]; then chmod +x gradlew && ./gradlew testDebugUnitTest --no-daemon; else ./gradlew.bat testDebugUnitTest --no-daemon; fi)
+	cd onebridge_mobile/android && (if [ -f gradlew ]; then chmod +x gradlew && ./gradlew testDebugUnitTest --no-daemon; else ./gradlew.bat testDebugUnitTest --no-daemon; fi)
 
 build-android-debug:
-	cd beru_mobile && flutter build apk --debug
+	cd onebridge_mobile && flutter build apk --debug
 
 test-desktop:
-	find beru_desktop -name '*.js' -not -path '*/node_modules/*' -not -path '*/dist/*' -not -path '*/build/*' -print0 | xargs -0 -n1 node --check
-	cd beru_desktop && npm test
+	find onebridge_desktop -name '*.js' -not -path '*/node_modules/*' -not -path '*/dist/*' -not -path '*/build/*' -print0 | xargs -0 -n1 node --check
+	cd onebridge_desktop && npm test

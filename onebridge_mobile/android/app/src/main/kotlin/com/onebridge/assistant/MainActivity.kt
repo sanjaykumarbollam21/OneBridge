@@ -1,0 +1,375 @@
+package com.onebridge.assistant
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : FlutterActivity() {
+    private val PERM_CHANNEL = "com.onebridge.assistant/permissions"
+    private val NATIVE_CHANNEL = "com.onebridge.assistant/native"
+    private val EVENT_CHANNEL = "com.onebridge.assistant/events"
+    private val AUDIO_CHANNEL = "com.onebridge.assistant/audio"
+
+    private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingFileResult: MethodChannel.Result? = null
+    private var callMonitor: BeruCallMonitor? = null
+    private var audioEngine: BeruAudioEngine? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        callMonitor = BeruCallMonitor(this).also { it.start() }
+        audioEngine = BeruAudioEngine(this)
+        handleLaunchIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    override fun onDestroy() {
+        callMonitor?.stop()
+        audioEngine?.dispose()
+        super.onDestroy()
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra("tap_to_talk", false) == true) {
+            BeruNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "intent"))
+        }
+        val openTab = intent?.getStringExtra("open_tab")
+        if (!openTab.isNullOrBlank()) {
+            BeruNativeBridge.emitEvent("open_tab", mapOf("tab" to openTab))
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    BeruNativeBridge.attachSink(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    BeruNativeBridge.attachSink(null)
+                }
+            })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    audioEngine?.attachAudioSink(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    audioEngine?.attachAudioSink(null)
+                }
+            })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERM_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestPermissions" -> requestCorePermissions(result)
+                    "requestMicrophonePermission" -> requestMicrophonePermission(result)
+                    "checkPermissionStatus" -> result.success(getPermissionStatusMap())
+                    "openNotificationListenerSettings" -> {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        result.success(true)
+                    }
+                    "openAppSettings" -> {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    }
+                    "openBatteryOptimizationSettings" -> {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        try {
+                            startActivity(intent)
+                        } catch (_: Throwable) {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NATIVE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startForegroundService" -> {
+                        val peerName = call.argument<String>("peer_name")
+                        val connected = call.argument<Boolean>("connected") ?: true
+                        val svc = Intent(this, BeruForegroundService::class.java).apply {
+                            action = BeruForegroundService.ACTION_START
+                            putExtra(BeruForegroundService.EXTRA_CONNECTED, connected)
+                            if (peerName != null) {
+                                putExtra(BeruForegroundService.EXTRA_PEER_NAME, peerName)
+                            }
+                        }
+                        ContextCompat.startForegroundService(this, svc)
+                        result.success(true)
+                    }
+                    "stopForegroundService" -> {
+                        val svc = Intent(this, BeruForegroundService::class.java).apply {
+                            action = BeruForegroundService.ACTION_STOP
+                        }
+                        startService(svc)
+                        result.success(true)
+                    }
+                    "replyToNotification" -> {
+                        val id = call.argument<String>("notification_id") ?: ""
+                        val text = call.argument<String>("reply_text") ?: ""
+                        result.success(BeruNotificationListener.replyToNotification(id, text))
+                    }
+                    "dismissNotification" -> {
+                        val id = call.argument<String>("notification_id") ?: ""
+                        result.success(BeruNotificationListener.dismissNotificationById(id))
+                    }
+                    "clearNotifications" -> {
+                        result.success(BeruNotificationListener.clearAllMirrored())
+                    }
+                    "answerCall" -> {
+                        val (ok, err) = BeruTelephonyActions.answerCall(this)
+                        result.success(mapOf("ok" to ok, "error" to err))
+                    }
+                    "rejectCall" -> {
+                        val (ok, err) = BeruTelephonyActions.endCall(this)
+                        result.success(mapOf("ok" to ok, "error" to err))
+                    }
+                    "makeCall" -> {
+                        val recipient = call.argument<String>("recipient") ?: ""
+                        val number = call.argument<String>("number")
+                        val dialOnly = call.argument<Boolean>("dial_only") ?: false
+                        result.success(BeruTelephonyActions.makeCall(this, recipient, number, dialOnly))
+                    }
+                    "sendSms" -> {
+                        val recipient = call.argument<String>("recipient") ?: ""
+                        val number = call.argument<String>("number")
+                        val text = call.argument<String>("text") ?: ""
+                        val (ok, err) = BeruTelephonyActions.sendSms(this, recipient, number, text)
+                        result.success(mapOf("ok" to ok, "error" to err))
+                    }
+                    "setVolume" -> {
+                        val level = call.argument<Int>("level") ?: 50
+                        result.success(BeruTelephonyActions.setVolume(this, level))
+                    }
+                    "toggleFlashlight" -> {
+                        val state = call.argument<String>("state") ?: "toggle"
+                        result.success(BeruTelephonyActions.toggleFlashlight(this, state))
+                    }
+                    "toggleDnd" -> {
+                        val state = call.argument<String>("state") ?: "toggle"
+                        result.success(BeruTelephonyActions.toggleDnd(this, state))
+                    }
+                    "mediaControl" -> {
+                        val cmd = call.argument<String>("command") ?: "toggle"
+                        result.success(BeruTelephonyActions.mediaControl(this, cmd))
+                    }
+                    "setTimer" -> {
+                        val seconds = call.argument<Int>("seconds") ?: 60
+                        val label = call.argument<String>("label")
+                        result.success(BeruTelephonyActions.setTimer(this, seconds, label))
+                    }
+                    "setAlarm" -> {
+                        val hour = call.argument<Int>("hour") ?: 7
+                        val minute = call.argument<Int>("minute") ?: 0
+                        val label = call.argument<String>("label")
+                        result.success(BeruTelephonyActions.setAlarm(this, hour, minute, label))
+                    }
+                    "sendWhatsApp" -> {
+                        val recipient = call.argument<String>("recipient") ?: ""
+                        val message = call.argument<String>("message") ?: ""
+                        result.success(BeruTelephonyActions.openWhatsApp(this, recipient, message))
+                    }
+                    "navigateTo" -> {
+                        val dest = call.argument<String>("destination") ?: ""
+                        val mode = call.argument<String>("mode") ?: "driving"
+                        result.success(BeruTelephonyActions.navigateTo(this, dest, mode))
+                    }
+                    "addCalendarEvent" -> {
+                        val title = call.argument<String>("title") ?: "OneBridge Event"
+                        val location = call.argument<String>("location")
+                        result.success(BeruTelephonyActions.addCalendarEvent(this, title, location))
+                    }
+                    "openQuickSettings" -> {
+                        val setting = call.argument<String>("setting") ?: ""
+                        val value = call.argument<Int>("value")
+                        result.success(BeruTelephonyActions.handleQuickSettings(this, setting, value))
+                    }
+                    "openApp" -> {
+                        val appName = call.argument<String>("app_name") ?: ""
+                        result.success(BeruTelephonyActions.openApp(this, appName))
+                    }
+                    "pickFile" -> {
+                        if (pendingFileResult != null) {
+                            result.success(null)
+                        } else {
+                            pendingFileResult = result
+                            val pickIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(pickIntent, 103)
+                        }
+                    }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        val opened = try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                            true
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        result.success(opened)
+                    }
+                    "startAudioCapture" -> {
+                        result.success(audioEngine?.startCapture() ?: false)
+                    }
+                    "stopAudioCapture" -> {
+                        audioEngine?.stopCapture()
+                        result.success(true)
+                    }
+                    "speakTts" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        result.success(audioEngine?.speak(text) ?: false)
+                    }
+                    "stopTts" -> {
+                        audioEngine?.stopTts()
+                        result.success(true)
+                    }
+                    "playPcmChunk" -> {
+                        val bytes = call.argument<ByteArray>("chunk") ?: ByteArray(0)
+                        result.success(audioEngine?.playPcmChunk(bytes) ?: false)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun getPermissionStatusMap(): Map<String, Boolean> {
+        val enabledListeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+        val nlComponent = ComponentName(this, BeruNotificationListener::class.java).flattenToString()
+        val notifListenerEnabled = enabledListeners.contains(nlComponent)
+
+        return mapOf(
+            "microphone" to (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
+            "camera" to (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED),
+            "phone" to (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED),
+            "sms" to (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED),
+            "contacts" to (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED),
+            "notifications" to (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            } else true),
+            "notification_listener" to notifListenerEnabled,
+        )
+    }
+
+    private fun requestCorePermissions(result: MethodChannel.Result) {
+        val needed = mutableListOf<String>()
+        val candidates = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.ANSWER_PHONE_CALLS,
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_CONTACTS,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            candidates.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        for (perm in candidates) {
+            if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(perm)
+            }
+        }
+        if (needed.isEmpty()) {
+            callMonitor?.start()
+            result.success(true)
+        } else {
+            pendingPermResult = result
+            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
+        }
+    }
+
+    private fun requestMicrophonePermission(result: MethodChannel.Result) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            result.success(true)
+            return
+        }
+        pendingPermResult = result
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 102)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101 || requestCode == 102) {
+            if (requestCode == 101) {
+                callMonitor?.start()
+            }
+            val allGranted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            pendingPermResult?.success(allGranted)
+            pendingPermResult = null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 103) {
+            val cb = pendingFileResult
+            pendingFileResult = null
+            if (cb == null) return
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                cb.success(null)
+                return
+            }
+            try {
+                var displayName = "shared_file_${System.currentTimeMillis()}"
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val rawName = cursor.getString(0)
+                        if (!rawName.isNullOrBlank()) {
+                            displayName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        }
+                    }
+                }
+                val outFile = File(cacheDir, displayName)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                cb.success(outFile.absolutePath)
+            } catch (_: Throwable) {
+                cb.success(null)
+            }
+        }
+    }
+}

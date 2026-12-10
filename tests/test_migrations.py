@@ -3,7 +3,7 @@ import tempfile
 
 from sqlalchemy import create_engine, inspect, text
 
-from hub.db import run_migrations
+from hub.db import _migrate_legacy_sqlite_db, run_migrations
 
 
 def test_alembic_migrations_apply_on_fresh_database():
@@ -60,3 +60,14 @@ def test_alembic_migrations_apply_on_fresh_database():
                 os.remove(db_path)
             except OSError:
                 pass
+
+
+def test_legacy_beru_db_migrates_to_onebridge_db(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "beru.db").write_bytes(b"legacy-sqlite-bytes")
+    assert not (tmp_path / "onebridge.db").exists()
+
+    _migrate_legacy_sqlite_db("sqlite:///./onebridge.db")
+    assert (tmp_path / "onebridge.db").read_bytes() == b"legacy-sqlite-bytes"
+    # Legacy file stays intact as a backup
+    assert (tmp_path / "beru.db").exists()

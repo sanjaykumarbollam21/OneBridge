@@ -197,7 +197,7 @@ def _scan_js_console_violations(src: str, filename: str = "snippet.js") -> list[
 
 
 def test_desktop_js_privacy_audit_no_sensitive_console_logging():
-    desktop_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "beru_desktop"))
+    desktop_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "onebridge_desktop"))
     violations = []
 
     for root, dirs, filenames in os.walk(desktop_dir):

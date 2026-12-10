@@ -17,11 +17,11 @@ OneBridge connects an **Android phone** (Android 8.0+ / `minSdk = 26`) and a **W
 ┌─────────────────┐          LAN WebSocket          ┌──────────────────┐
 │  Android Phone  │◄───────────────────────────────►│  OneBridge Hub   │
 │  (Flutter App)  │      wss://192.168.x.x:8000     │   (FastAPI/Py)   │
-└─────────────────┘                                  └──────────────────┘
+└─────────────────┘                                 └──────────────────┘
                                                               ▲
 ┌─────────────────┐          LAN WebSocket                    │
 │  Windows PC     │◄─────────────────────────────────────────►│
-│  (Electron App) │      wss://192.168.x.x:8000              │
+│  (Electron App) │      wss://192.168.x.x:8000               │
 └─────────────────┘                                           │
 ```
 
@@ -60,10 +60,10 @@ Beru/
 │   ├── personalization/    # Preference store, learner, routines
 │   ├── reliability/        # Circuit breaker, health checks, idempotency
 │   └── wake/               # Wake word arbitration
-├── beru_mobile/            # Flutter Android client
+├── onebridge_mobile/       # Flutter Android client
 │   ├── lib/                # Dart source (onboarding, voice, skills bridge)
 │   └── android/            # Kotlin native bridge, permissions, manifest
-├── beru_desktop/           # Electron Windows client
+├── onebridge_desktop/      # Electron Windows client
 │   ├── main.js             # Tray, IPC, power monitoring
 │   ├── skills/             # Desktop skill handlers (timer, DND, media, files)
 │   └── renderer/           # HTML/JS UI (onboarding, calls overlay, orb)
@@ -104,7 +104,7 @@ pip install -r requirements.txt
 ### 2. Install the Android App
 
 ```bash
-cd beru_mobile
+cd onebridge_mobile
 flutter pub get
 flutter build apk --debug
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
@@ -113,7 +113,7 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ### 3. Install the Windows Desktop App
 
 ```bash
-cd beru_desktop
+cd onebridge_desktop
 npm install
 npm start          # development
 npm run dist       # build NSIS installer
@@ -150,12 +150,12 @@ Individual suite commands:
 # Hub (Python — 136 tests)
 python -m pytest tests/ -q
 
-# Desktop (Node — 9 test blocks)
-cd beru_desktop && npm test
+# Desktop (Node)
+cd onebridge_desktop && npm test
 
-# Mobile (Flutter — 7 tests) & Android JVM (4 JUnit tests)
-cd beru_mobile && flutter analyze --no-pub && flutter test --no-pub
-cd beru_mobile/android && ./gradlew testDebugUnitTest --no-daemon
+# Mobile (Flutter) & Android JVM (JUnit)
+cd onebridge_mobile && flutter analyze --no-pub && flutter test --no-pub
+cd onebridge_mobile/android && ./gradlew testDebugUnitTest --no-daemon
 
 # Lint (Python)
 python -m ruff check hub/ tests/ migrations/

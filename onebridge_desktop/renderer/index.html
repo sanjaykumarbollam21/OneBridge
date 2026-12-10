@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:;">
+  <title>OneBridge — Windows Desktop</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="desktop-app.css">
+</head>
+<body>
+  <a href="#commandInput" class="skip-link">Skip to Command Bar</a>
+
+  <div class="desktop-app" id="desktopApp">
+    <header class="desktop-titlebar">
+      <div class="ob-brand">
+        <div class="ob-brand-mark"><i></i><i></i></div>
+        <div>
+          <b>OneBridge</b>
+          <small>Private continuity</small>
+        </div>
+      </div>
+      <div class="desktop-titlebar-right">
+        <span class="hotkey-chip" id="hotkeySubtitle">Hotkey: Super+Alt+B</span>
+        <button class="theme-btn" id="themeToggleBtn" aria-label="Toggle Light/Dark theme" title="Toggle theme"></button>
+        <div id="statusPill" class="status-pill offline" role="status" aria-live="polite">
+          <span class="dot"></span>
+          <span id="statusText">OFFLINE</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="desktop-shell">
+      <aside id="sidebar" role="navigation" aria-label="OneBridge Navigation">
+        <button class="desktop-collapse" id="collapseBtn" aria-label="Toggle sidebar"></button>
+        <nav>
+          <button class="nav-item" data-pane="voice" aria-current="page">
+            <span class="nav-icon" data-icon="home"></span>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" data-pane="alerts">
+            <span class="nav-icon" data-icon="bell"></span>
+            <span>Notifications</span>
+            <i class="nav-badge" id="alertBadge" style="display:none;">0</i>
+          </button>
+          <button class="nav-item" data-pane="files">
+            <span class="nav-icon" data-icon="files"></span>
+            <span>Files</span>
+          </button>
+          <button class="nav-item" data-pane="devices">
+            <span class="nav-icon" data-icon="devices"></span>
+            <span>Devices</span>
+          </button>
+          <button class="nav-item" data-pane="agent">
+            <span class="nav-icon" data-icon="spark"></span>
+            <span>Agent</span>
+          </button>
+        </nav>
+
+        <div class="desktop-side-spacer"></div>
+
+        <span class="desktop-privacy">
+          <i></i> <em id="sideMicLabel">Microphone ready</em>
+        </span>
+
+        <button class="desktop-side-setting" data-pane="settings" aria-current="false">
+          <span class="nav-icon" data-icon="settings"></span>
+          <span>Settings</span>
+        </button>
+
+        <div class="desktop-device" id="sideDevicePill" title="Open Devices">
+          <i></i>
+          <div>
+            <b id="sideDeviceName">No phone paired</b>
+            <small id="sideDeviceMeta">Offline</small>
+          </div>
+          <span class="nav-icon" data-icon="chevron"></span>
+        </div>
+      </aside>
+
+      <main class="desktop-main">
+        <!-- Revoked Banner -->
+        <div class="alert-banner danger" id="revokedBanner" style="display:none;">
+          <div>
+            <small>Device Revoked</small>
+            <b>This device was disconnected by the Hub administrator.</b>
+          </div>
+          <div class="alert-banner-actions">
+            <button class="desktop-primary" id="rePairBtn">Pair Again</button>
+          </div>
+        </div>
+
+        <!-- Incoming Call Banner -->
+        <div class="alert-banner" id="callBanner" style="display:none;" role="alertdialog" aria-label="Incoming Call">
+          <div>
+            <small>Incoming Call</small>
+            <b id="callerDisplay">Unknown Caller</b>
+          </div>
+          <div class="alert-banner-actions">
+            <button class="desktop-secondary" id="declineCallBtn">Decline</button>
+            <button class="desktop-primary" id="answerCallBtn">Answer</button>
+          </div>
+        </div>
+        <div id="callNotice" style="display:none; color: var(--d-caramel); margin-bottom: 12px; font-size: 12px; font-weight: 600;"></div>
+
+        <!-- Confirmation Banner -->
+        <div class="alert-banner" id="confirmCard" style="display:none;">
+          <div>
+            <small id="confirmHeader">Confirmation Required</small>
+            <b id="confirmPrompt"></b>
+          </div>
+          <div class="alert-banner-actions">
+            <button class="desktop-secondary" id="cancelConfirmBtn">Cancel</button>
+            <button class="desktop-primary" id="acceptConfirmBtn">Confirm</button>
+          </div>
+        </div>
+
+        <!-- Pane 1: Home (Figma DesktopApp) -->
+        <section class="pane active" id="pane-voice">
+          <header class="desktop-page-head">
+            <div>
+              <small>ONEBRIDGE DESKTOP</small>
+              <h1 id="heroHeadline">Your devices are in sync.</h1>
+            </div>
+            <label class="search-box">
+              <span class="nav-icon" data-icon="search"></span>
+              <input type="text" id="quickSearchInput" placeholder="Search or ask OneBridge">
+              <kbd>Ctrl K</kbd>
+            </label>
+          </header>
+
+          <div class="desktop-home-grid">
+            <section class="desktop-panel desktop-assistant">
+              <span class="local-tag">
+                <span class="nav-icon" data-icon="shield"></span>
+                <span>Local-first continuity</span>
+              </span>
+              <button class="ob-voice-orb idle" id="voiceOrbBtn" aria-label="Activate OneBridge voice assistant">
+                <i></i>
+                <span id="orbIconSlot"></span>
+              </button>
+              <h2 id="orbStateHeading">What can I help with?</h2>
+              <p id="orbStateText">Tap the orb or press your hotkey to speak</p>
+              <div class="desktop-reply-live" id="liveReplyBox" aria-live="polite"></div>
+
+              <label class="command-bar-wrap">
+                <input type="text" id="commandInput" placeholder="Ask across your devices...">
+                <button id="sendCmdBtn" aria-label="Run command" title="Run command"></button>
+              </label>
+            </section>
+
+            <section class="desktop-panel desktop-now">
+              <header>
+                <h2>Happening now</h2>
+                <button class="link-btn" id="viewAllNotifsBtn">View all</button>
+              </header>
+              <div id="happeningNowContent"></div>
+            </section>
+          </div>
+
+          <div class="desktop-lower-grid">
+            <section class="desktop-panel desktop-drop" id="dropzone">
+              <span id="dropIconSlot"></span>
+              <div>
+                <b id="dropTitle">Drop files to send to phone</b>
+                <small>Direct LAN transfer · encrypted · SHA-256 verified</small>
+              </div>
+              <button class="desktop-secondary" id="chooseFilesBtn">Choose files</button>
+            </section>
+
+            <section class="desktop-panel desktop-recent">
+              <header>
+                <h2>Recent activity</h2>
+                <button class="link-btn" id="seeAllActivityBtn">See all</button>
+              </header>
+              <div id="activityFeedHome"></div>
+            </section>
+          </div>
+
+          <div class="desktop-quick">
+            <button id="openMirrorBtn">
+              <span class="nav-icon" data-icon="monitor"></span>
+              <b>Mirror phone</b>
+              <small>Preview status &amp; viewer</small>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </button>
+            <button id="openTraceBtn">
+              <span class="nav-icon" data-icon="spark"></span>
+              <b>View activity trace</b>
+              <small id="traceSummarySub">Live execution log</small>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </button>
+            <button id="quickPairBtn">
+              <span class="nav-icon" data-icon="devices"></span>
+              <b>Pair another device</b>
+              <small>QR or secure code</small>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Pane 2: Notifications -->
+        <section class="pane" id="pane-alerts">
+          <header class="desktop-page-head">
+            <div>
+              <small>ONEBRIDGE</small>
+              <h1>Notifications</h1>
+              <p>Messages and alerts mirrored from your paired phone.</p>
+            </div>
+            <button class="desktop-secondary" id="clearNotifsBtn">Clear all</button>
+          </header>
+          <div id="notifNotice" style="color: var(--d-caramel); font-size: 12px; font-weight: 600; margin-bottom: 10px;"></div>
+          <div class="card-block" id="notifList">No notifications mirrored yet.</div>
+        </section>
+
+        <!-- Pane 3: Files & Sync -->
+        <section class="pane" id="pane-files">
+          <header class="desktop-page-head">
+            <div>
+              <small>LOCAL TRANSFER</small>
+              <h1>Shared files</h1>
+              <p>Private transfers stay on your local network.</p>
+            </div>
+            <button class="desktop-primary" id="chooseFilesBtn2">Send file</button>
+          </header>
+
+          <div class="card-block">
+            <h3>Recent transfers</h3>
+            <div id="transferList" style="font-size: 13px; color: var(--d-muted);">No file transfers yet.</div>
+          </div>
+
+          <div class="card-block">
+            <h3>Continuity controls</h3>
+            <div class="desktop-list-row">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="link"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">In-memory clipboard sync</b>
+                <div style="font-size:11px; color:var(--d-muted);">100 KB max · 5s loop guard across phone &amp; PC</div>
+              </div>
+              <input type="checkbox" id="clipboardToggle" checked>
+            </div>
+            <div class="desktop-list-row">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="mic"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Opt-in desktop wake word</b>
+                <div style="font-size:11px; color:var(--d-muted);">"Hey OneBridge" / "Hey Beru" (experimental RMS hook)</div>
+              </div>
+              <input type="checkbox" id="wakeToggle">
+            </div>
+          </div>
+        </section>
+
+        <!-- Pane 4: Devices -->
+        <section class="pane" id="pane-devices">
+          <header class="desktop-page-head">
+            <div>
+              <small>ONEBRIDGE</small>
+              <h1>Devices</h1>
+              <p>Manage trusted devices, Hub connection, and QR pairing.</p>
+            </div>
+          </header>
+
+          <div class="card-block">
+            <h3>Hub connection</h3>
+            <div class="field-row">
+              <input type="text" class="text-input" id="hubUrlInput" placeholder="http://127.0.0.1:8000">
+              <button class="desktop-secondary" id="testHealthBtn">Test</button>
+              <button class="desktop-primary" id="saveHubBtn">Save &amp; Connect</button>
+            </div>
+            <div id="healthResult" style="margin-top: 8px; font-size: 12px; color: var(--d-muted);"></div>
+          </div>
+
+          <div class="card-block">
+            <h3>Registration &amp; pairing</h3>
+            <div id="unregisteredSection" class="field-row" style="flex-wrap:wrap;">
+              <button class="desktop-primary" id="registerFirstBtn">Register as First Device</button>
+              <button class="desktop-secondary" id="pairQrUnregBtn">Pair a new device (QR)</button>
+              <input type="text" class="text-input" id="pairCodeInput" placeholder="6-char code" style="max-width: 170px;">
+              <button class="desktop-secondary" id="pairCodeBtn">Pair</button>
+            </div>
+            <div id="registeredSection" style="display:none;">
+              <div class="field-row">
+                <button class="desktop-primary" id="genPairBtn">Pair a new device</button>
+                <button class="desktop-secondary" id="resetAuthBtn">Reset Auth</button>
+              </div>
+            </div>
+            <div id="pairingCodeBox" class="pairing-box" style="display:none;">
+              <div style="font-size: 12px; color: var(--d-muted);">Open OneBridge on your phone &rarr; Devices &rarr; Pair a new device, then scan this QR (valid 60s)</div>
+              <div style="margin: 12px 0;"><img id="displayPairQr" src="" alt="Pairing QR" style="max-width:190px; border-radius:10px;"></div>
+              <div id="displayPairCode" class="pairing-code">------</div>
+              <div style="margin-top: 10px; display:flex; justify-content:center; gap:10px;">
+                <button class="desktop-secondary" id="refreshQrInsideBtn">Refresh QR</button>
+                <button class="desktop-secondary" id="hideQrInsideBtn">Hide QR</button>
+              </div>
+            </div>
+            <div id="regStatusResult" style="margin-top: 8px; font-size: 12px; color: var(--d-muted);" aria-live="polite"></div>
+          </div>
+
+          <div class="card-block">
+            <div class="field-row" style="justify-content: space-between; margin-bottom: 10px;">
+              <h3 style="margin:0;">Online devices (<span id="devCount">0</span>)</h3>
+              <span id="actionStatusText" style="font-size: 12px; color: var(--d-caramel);"></span>
+            </div>
+            <div id="deviceList"></div>
+          </div>
+        </section>
+
+        <!-- Pane 5: Agent Activity -->
+        <section class="pane" id="pane-agent">
+          <header class="desktop-page-head">
+            <div>
+              <small>ONEBRIDGE</small>
+              <h1>Agent activity</h1>
+              <p>Inspect commands, spoken replies, and confirmation history.</p>
+            </div>
+          </header>
+          <div class="card-block" id="activityFeedFull">No agent activity yet.</div>
+        </section>
+
+        <!-- Pane 6: Settings & Personalization -->
+        <section class="pane" id="pane-settings">
+          <header class="desktop-page-head">
+            <div>
+              <small>ONEBRIDGE</small>
+              <h1>Settings</h1>
+              <p>Control privacy, voice, appearance, personalization, and quota.</p>
+            </div>
+            <button class="desktop-secondary" id="refreshPersBtn">Refresh</button>
+          </header>
+
+          <div class="card-block" style="padding: 6px 20px;">
+            <div class="desktop-list-row" style="cursor:pointer;" id="settingsPrivacyRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="shield"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Privacy &amp; permissions</b>
+                <div style="font-size:11px; color:var(--d-muted);">Local Hub · SafeStorage tokens · OTP &amp; banking filters active</div>
+              </div>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </div>
+            <div class="desktop-list-row" style="cursor:pointer;" id="settingsVoiceRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="mic"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Voice &amp; microphone</b>
+                <div style="font-size:11px; color:var(--d-muted);">On-demand push-to-talk · 16 kHz mono PCM · Local VAD</div>
+              </div>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </div>
+            <div class="desktop-list-row" style="cursor:pointer;" id="settingsAppearanceRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="sun"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Appearance</b>
+                <div style="font-size:11px; color:var(--d-muted);" id="settingsThemeSummary">Warm Sand · Click to toggle Espresso Dark</div>
+              </div>
+              <span class="nav-icon" data-icon="chevron"></span>
+            </div>
+          </div>
+
+          <div class="card-block">
+            <h3>Personalization, facts &amp; SMS quota</h3>
+            <div id="persContent" style="font-size: 13px; color: var(--d-muted);">Open this tab while connected to load personalization data.</div>
+          </div>
+
+          <div class="card-block" style="border-color: var(--d-red);">
+            <h3 style="color: var(--d-red);">Danger zone</h3>
+            <p style="font-size: 13px; color: var(--d-muted); margin-bottom: 12px;">
+              Erase all learned facts, preferences, and routines from the Hub database.
+            </p>
+            <button class="desktop-danger" id="deleteAllPersBtn">Delete Everything</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Floating Mirror Dialog -->
+    <div class="desktop-floating desktop-mirror" id="mirrorModal" style="display:none;">
+      <header>
+        <b><span class="nav-icon" data-icon="monitor"></span> <span id="mirrorDeviceName">Phone · Screen mirror</span></b>
+        <button id="closeMirrorBtn" aria-label="Close"></button>
+      </header>
+      <div class="desktop-mirror-view">
+        <div class="desktop-phone-view">
+          <div style="font-size: 20px; font-weight: 600;">OneBridge</div>
+          <span>
+            <b>Priority 3 (v1.0)</b>
+            <div style="font-size: 10px; opacity: 0.85; margin-top: 3px;">WebRTC MediaProjection pending Priority 2 hardware checks</div>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Activity Trace Drawer -->
+    <div class="desktop-floating desktop-trace" id="traceModal" style="display:none;">
+      <header>
+        <b><span class="nav-icon" data-icon="spark"></span> Activity trace</b>
+        <button id="closeTraceBtn" aria-label="Close"></button>
+      </header>
+      <div id="traceBody" style="margin-top: 10px; font-size: 12px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const ICONS = {
+      home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/>',
+      bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+      send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+      devices: '<rect x="2" y="3" width="15" height="11" rx="2"/><rect x="16" y="8" width="6" height="12" rx="1.5"/>',
+      files: '<path d="M14 2H6a2 2 0 0 0-2 2v16h14a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.2-1.7l2-1.5-2-3.5-2.5 1A7 7 0 0 0 14 5l-.3-3h-4L9.3 5A7 7 0 0 0 7 6.3l-2.5-1-2 3.5 2 1.5a7 7 0 0 0 0 3.4l-2 1.5 2 3.5 2.5-1A7 7 0 0 0 9.3 19l.4 3h4l.3-3a7 7 0 0 0 2.3-1.3l2.5 1 2-3.5-2-1.5A7 7 0 0 0 19 12Z"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>',
+      mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+      moon: '<path d="M21 15a9 9 0 1 1-12-12 7 7 0 0 0 12 12Z"/>',
+      chevron: '<path d="m9 18 6-6-6-6"/>',
+      check: '<path d="m5 12 4 4L19 6"/>',
+      phone: '<path d="M22 17v3a2 2 0 0 1-2 2C10 21 3 14 2 4a2 2 0 0 1 2-2h3l2 6-2 2a16 16 0 0 0 7 7l2-2Z"/>',
+      monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+      spark: '<path d="m12 3-1.2 4.1a5 5 0 0 1-3.7 3.7L3 12l4.1 1.2a5 5 0 0 1 3.7 3.7L12 21l1.2-4.1a5 5 0 0 1 3.7-3.7L21 12l-4.1-1.2a5 5 0 0 1-3.7-3.7Z"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+      link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-2 2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l2-2"/>',
+      x: '<path d="m6 6 12 12M18 6 6 18"/>'
+    };
+
+    function svgIcon(name, size = 16) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+    }
+
+    document.querySelectorAll(".nav-icon[data-icon]").forEach(el => {
+      el.innerHTML = svgIcon(el.dataset.icon, el.dataset.icon === "chevron" ? 15 : 17);
+    });
+    document.getElementById("collapseBtn").innerHTML = svgIcon("chevron", 14);
+    document.getElementById("sendCmdBtn").innerHTML = svgIcon("send", 15);
+    document.getElementById("dropIconSlot").innerHTML = svgIcon("send", 18);
+    document.getElementById("closeMirrorBtn").innerHTML = svgIcon("x", 16);
+    document.getElementById("closeTraceBtn").innerHTML = svgIcon("x", 16);
+
+    let state = {};
+    let currentPane = "voice";
+    let confirmTimer = null;
+    let isDarkTheme = false;
+
+    function syncThemeBtn() {
+      document.getElementById("desktopApp").classList.toggle("dark", isDarkTheme);
+      document.getElementById("themeToggleBtn").innerHTML = svgIcon(isDarkTheme ? "sun" : "moon", 15);
+      const sum = document.getElementById("settingsThemeSummary");
+      if (sum) sum.innerText = isDarkTheme ? "Espresso Dark · Click to switch to Warm Sand" : "Warm Sand · Click to switch to Espresso Dark";
+    }
+    syncThemeBtn();
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      isDarkTheme = !isDarkTheme;
+      syncThemeBtn();
+    });
+    document.getElementById("settingsAppearanceRow").addEventListener("click", () => {
+      isDarkTheme = !isDarkTheme;
+      syncThemeBtn();
+    });
+    document.getElementById("settingsPrivacyRow").addEventListener("click", () => switchPane("devices"));
+    document.getElementById("settingsVoiceRow").addEventListener("click", () => switchPane("voice"));
+
+    const navButtons = Array.from(document.querySelectorAll(".nav-item, .desktop-side-setting"));
+    function switchPane(pane) {
+      currentPane = pane;
+      navButtons.forEach(b => {
+        b.setAttribute("aria-current", b.dataset.pane === pane ? "page" : "false");
+      });
+      document.querySelectorAll(".pane").forEach(p => {
+        p.classList.toggle("active", p.id === `pane-${pane}`);
+      });
+      if (pane === "settings") loadPersonalization();
+    }
+
+    navButtons.forEach((btn, idx) => {
+      btn.addEventListener("click", () => switchPane(btn.dataset.pane));
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") navButtons[(idx + 1) % navButtons.length].focus();
+        if (e.key === "ArrowUp") navButtons[(idx - 1 + navButtons.length) % navButtons.length].focus();
+      });
+    });
+
+    document.getElementById("collapseBtn").addEventListener("click", () => {
+      document.getElementById("desktopApp").classList.toggle("collapsed");
+    });
+
+    document.getElementById("sideDevicePill").addEventListener("click", () => switchPane("devices"));
+    document.getElementById("viewAllNotifsBtn").addEventListener("click", () => switchPane("alerts"));
+    document.getElementById("seeAllActivityBtn").addEventListener("click", () => switchPane("agent"));
+    document.getElementById("quickPairBtn").addEventListener("click", () => switchPane("devices"));
+    document.getElementById("openMirrorBtn").addEventListener("click", () => {
+      document.getElementById("mirrorModal").style.display = "block";
+    });
+    document.getElementById("closeMirrorBtn").addEventListener("click", () => {
+      document.getElementById("mirrorModal").style.display = "none";
+    });
+    document.getElementById("openTraceBtn").addEventListener("click", () => {
+      document.getElementById("traceModal").style.display = "block";
+    });
+    document.getElementById("closeTraceBtn").addEventListener("click", () => {
+      document.getElementById("traceModal").style.display = "none";
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        switchPane("voice");
+        document.getElementById("quickSearchInput").focus();
+      }
+      if (e.key === "Escape") {
+        document.getElementById("mirrorModal").style.display = "none";
+        document.getElementById("traceModal").style.display = "none";
+        if (state.pendingConfirm) {
+          window.onebridgeApi.cancelPending(state.pendingConfirm.confirmationId);
+        }
+      }
+    });
+
+    document.getElementById("voiceOrbBtn").addEventListener("click", () => window.onebridgeApi.toggleVoice());
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function updateUI(next) {
+      state = next || {};
+      const status = state.connectionStatus || "offline";
+      const pill = document.getElementById("statusPill");
+      pill.className = "status-pill " + status;
+      document.getElementById("statusText").innerText = status.toUpperCase();
+      document.getElementById("hotkeySubtitle").innerText = `Hotkey: ${state.hotkeyLabel || "Super+Alt+B"}`;
+
+      const hubInput = document.getElementById("hubUrlInput");
+      if (!hubInput.dataset.dirty && !hubInput.value) {
+        hubInput.value = state.hubUrl || "http://127.0.0.1:8000";
+      }
+
+      document.getElementById("revokedBanner").style.display = state.deviceRevoked ? "block" : "none";
+      document.getElementById("unregisteredSection").style.display = state.isRegistered ? "none" : "flex";
+      document.getElementById("registeredSection").style.display = state.isRegistered ? "flex" : "none";
+      document.getElementById("registeredSection").style.flexDirection = "column";
+
+      const genPairBtnEl = document.getElementById("genPairBtn");
+      if (state.pairingCode) {
+        document.getElementById("pairingCodeBox").style.display = "block";
+        document.getElementById("displayPairCode").innerText = state.pairingCode;
+        const qr = document.getElementById("displayPairQr");
+        if (state.pairingQrDataUrl) {
+          qr.src = state.pairingQrDataUrl;
+          qr.style.display = "inline-block";
+        }
+        if (genPairBtnEl) genPairBtnEl.innerText = "Hide Pairing QR";
+      } else {
+        document.getElementById("pairingCodeBox").style.display = "none";
+        if (genPairBtnEl) genPairBtnEl.innerText = "Pair a new device";
+      }
+
+      // Orb
+      const orbState = state.orbState || "idle";
+      const orbBtn = document.getElementById("voiceOrbBtn");
+      orbBtn.className = `ob-voice-orb ${orbState}`;
+      document.getElementById("orbIconSlot").innerHTML = svgIcon(orbState === "thinking" ? "spark" : "mic", 28);
+      const headings = {
+        idle: "What can I help with?",
+        listening: "Listening...",
+        thinking: "Thinking...",
+        confirming: "Awaiting confirmation",
+        executing: "Completed",
+        speaking: "Speaking",
+        error: "Voice issue"
+      };
+      document.getElementById("orbStateHeading").innerText = headings[orbState] || "Ready";
+      document.getElementById("orbStateText").innerText =
+        orbState === "listening"
+          ? "Speak now across your devices"
+          : `Say "Hey OneBridge" or press ${state.hotkeyLabel || "Super+Alt+B"}`;
+      document.getElementById("sideMicLabel").innerText = orbState === "listening" ? "Microphone active" : "Microphone ready";
+      document.getElementById("liveReplyBox").innerText = state.lastReply || state.lastTranscript || "";
+      document.getElementById("actionStatusText").innerText = state.commandStatus ? `Status: ${state.commandStatus}` : "";
+
+      // Sidebar phone indicator & hero
+      const devices = state.onlineDevices || [];
+      const phoneDev = devices.find(d => d.platform === "android");
+      const sideDevEl = document.getElementById("sideDevicePill");
+      sideDevEl.classList.toggle("online", !!phoneDev);
+      document.getElementById("sideDeviceName").innerText = phoneDev ? phoneDev.name : "No phone online";
+      document.getElementById("sideDeviceMeta").innerText = phoneDev ? "Connected · Local" : (status === "connected" ? "PC connected" : "Offline");
+      document.getElementById("heroHeadline").innerText = phoneDev ? "Your devices are in sync." : "Connect your Android device.";
+      document.getElementById("dropTitle").innerText = phoneDev ? `Drop files to send to ${phoneDev.name}` : "Drop files to send to phone";
+      document.getElementById("mirrorDeviceName").innerText = `${phoneDev ? phoneDev.name : "Phone"} · Screen mirror`;
+
+      // Call banner
+      const callBanner = document.getElementById("callBanner");
+      if (state.activeCall) {
+        callBanner.style.display = "flex";
+        document.getElementById("callerDisplay").innerText = state.activeCall.callerDisplay;
+        document.getElementById("answerCallBtn").style.display = state.activeCall.state === "ringing" ? "inline-flex" : "none";
+      } else {
+        callBanner.style.display = "none";
+      }
+      const cn = document.getElementById("callNotice");
+      cn.style.display = state.callNotice ? "block" : "none";
+      cn.innerText = state.callNotice || "";
+
+      // Confirmation
+      const confCard = document.getElementById("confirmCard");
+      if (state.pendingConfirm) {
+        confCard.style.display = "flex";
+        document.getElementById("confirmHeader").innerText =
+          state.pendingConfirm.level === "soft" ? "Soft Confirmation (3s)" : "Confirmation Required";
+        document.getElementById("confirmPrompt").innerText = state.pendingConfirm.prompt;
+        if (state.pendingConfirm.level === "soft" && !confirmTimer) {
+          const cid = state.pendingConfirm.confirmationId;
+          confirmTimer = setTimeout(() => {
+            confirmTimer = null;
+            window.onebridgeApi.confirmPending(cid);
+          }, 3000);
+        }
+      } else {
+        confCard.style.display = "none";
+        if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
+      }
+
+      const notifs = state.notifications || [];
+      const badge = document.getElementById("alertBadge");
+      badge.style.display = notifs.length ? "grid" : "none";
+      badge.innerText = notifs.length > 99 ? "99+" : notifs.length;
+
+      document.getElementById("notifNotice").innerText = state.notifNotice || "";
+      renderHappeningNow(notifs, state.activeCall);
+      renderDevices(devices);
+      renderNotifications(notifs);
+      renderActivity(state.activityLog || []);
+      renderTransfers(state.transfers || []);
+      document.getElementById("clipboardToggle").checked = !!state.clipboardSyncEnabled;
+      document.getElementById("wakeToggle").checked = !!state.wakeWordEnabled;
+    }
+
+    function renderHappeningNow(notifs, activeCall) {
+      const box = document.getElementById("happeningNowContent");
+      let html = "";
+      if (notifs.length) {
+        const n = notifs[0];
+        const initial = escapeHtml((n.app_name || n.title || "N")[0].toUpperCase());
+        html += `
+          <div class="desktop-note">
+            <span class="avatar">${initial}</span>
+            <div>
+              <small>${escapeHtml((n.app_name || n.package_name || "ALERT").toUpperCase())}</small>
+              <b>${escapeHtml(n.title || "Notification")}</b>
+              <p>${escapeHtml(n.body)}</p>
+              ${n.can_reply ? `
+                <label class="reply-box">
+                  <input type="text" id="home-reply-${escapeHtml(n.id)}" placeholder="Write a reply...">
+                  <button onclick="sendHomeReply('${escapeHtml(n.id)}')">${svgIcon("send", 14)}</button>
+                </label>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      } else {
+        html += `<div style="margin-top:16px; padding:18px; border:1px dashed var(--d-line); border-radius:12px; color:var(--d-muted); font-size:12px;">No mirrored alerts yet. Phone notifications &amp; calls appear here live.</div>`;
+      }
+
+      if (activeCall) {
+        html += `
+          <div class="desktop-call">
+            <span>${svgIcon("phone", 15)}</span>
+            <div>
+              <small>INCOMING CALL · ${escapeHtml((activeCall.state || "ringing").toUpperCase())}</small>
+              <b>${escapeHtml(activeCall.callerDisplay)}</b>
+            </div>
+            <button onclick="window.onebridgeApi.callAction('reject')" title="Decline">${svgIcon("x", 14)}</button>
+            ${activeCall.state === "ringing" ? `<button class="accept" onclick="window.onebridgeApi.callAction('answer')" title="Answer">${svgIcon("phone", 14)}</button>` : ""}
+          </div>
+        `;
+      }
+      box.innerHTML = html;
+    }
+
+    window.sendHomeReply = (id) => {
+      const inp = document.getElementById(`home-reply-${id}`);
+      if (inp && inp.value.trim()) {
+        const val = inp.value.trim();
+        inp.value = "";
+        window.onebridgeApi.notificationAction(id, "reply", val);
+      }
+    };
+
+    function renderDevices(devices) {
+      document.getElementById("devCount").innerText = devices.length;
+      const el = document.getElementById("deviceList");
+      if (!devices.length) {
+        el.innerHTML = '<div style="color:var(--d-muted); font-size:13px;">No devices online yet.</div>';
+        return;
+      }
+      el.innerHTML = devices.map(dev => {
+        const isSelf = dev.id === state.deviceId;
+        const iconName = dev.platform === "windows" ? "monitor" : "phone";
+        return `
+          <div class="desktop-list-row">
+            <div class="desktop-list-icon">${svgIcon(iconName, 17)}</div>
+            <div style="flex:1;">
+              <b style="font-size:13px;">${escapeHtml(dev.name)} ${isSelf ? '<span style="color:var(--d-caramel);">(This PC)</span>' : ''}</b>
+              <div style="font-size:11px; color:var(--d-muted);">${escapeHtml(dev.platform)} · ${escapeHtml(dev.id.slice(0, 8))}</div>
+            </div>
+            ${!isSelf ? `
+              <div class="field-row">
+                <button class="desktop-secondary" onclick="window.onebridgeApi.sendCommand('${dev.id}','lock')">Lock</button>
+                <button class="desktop-secondary" onclick="window.onebridgeApi.sendCommand('${dev.id}','ping')">Ping</button>
+                <button class="desktop-danger" onclick="window.onebridgeApi.revokeDevice('${dev.id}')">Revoke</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderNotifications(notifs) {
+      const el = document.getElementById("notifList");
+      if (!notifs.length) {
+        el.innerHTML = '<div style="color:var(--d-muted); font-size:13px;">No notifications mirrored yet.</div>';
+        return;
+      }
+      el.innerHTML = notifs.map(n => `
+        <div class="desktop-list-row" style="align-items:flex-start;">
+          <div class="desktop-list-icon">${svgIcon("bell", 16)}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <b style="font-size:13px;">${escapeHtml(n.title || "Notification")}</b>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <small style="font-size:11px; color:var(--d-muted);">${escapeHtml(n.app_name || n.package_name || "")}</small>
+                <button class="link-btn" onclick="window.onebridgeApi.notificationAction('${escapeHtml(n.id)}','dismiss')">Dismiss</button>
+              </div>
+            </div>
+            <div style="font-size:12px; color:var(--d-muted); margin-top:2px;">${escapeHtml(n.body)}</div>
+            ${n.can_reply ? `
+              <label class="reply-box" style="margin-top:8px;">
+                <input type="text" id="reply-${escapeHtml(n.id)}" placeholder="Write a reply...">
+                <button onclick="sendReply('${escapeHtml(n.id)}')">${svgIcon("send", 14)}</button>
+              </label>
+            ` : ''}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.sendReply = (id) => {
+      const inp = document.getElementById(`reply-${id}`);
+      if (inp && inp.value.trim()) {
+        const val = inp.value.trim();
+        inp.value = "";
+        window.onebridgeApi.notificationAction(id, "reply", val);
+      }
+    };
+
+    function renderActivity(items) {
+      const homeEl = document.getElementById("activityFeedHome");
+      const fullEl = document.getElementById("activityFeedFull");
+      const traceEl = document.getElementById("traceBody");
+      document.getElementById("traceSummarySub").innerText = items.length ? `${items.length} recent events` : "No events yet";
+
+      if (!items.length) {
+        homeEl.innerHTML = '<div style="margin-top:12px; color:var(--d-muted); font-size:12px;">No recent activity yet.</div>';
+        fullEl.innerHTML = '<div style="color:var(--d-muted); font-size:13px;">No agent activity yet.</div>';
+        traceEl.innerHTML = '<div style="color:var(--d-muted);">Send a voice or text command to inspect live execution.</div>';
+        return;
+      }
+
+      const rowHtml = (i) => `
+        <div class="desk-activity">
+          <span>${svgIcon("check", 14)}</span>
+          <div>
+            <b>${escapeHtml(i.title)}</b>
+            <small>${escapeHtml(i.detail)}</small>
+          </div>
+          <label>${escapeHtml(i.time)}</label>
+        </div>
+      `;
+      homeEl.innerHTML = items.slice(0, 3).map(rowHtml).join("");
+      fullEl.innerHTML = items.map(rowHtml).join("");
+      traceEl.innerHTML = items.slice(0, 6).map((i, idx) => `
+        <div class="trace-step">
+          <span>${svgIcon("check", 13)}</span>
+          <div style="flex:1;">
+            <small style="color:var(--d-muted);">0${idx + 1} · ${escapeHtml(i.time)}</small>
+            <div style="font-weight:600;">${escapeHtml(i.title)}: ${escapeHtml(i.detail)}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderTransfers(items) {
+      const el = document.getElementById("transferList");
+      if (!items.length) {
+        el.innerHTML = '<div style="color:var(--d-muted); font-size:13px;">No file transfers yet.</div>';
+        return;
+      }
+      el.innerHTML = items.map(t => `
+        <div class="desktop-list-row">
+          <div class="desktop-list-icon">${svgIcon("files", 16)}</div>
+          <div style="flex:1;">
+            <b style="font-size:13px;">${escapeHtml(t.name)}</b>
+            <div style="font-size:11px; color:var(--d-muted);">${escapeHtml(t.path || t.status)}</div>
+          </div>
+          <span style="font-size:11px; font-weight:700; color:var(--d-sage);">${escapeHtml((t.status || "").toUpperCase())}</span>
+        </div>
+      `).join("");
+    }
+
+    async function loadPersonalization() {
+      const box = document.getElementById("persContent");
+      const res = await window.onebridgeApi.getPersonalization();
+      if (!res.ok) {
+        box.innerText = `Unavailable: ${res.error || "offline"}`;
+        return;
+      }
+      const d = res.data || {};
+      const q = res.quota && res.quota.quota;
+      box.innerHTML = `
+        <div style="margin-bottom:10px;"><strong>Facts:</strong> ${(d.facts || []).length} &bull; <strong>Routines:</strong> ${(d.routines || []).length}</div>
+        ${q ? `<div style="margin-bottom:10px;"><strong>SMS Quota:</strong> ${q.hour_remaining}/${q.hour_limit} hourly, ${q.day_remaining}/${q.day_limit} daily</div>` : ''}
+        ${(d.facts || []).map(f => `<div class="desktop-list-row"><div style="flex:1;">${escapeHtml(f.text)}</div></div>`).join("")}
+      `;
+    }
+
+    // Command submission
+    function submitCommandFrom(inputEl) {
+      const val = inputEl.value.trim();
+      if (val) {
+        window.onebridgeApi.sendTextCommand(val);
+        inputEl.value = "";
+      }
+    }
+    document.getElementById("sendCmdBtn").addEventListener("click", () => submitCommandFrom(document.getElementById("commandInput")));
+    document.getElementById("commandInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitCommandFrom(e.target);
+    });
+    document.getElementById("quickSearchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitCommandFrom(e.target);
+    });
+
+    // Device & Settings handlers
+    function setStatusNote(elId, msgText, tone = "muted") {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerText = msgText || "";
+      if (tone === "error") el.style.color = "var(--d-red)";
+      else if (tone === "ok") el.style.color = "var(--d-sage)";
+      else el.style.color = "var(--d-caramel)";
+    }
+
+    async function withBusyBtn(btn, busyLabel, fn) {
+      const original = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = busyLabel;
+      try {
+        return await fn();
+      } catch (err) {
+        return { ok: false, error: err && err.message ? err.message : "Unexpected error" };
+      } finally {
+        btn.disabled = false;
+        btn.innerText = original;
+      }
+    }
+
+    const hubUrlInputEl = document.getElementById("hubUrlInput");
+    hubUrlInputEl.addEventListener("input", () => { hubUrlInputEl.dataset.dirty = "1"; });
+
+    document.getElementById("saveHubBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("saveHubBtn");
+      const rawUrl = hubUrlInputEl.value.trim();
+      const res = await withBusyBtn(btn, "Saving...", () => window.onebridgeApi.setHubUrl(rawUrl));
+      if (!res.ok) {
+        setStatusNote("healthResult", res.error || "Invalid Hub URL", "error");
+        return;
+      }
+      if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+      const health = await window.onebridgeApi.testHubHealth(res.hubUrl || rawUrl);
+      if (health.ok) {
+        setStatusNote("healthResult", `Saved & reachable (${health.data.status}) at ${res.hubUrl}`, "ok");
+      } else {
+        setStatusNote("healthResult", `Saved URL (${res.hubUrl}), but Hub check failed: ${health.error}`, "error");
+      }
+    });
+
+    hubUrlInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("saveHubBtn").click();
+    });
+
+    document.getElementById("testHealthBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("testHealthBtn");
+      const rawUrl = hubUrlInputEl.value.trim();
+      setStatusNote("healthResult", "Checking Hub...", "warn");
+      const res = await withBusyBtn(btn, "Testing...", () => window.onebridgeApi.testHubHealth(rawUrl));
+      if (res.ok) {
+        if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+        setStatusNote("healthResult", `Healthy (${res.data.status}) at ${res.hubUrl || rawUrl}`, "ok");
+      } else {
+        setStatusNote("healthResult", `Unreachable: ${res.error}`, "error");
+      }
+    });
+
+    document.getElementById("registerFirstBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("registerFirstBtn");
+      const rawUrl = hubUrlInputEl.value.trim();
+      setStatusNote("regStatusResult", "Registering desktop device with Hub...", "warn");
+      const res = await withBusyBtn(btn, "Registering...", () => window.onebridgeApi.registerFirstDevice(rawUrl));
+      if (res.ok) {
+        if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+        setStatusNote("regStatusResult", "Registered! Connecting to Hub...", "ok");
+      } else {
+        let errText = res.error || "Registration failed.";
+        if (errText.toLowerCase().includes("already been registered")) {
+          errText += " Open OneBridge on your paired phone -> Pair, and enter the 6-char code here.";
+        }
+        setStatusNote("regStatusResult", `Registration failed: ${errText}`, "error");
+      }
+    });
+
+    document.getElementById("pairCodeBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("pairCodeBtn");
+      const code = document.getElementById("pairCodeInput").value.trim();
+      const rawUrl = hubUrlInputEl.value.trim();
+      if (!code) {
+        setStatusNote("regStatusResult", "Enter the 6-character pairing code first.", "error");
+        return;
+      }
+      setStatusNote("regStatusResult", "Verifying pairing code...", "warn");
+      const res = await withBusyBtn(btn, "Pairing...", () => window.onebridgeApi.pairWithCode(code, rawUrl));
+      if (res.ok) {
+        if (res.hubUrl) hubUrlInputEl.value = res.hubUrl;
+        document.getElementById("pairCodeInput").value = "";
+        setStatusNote("regStatusResult", "Paired successfully! Connecting to Hub...", "ok");
+      } else {
+        setStatusNote("regStatusResult", `Pairing failed: ${res.error || "Unknown error"}`, "error");
+      }
+    });
+
+    document.getElementById("pairCodeInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("pairCodeBtn").click();
+    });
+
+    async function openFreshPairingQr(triggerBtn) {
+      const rawUrl = hubUrlInputEl.value.trim();
+      setStatusNote("regStatusResult", "Generating pairing QR...", "warn");
+      const res = await withBusyBtn(triggerBtn, "Generating...", () => window.onebridgeApi.generatePairingCode(rawUrl));
+      if (res.ok) {
+        setStatusNote("regStatusResult", "Pairing QR active for 60s.", "ok");
+      } else {
+        setStatusNote("regStatusResult", `Could not generate pairing QR: ${res.error || "Unknown error"}`, "error");
+      }
+    }
+
+    document.getElementById("genPairBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("genPairBtn");
+      if (state.pairingCode) {
+        await window.onebridgeApi.clearPairingQr();
+        setStatusNote("regStatusResult", "", "muted");
+        return;
+      }
+      await openFreshPairingQr(btn);
+    });
+    document.getElementById("pairQrUnregBtn").addEventListener("click", () => openFreshPairingQr(document.getElementById("pairQrUnregBtn")));
+    document.getElementById("refreshQrInsideBtn").addEventListener("click", () => openFreshPairingQr(document.getElementById("refreshQrInsideBtn")));
+    document.getElementById("hideQrInsideBtn").addEventListener("click", async () => {
+      await window.onebridgeApi.clearPairingQr();
+      setStatusNote("regStatusResult", "", "muted");
+    });
+
+    document.getElementById("resetAuthBtn").addEventListener("click", async () => {
+      const res = await window.onebridgeApi.resetAuth();
+      if (res && res.ok) {
+        setStatusNote("regStatusResult", "Local credentials cleared. Register or enter a pairing code.", "warn");
+      }
+    });
+    document.getElementById("rePairBtn").addEventListener("click", () => {
+      window.onebridgeApi.resetAuth();
+      switchPane("devices");
+    });
+    document.getElementById("acceptConfirmBtn").addEventListener("click", () => {
+      if (state.pendingConfirm) window.onebridgeApi.confirmPending(state.pendingConfirm.confirmationId);
+    });
+    document.getElementById("cancelConfirmBtn").addEventListener("click", () => {
+      if (state.pendingConfirm) window.onebridgeApi.cancelPending(state.pendingConfirm.confirmationId);
+    });
+    document.getElementById("answerCallBtn").addEventListener("click", () => window.onebridgeApi.callAction("answer"));
+    document.getElementById("declineCallBtn").addEventListener("click", () => window.onebridgeApi.callAction("reject"));
+    document.getElementById("clearNotifsBtn").addEventListener("click", () => window.onebridgeApi.clearNotifications());
+    document.getElementById("clipboardToggle").addEventListener("change", (e) => window.onebridgeApi.toggleClipboardSync(e.target.checked));
+    document.getElementById("wakeToggle").addEventListener("change", (e) => window.onebridgeApi.toggleWakeWord(e.target.checked));
+    document.getElementById("refreshPersBtn").addEventListener("click", loadPersonalization);
+    document.getElementById("deleteAllPersBtn").addEventListener("click", async () => {
+      if (confirm("Erase all assistant memory and personalization? This cannot be undone.")) {
+        await window.onebridgeApi.resetPersonalization();
+        loadPersonalization();
+      }
+    });
+
+    // File chooser + Drag-and-drop
+    async function pickAndSendFile() {
+      const picked = await window.onebridgeApi.chooseFile();
+      if (picked && picked.ok && picked.filePath) {
+        await window.onebridgeApi.uploadFile(picked.filePath, "android");
+      }
+    }
+    document.getElementById("chooseFilesBtn").addEventListener("click", pickAndSendFile);
+    document.getElementById("chooseFilesBtn2").addEventListener("click", pickAndSendFile);
+
+    const dz = document.getElementById("dropzone");
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dz.classList.remove("dragover");
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files[0] && files[0].path) {
+        window.onebridgeApi.uploadFile(files[0].path, "android");
+      }
+    });
+
+    window.onebridgeApi.getInitialState().then(updateUI);
+    window.onebridgeApi.onStateChange(updateUI);
+
+    // Renderer Web Audio 16kHz mono PCM capture + TTS/PCM playback
+    let micDesired = false;
+    let micStream = null;
+    let audioCtx = null;
+    let processorNode = null;
+    let silentGainNode = null;
+
+    async function startMicCapture() {
+      micDesired = true;
+      if (micStream) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            sampleRate: 16000,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        if (!micDesired) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+        micStream = stream;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+        const source = audioCtx.createMediaStreamSource(micStream);
+        processorNode = audioCtx.createScriptProcessor(1024, 1, 1);
+        silentGainNode = audioCtx.createGain();
+        silentGainNode.gain.value = 0;
+        processorNode.onaudioprocess = (e) => {
+          if (!micDesired) return;
+          const input = e.inputBuffer.getChannelData(0);
+          const int16 = new Int16Array(input.length);
+          for (let i = 0; i < input.length; i++) {
+            const s = Math.max(-1, Math.min(1, input[i]));
+            int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          }
+          window.onebridgeApi.sendAudioChunk(int16.buffer);
+        };
+        source.connect(processorNode);
+        processorNode.connect(silentGainNode);
+        silentGainNode.connect(audioCtx.destination);
+      } catch (err) {
+        const errDetail = err && err.message ? err.message : "Permission denied or no microphone";
+        console.warn("[Renderer Audio] Mic unavailable:", errDetail);
+        stopMicCapture();
+        if (window.onebridgeApi && window.onebridgeApi.reportAudioError) {
+          window.onebridgeApi.reportAudioError(errDetail);
+        }
+      }
+    }
+
+    function stopMicCapture() {
+      micDesired = false;
+      if (processorNode) { processorNode.disconnect(); processorNode = null; }
+      if (silentGainNode) { silentGainNode.disconnect(); silentGainNode = null; }
+      if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    }
+
+    window.onebridgeApi.onAudioControl((active) => {
+      if (active) startMicCapture();
+      else stopMicCapture();
+    });
+
+    window.onebridgeApi.onSpeakTts((textVal) => {
+      if (window.speechSynthesis && textVal) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(textVal));
+      }
+    });
+
+    window.onebridgeApi.onPlayPcm((rawBuf) => {
+      try {
+        const bytes = new Uint8Array(rawBuf);
+        const int16 = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+        const playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const buffer = playCtx.createBuffer(1, int16.length, 16000);
+        const ch = buffer.getChannelData(0);
+        for (let i = 0; i < int16.length; i++) ch[i] = int16[i] / 32768.0;
+        const src = playCtx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(playCtx.destination);
+        src.onended = () => playCtx.close().catch(() => {});
+        src.start();
+      } catch (_) {}
+    });
+  </script>
+</body>
+</html>

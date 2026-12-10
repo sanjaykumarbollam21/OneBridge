@@ -32,7 +32,7 @@ def test_onebridge_env_vars_primary_no_warning(monkeypatch):
     monkeypatch.setenv("ONEBRIDGE_APP_NAME", "OneBridge Lab Hub")
     monkeypatch.setenv("ONEBRIDGE_ASSISTANT_NAME", "OneBridge")
     monkeypatch.setenv("ONEBRIDGE_HUB_URL", "https://192.168.1.50:8443")
-    monkeypatch.setenv("ONEBRIDGE_DATABASE_URL", "sqlite:///./beru.db")
+    monkeypatch.setenv("ONEBRIDGE_DATABASE_URL", "sqlite:///./onebridge.db")
     monkeypatch.setenv("ONEBRIDGE_GROQ_API_KEY", "gsk_test_123")
 
     with warnings.catch_warnings(record=True) as caught:
@@ -42,7 +42,7 @@ def test_onebridge_env_vars_primary_no_warning(monkeypatch):
     assert cfg.APP_NAME == "OneBridge Lab Hub"
     assert cfg.ASSISTANT_NAME == "OneBridge"
     assert cfg.HUB_BASE_URL == "https://192.168.1.50:8443"
-    assert cfg.DATABASE_URL == "sqlite:///./beru.db"
+    assert cfg.DATABASE_URL == "sqlite:///./onebridge.db"
     assert cfg.GROQ_API_KEY == "gsk_test_123"
     dep_warnings = [w for w in caught if issubclass(w.category, DeprecationWarning)]
     assert dep_warnings == []
@@ -81,7 +81,7 @@ def test_onebridge_env_precedence_and_preserved_db_default(monkeypatch):
     assert cfg.DATABASE_URL == "sqlite:///./custom_keep.db"
     assert [w for w in caught if issubclass(w.category, DeprecationWarning)] == []
 
-    # Default DATABASE_URL preserves beru.db filename in Stage 1C
+    # Default DATABASE_URL uses onebridge.db filename after Stage 1B cutover
     monkeypatch.delenv("DATABASE_URL", raising=False)
     default_cfg = Settings(_env_file=None)
-    assert default_cfg.DATABASE_URL == "sqlite:///./beru.db"
+    assert default_cfg.DATABASE_URL == "sqlite:///./onebridge.db"

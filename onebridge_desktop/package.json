@@ -1,0 +1,30 @@
+{
+  "name": "onebridge-desktop",
+  "version": "1.0.0",
+  "description": "OneBridge Assistant - Cross-device Desktop Client",
+  "main": "main.js",
+  "scripts": {
+    "start": "node -e \"delete process.env.ELECTRON_RUN_AS_NODE; const {spawn}=require('child_process'); spawn(require('electron'), ['.'], {stdio:'inherit'}).on('exit', c=>process.exit(c ?? 0))\"",
+    "test": "node test/test_modules.js",
+    "build": "electron-builder --dir"
+  },
+  "keywords": [
+    "assistant",
+    "voice",
+    "cross-device",
+    "onebridge"
+  ],
+  "author": "OneBridge",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "electron-log": "^5.1.2",
+    "electron-updater": "^6.2.1",
+    "qrcode": "^1.5.4",
+    "uuid": "^9.0.1",
+    "ws": "^8.16.0"
+  },
+  "devDependencies": {
+    "electron": "^29.1.5",
+    "electron-builder": "^24.13.3"
+  }
+}

@@ -78,7 +78,7 @@ def test_backup_restore_and_data_integrity():
     backup_file = manager.create_backup()
 
     # Restore into a clean temporary database file
-    clean_db_path = os.path.join(TEST_BACKUP_DIR, "restored_beru.db")
+    clean_db_path = os.path.join(TEST_BACKUP_DIR, "restored_onebridge.db")
     success = manager.restore_backup(backup_file, target_db_path=clean_db_path)
     assert success is True
     assert os.path.exists(clean_db_path)
@@ -117,7 +117,7 @@ def test_backup_retention_pruning():
     manager = DatabaseBackupManager(backup_dir=TEST_BACKUP_DIR, retention_count=14)
     # Create 18 dummy backup files
     for i in range(18):
-        fpath = os.path.join(TEST_BACKUP_DIR, f"beru_backup_20261025_{100000 + i}.enc")
+        fpath = os.path.join(TEST_BACKUP_DIR, f"onebridge_backup_20261025_{100000 + i}.enc")
         with open(fpath, "wb") as f:
             f.write(b"dummy_encrypted_data")
         # Ensure distinct mtimes
@@ -126,5 +126,5 @@ def test_backup_retention_pruning():
     pruned = manager.prune_old_backups()
     assert len(pruned) == 4
 
-    remaining = [f for f in os.listdir(TEST_BACKUP_DIR) if f.startswith("beru_backup_")]
+    remaining = [f for f in os.listdir(TEST_BACKUP_DIR) if f.startswith("onebridge_backup_")]
     assert len(remaining) == 14

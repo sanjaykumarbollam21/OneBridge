@@ -54,7 +54,7 @@ jobs:
 
       - name: Flutter Analyze, Test & Android JUnit
         run: |
-          cd beru_mobile
+          cd onebridge_mobile
           flutter pub get
           flutter analyze --no-pub
           flutter test --no-pub
@@ -71,7 +71,7 @@ jobs:
 
       - name: Desktop Unit Tests
         run: |
-          cd beru_desktop
+          cd onebridge_desktop
           npm install
           find . -name '*.js' -not -path './node_modules/*' -not -path './dist/*' -not -path './build/*' -print0 | xargs -0 -n1 node --check
           npm test

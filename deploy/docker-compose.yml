@@ -7,7 +7,7 @@ services:
       dockerfile: deploy/Dockerfile
     restart: unless-stopped
     environment:
-      - ONEBRIDGE_DATABASE_URL=${ONEBRIDGE_DATABASE_URL:-${BERU_DATABASE_URL:-${DATABASE_URL:-sqlite:////app/data/beru.db}}}
+      - ONEBRIDGE_DATABASE_URL=${ONEBRIDGE_DATABASE_URL:-${BERU_DATABASE_URL:-${DATABASE_URL:-sqlite:////app/data/onebridge.db}}}
       - ONEBRIDGE_HUB_URL=${ONEBRIDGE_HUB_URL:-${BERU_HUB_URL:-${HUB_BASE_URL:-https://${ONEBRIDGE_DOMAIN:-${DOMAIN:-localhost}}}}}
       - ONEBRIDGE_APP_NAME=${ONEBRIDGE_APP_NAME:-${BERU_APP_NAME:-OneBridge Hub}}
       - ONEBRIDGE_ASSISTANT_NAME=${ONEBRIDGE_ASSISTANT_NAME:-${BERU_ASSISTANT_NAME:-OneBridge}}
@@ -19,10 +19,10 @@ services:
       - ONEBRIDGE_BACKUP_ENCRYPTION_KEY=${ONEBRIDGE_BACKUP_ENCRYPTION_KEY:-${BERU_BACKUP_ENCRYPTION_KEY:-${BACKUP_ENCRYPTION_KEY:-}}}
       - ONEBRIDGE_TRANSFER_ENCRYPTION_KEY=${ONEBRIDGE_TRANSFER_ENCRYPTION_KEY:-${BERU_TRANSFER_ENCRYPTION_KEY:-${TRANSFER_ENCRYPTION_KEY:-}}}
     volumes:
-      - beru_data:/app/data
-      - beru_backups:/app/backups
+      - onebridge_data:/app/data
+      - onebridge_backups:/app/backups
     networks:
-      - beru_net
+      - onebridge_net
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 15s
@@ -43,17 +43,17 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - beru_net
+      - onebridge_net
     depends_on:
       hub:
         condition: service_healthy
 
 volumes:
-  beru_data:
-  beru_backups:
+  onebridge_data:
+  onebridge_backups:
   caddy_data:
   caddy_config:
 
 networks:
-  beru_net:
+  onebridge_net:
     driver: bridge

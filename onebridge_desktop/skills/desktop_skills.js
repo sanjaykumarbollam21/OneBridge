@@ -1,0 +1,252 @@
+/**
+ * Desktop Skill Execution Handlers for Windows PC (Phases 1-8).
+ */
+
+const { exec } = require("child_process");
+const os = require("os");
+const path = require("path");
+const fs = require("fs");
+
+function parseDurationMs(raw) {
+  const str = String(raw || "60").toLowerCase();
+  const m = str.match(/\d+/);
+  const num = m ? parseInt(m[0], 10) : 60;
+  if (str.includes("hour") || str.includes("hr")) return num * 3600 * 1000;
+  if (str.includes("min")) return num * 60 * 1000;
+  return Math.max(1, num) * 1000;
+}
+
+class DesktopSkillExecutor {
+  constructor({ fileIndex = null, openExternal = null, onNotify = null } = {}) {
+    this.fileIndex = fileIndex;
+    this.openExternal = openExternal;
+    this.onNotify = onNotify;
+    this.dndEnabled = false;
+    this.activeTimers = [];
+  }
+
+  async execute(action, params = {}) {
+    switch (action) {
+      case "ping":
+        return { status: "ok", outcome: "done", result: { status: "done", pong: true, platform: "windows" } };
+
+      case "lock":
+      case "lock_device":
+        return this._execCmd("rundll32.exe user32.dll,LockWorkStation", { locked: true });
+
+      case "volume":
+      case "set_volume": {
+        const level = Math.max(0, Math.min(100, Number(params.level ?? 50)));
+        const ps = `$obj = New-Object -ComObject WScript.Shell; 1..50 | ForEach-Object { $obj.SendKeys([char]174) }; $steps = [math]::Round(${level} / 2); 1..$steps | ForEach-Object { $obj.SendKeys([char]175) }`;
+        return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { volume: level });
+      }
+
+      case "open_app": {
+        const appName = String(params.app_name || "").replace(/["';&|]/g, "").trim();
+        if (!appName) return { status: "error", error: "Missing app_name" };
+        return this._execCmd(`powershell -NoProfile -Command "Start-Process '${appName}'"`, {
+          launched: appName
+        });
+      }
+
+      case "web_search": {
+        const query = String(params.query || "").trim();
+        if (!query) return { status: "error", error: "Missing search query" };
+        const engine = String(params.engine || "google").toLowerCase();
+        const encoded = encodeURIComponent(query);
+        let url = `https://www.google.com/search?q=${encoded}`;
+        if (engine === "duckduckgo") url = `https://duckduckgo.com/?q=${encoded}`;
+        else if (engine === "bing") url = `https://www.bing.com/search?q=${encoded}`;
+        else if (engine === "youtube") url = `https://www.youtube.com/results?search_query=${encoded}`;
+
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Browser opener unavailable",
+            result: { status: "unsupported", missing: "openExternal" }
+          };
+        }
+        await this.openExternal(url);
+        return { status: "ok", outcome: "opened_ui", result: { status: "opened_ui", url, engine, query } };
+      }
+
+      case "set_timer": {
+        const ms = parseDurationMs(params.duration || "60s");
+        const label = params.label || "OneBridge Timer";
+        const timerId = setTimeout(() => {
+          if (this.onNotify) {
+            this.onNotify("Timer Finished", `${label} (${params.duration || "done"})`);
+          }
+        }, Math.min(ms, 24 * 3600 * 1000));
+        this.activeTimers.push(timerId);
+        return { status: "ok", outcome: "done", result: { status: "done", timer_ms: ms, label } };
+      }
+
+      case "set_reminder": {
+        if (!this.onNotify) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Notification handler unavailable",
+            result: { status: "unsupported", missing: "onNotify" }
+          };
+        }
+        const title = String(params.title || "Reminder");
+        this.onNotify("Reminder Set", `${title}${params.time ? ` (${params.time})` : ""}`);
+        return { status: "ok", outcome: "done", result: { status: "done", title, time: params.time || null } };
+      }
+
+      case "toggle_dnd": {
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Windows Focus Assist control requires openExternal",
+            result: { status: "unsupported", missing: "Focus Assist settings" }
+          };
+        }
+        const st = String(params.state || "toggle").toLowerCase();
+        if (st === "on") this.dndEnabled = true;
+        else if (st === "off") this.dndEnabled = false;
+        else this.dndEnabled = !this.dndEnabled;
+        await this.openExternal("ms-settings:quiethours");
+        return {
+          status: "ok",
+          outcome: "opened_ui",
+          result: { status: "opened_ui", dnd: this.dndEnabled, opened_panel: "quiethours" }
+        };
+      }
+
+      case "media_control": {
+        const cmd = String(params.command || "toggle").toLowerCase();
+        const keyMap = {
+          play: 179,
+          pause: 179,
+          toggle: 179,
+          next: 176,
+          previous: 177,
+          stop: 178,
+          mute: 173,
+          unmute: 173
+        };
+        const vk = keyMap[cmd];
+        if (!vk) return { status: "error", error: `Unsupported media command: ${cmd}` };
+        const ps = `(New-Object -ComObject WScript.Shell).SendKeys([char]${vk})`;
+        return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { command: cmd });
+      }
+
+      case "quick_settings": {
+        const setting = String(params.setting || "").toLowerCase();
+        const uriMap = {
+          wifi: "ms-settings:network-wifi",
+          bluetooth: "ms-settings:bluetooth",
+          data: "ms-settings:network-cellular",
+          mobile_data: "ms-settings:network-cellular",
+          brightness: "ms-settings:display",
+          hotspot: "ms-settings:network-mobilehotspot",
+          airplane_mode: "ms-settings:network-airplanemode",
+          battery_saver: "ms-settings:batterysaver"
+        };
+        const uri = uriMap[setting];
+        if (!uri) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: `Unsupported quick_settings target: ${setting}`,
+            result: { status: "unsupported", missing: setting }
+          };
+        }
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Settings panel opener unavailable",
+            result: { status: "unsupported", missing: "openExternal" }
+          };
+        }
+        await this.openExternal(uri);
+        return {
+          status: "ok",
+          outcome: "opened_ui",
+          result: { status: "opened_ui", status_text: "opened panel", setting, state: params.state || "toggle" }
+        };
+      }
+
+      case "find_file": {
+        if (!this.fileIndex) {
+          return { status: "error", outcome: "unsupported", error: "FileIndex unavailable", result: { status: "unsupported", missing: "fileIndex" } };
+        }
+        const matches = this.fileIndex.findFile(String(params.query || ""));
+        return { status: "ok", outcome: "done", result: { status: "done", matches } };
+      }
+
+      case "pc_file_and_system":
+        return this._handlePcSystem(params);
+
+      default:
+        return { status: "error", outcome: "unsupported", error: "unsupported", result: { status: "unsupported", missing: action } };
+    }
+  }
+
+  async _handlePcSystem(params) {
+    const op = String(params.operation || "").toLowerCase();
+    switch (op) {
+      case "battery_status": {
+        const ps = "Get-CimInstance Win32_Battery | Select-Object EstimatedChargeRemaining,BatteryStatus | ConvertTo-Json";
+        return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { operation: op });
+      }
+      case "disk_usage": {
+        const ps = "Get-PSDrive -PSProvider FileSystem | Select-Object Name,Used,Free | ConvertTo-Json";
+        return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { operation: op });
+      }
+      case "open_folder": {
+        const rawFolder = String(params.path || "downloads").toLowerCase();
+        const allowed = {
+          downloads: path.join(os.homedir(), "Downloads"),
+          documents: path.join(os.homedir(), "Documents"),
+          desktop: path.join(os.homedir(), "Desktop"),
+          pictures: path.join(os.homedir(), "Pictures"),
+          videos: path.join(os.homedir(), "Videos")
+        };
+        const targetDir = allowed[rawFolder] || allowed.downloads;
+        if (fs.existsSync(targetDir)) {
+          return this._execCmd(`explorer "${targetDir}"`, { opened: targetDir });
+        }
+        return { status: "error", error: "Folder not found" };
+      }
+      case "screenshot": {
+        const outDir = path.join(os.homedir(), "Pictures", "BeruScreenshots");
+        const outFile = path.join(outDir, `screenshot_${Date.now()}.png`);
+        const ps = `New-Item -ItemType Directory -Force -Path '${outDir}' | Out-Null; Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp = New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Left,$b.Top,0,0,$bmp.Size); $bmp.Save('${outFile}');`;
+        return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { saved_to: outFile });
+      }
+      case "shutdown":
+        return this._execCmd("shutdown /s /t 5", { operation: "shutdown" });
+      case "restart":
+        return this._execCmd("shutdown /r /t 5", { operation: "restart" });
+      case "sleep":
+        return this._execCmd("rundll32.exe powrprof.dll,SetSuspendState 0,1,0", { operation: "sleep" });
+      case "list_processes": {
+        const ps = "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Name,CPU | ConvertTo-Json";
+        return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { operation: op });
+      }
+      default:
+        return { status: "error", error: `Unsupported pc operation: ${op}` };
+    }
+  }
+
+  _execCmd(cmd, okData) {
+    return new Promise((resolve) => {
+      exec(cmd, { timeout: 8000 }, (err, stdout) => {
+        if (err) {
+          resolve({ status: "error", outcome: "failed", error: err.message, result: { status: "failed", error: err.message } });
+        } else {
+          resolve({ status: "ok", outcome: "done", result: { status: "done", ...okData, stdout: (stdout || "").trim() } });
+        }
+      });
+    });
+  }
+}
+
+module.exports = DesktopSkillExecutor;

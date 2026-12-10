@@ -86,50 +86,50 @@ class MetricsCollector:
         lines = []
 
         # Connected devices gauge
-        lines.append("# HELP beru_connected_devices Number of currently online devices.")
-        lines.append("# TYPE beru_connected_devices gauge")
-        lines.append(f"beru_connected_devices {connected_devices_count}")
+        lines.append("# HELP onebridge_connected_devices Number of currently online devices.")
+        lines.append("# TYPE onebridge_connected_devices gauge")
+        lines.append(f"onebridge_connected_devices {connected_devices_count}")
 
         # Commands counter
-        lines.append("# HELP beru_commands_total Total commands executed by skill and outcome.")
-        lines.append("# TYPE beru_commands_total counter")
+        lines.append("# HELP onebridge_commands_total Total commands executed by skill and outcome.")
+        lines.append("# TYPE onebridge_commands_total counter")
         for (skill, outcome), count in self._command_counts.items():
-            lines.append(f'beru_commands_total{{skill="{skill}",outcome="{outcome}"}} {count}')
+            lines.append(f'onebridge_commands_total{{skill="{skill}",outcome="{outcome}"}} {count}')
         if not self._command_counts:
-            lines.append('beru_commands_total{skill="none",outcome="none"} 0')
+            lines.append('onebridge_commands_total{skill="none",outcome="none"} 0')
 
         # Provider failures counter
-        lines.append("# HELP beru_provider_failures_total Total failure count by provider.")
-        lines.append("# TYPE beru_provider_failures_total counter")
+        lines.append("# HELP onebridge_provider_failures_total Total failure count by provider.")
+        lines.append("# TYPE onebridge_provider_failures_total counter")
         for prov, count in self._provider_failures.items():
-            lines.append(f'beru_provider_failures_total{{provider="{prov}"}} {count}')
+            lines.append(f'onebridge_provider_failures_total{{provider="{prov}"}} {count}')
         if not self._provider_failures:
-            lines.append('beru_provider_failures_total{provider="none"} 0')
+            lines.append('onebridge_provider_failures_total{provider="none"} 0')
 
         # Wake arbitration counter
-        lines.append("# HELP beru_arbitration_total Total wake arbitration decisions by outcome.")
-        lines.append("# TYPE beru_arbitration_total counter")
+        lines.append("# HELP onebridge_arbitration_total Total wake arbitration decisions by outcome.")
+        lines.append("# TYPE onebridge_arbitration_total counter")
         for outc, count in self._arbitration_counts.items():
-            lines.append(f'beru_arbitration_total{{outcome="{outc}"}} {count}')
+            lines.append(f'onebridge_arbitration_total{{outcome="{outc}"}} {count}')
         if not self._arbitration_counts:
-            lines.append('beru_arbitration_total{outcome="none"} 0')
+            lines.append('onebridge_arbitration_total{outcome="none"} 0')
 
         # Latency summaries
         avg_stt = sum(self._stt_latencies) / len(self._stt_latencies) if self._stt_latencies else 0.0
-        lines.append("# HELP beru_stt_latency_seconds Average STT latency in seconds.")
-        lines.append("# TYPE beru_stt_latency_seconds gauge")
-        lines.append(f"beru_stt_latency_seconds {avg_stt:.4f}")
+        lines.append("# HELP onebridge_stt_latency_seconds Average STT latency in seconds.")
+        lines.append("# TYPE onebridge_stt_latency_seconds gauge")
+        lines.append(f"onebridge_stt_latency_seconds {avg_stt:.4f}")
 
         avg_llm = sum(self._llm_latencies) / len(self._llm_latencies) if self._llm_latencies else 0.0
-        lines.append("# HELP beru_llm_latency_seconds Average LLM latency in seconds.")
-        lines.append("# TYPE beru_llm_latency_seconds gauge")
-        lines.append(f"beru_llm_latency_seconds {avg_llm:.4f}")
+        lines.append("# HELP onebridge_llm_latency_seconds Average LLM latency in seconds.")
+        lines.append("# TYPE onebridge_llm_latency_seconds gauge")
+        lines.append(f"onebridge_llm_latency_seconds {avg_llm:.4f}")
 
         # Hub uptime
         uptime = time.time() - self.start_time
-        lines.append("# HELP beru_hub_uptime_seconds Hub uptime in seconds.")
-        lines.append("# TYPE beru_hub_uptime_seconds gauge")
-        lines.append(f"beru_hub_uptime_seconds {uptime:.1f}")
+        lines.append("# HELP onebridge_hub_uptime_seconds Hub uptime in seconds.")
+        lines.append("# TYPE onebridge_hub_uptime_seconds gauge")
+        lines.append(f"onebridge_hub_uptime_seconds {uptime:.1f}")
 
         # Phase 7: Notifications, Calls & SMS metrics
         lines.append("# HELP notifications_relayed_total Total phone notifications mirrored to paired devices.")

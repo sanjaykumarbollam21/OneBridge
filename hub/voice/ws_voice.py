@@ -110,7 +110,7 @@ async def voice_websocket_endpoint(
     if protocol_version and protocol_version not in settings.SUPPORTED_PROTOCOL_VERSIONS:
         await websocket.close(
             code=status.WS_1002_PROTOCOL_ERROR,
-            reason="Protocol version not supported. Please update your Beru app."
+            reason="Protocol version not supported. Please update your OneBridge app."
         )
         return
 

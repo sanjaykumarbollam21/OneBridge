@@ -26,11 +26,11 @@ if ($flutterCmd.Source -match "OneDrive") {
     throw "Flutter CLI resolves inside OneDrive ($($flutterCmd.Source)). Move SDK to C:\src\flutter using .\scripts\relocate_flutter_sdk.ps1."
 }
 
-$localProps = Join-Path $RepoRoot "beru_mobile\android\local.properties"
+$localProps = Join-Path $RepoRoot "onebridge_mobile\android\local.properties"
 if (Test-Path $localProps) {
     $sdkLine = (Get-Content $localProps | Where-Object { $_ -match '^\s*flutter\.sdk=' } | Select-Object -First 1)
     if ($sdkLine -and ($sdkLine -match "OneDrive")) {
-        throw "beru_mobile\android\local.properties points inside OneDrive ($sdkLine). Run .\scripts\relocate_flutter_sdk.ps1."
+        throw "onebridge_mobile\android\local.properties points inside OneDrive ($sdkLine). Run .\scripts\relocate_flutter_sdk.ps1."
     }
 }
 
@@ -73,7 +73,7 @@ try {
 }
 
 Write-Host "=== 3. Flutter Analyze, Widget Tests & Android JUnit ===" -ForegroundColor Cyan
-Push-Location (Join-Path $RepoRoot "beru_mobile")
+Push-Location (Join-Path $RepoRoot "onebridge_mobile")
 try {
     & flutter analyze --no-pub
     Assert-ExitZero "flutter analyze"
@@ -90,11 +90,11 @@ try {
 }
 
 if (-not $SkipAndroidGradle) {
-    $appResultsDir = Join-Path $RepoRoot "beru_mobile\build\app\test-results\testDebugUnitTest\binary"
+    $appResultsDir = Join-Path $RepoRoot "onebridge_mobile\build\app\test-results\testDebugUnitTest\binary"
     if (Test-Path $appResultsDir) {
         cmd /c "rmdir /s /q `"$appResultsDir`"" | Out-Null
     }
-    Push-Location (Join-Path $RepoRoot "beru_mobile\android")
+    Push-Location (Join-Path $RepoRoot "onebridge_mobile\android")
     try {
         & .\gradlew.bat :app:testDebugUnitTest --no-daemon
         Assert-ExitZero "Android JUnit :app:testDebugUnitTest"
@@ -104,14 +104,14 @@ if (-not $SkipAndroidGradle) {
 }
 
 Write-Host "=== 4. Desktop JS Syntax & Unit Tests ===" -ForegroundColor Cyan
-$jsFiles = Get-ChildItem -Path (Join-Path $RepoRoot "beru_desktop") -Filter "*.js" -Recurse |
+$jsFiles = Get-ChildItem -Path (Join-Path $RepoRoot "onebridge_desktop") -Filter "*.js" -Recurse |
     Where-Object { $_.FullName -notmatch '\\(node_modules|dist|build)\\' }
 foreach ($file in $jsFiles) {
     & node --check $file.FullName
     Assert-ExitZero "node --check $($file.Name)"
 }
 
-Push-Location (Join-Path $RepoRoot "beru_desktop")
+Push-Location (Join-Path $RepoRoot "onebridge_desktop")
 try {
     & npm test
     Assert-ExitZero "Desktop npm test"

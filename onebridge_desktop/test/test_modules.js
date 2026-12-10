@@ -1,0 +1,386 @@
+/**
+ * Unit test for Beru Desktop modules.
+ * Verifies module exports, instantiation, and core behaviors.
+ */
+
+const assert = require("assert");
+const os = require("os");
+const path = require("path");
+
+// Test FileIndex
+const DesktopFileIndex = require("../files/file_index");
+const fileIndex = new DesktopFileIndex([__dirname]);
+const results = fileIndex.findFile("test");
+assert(Array.isArray(results), "FileIndex should return an array");
+console.log("PASS: DesktopFileIndex verified");
+
+// Test TransferClient (using temp directory so sandbox tests never touch user Downloads)
+const DesktopTransferClient = require("../files/transfer_client");
+const tempDownloadDir = path.join(os.tmpdir(), "onebridge_desktop_test_downloads");
+const transferClient = new DesktopTransferClient("http://127.0.0.1:8000", "test-token", tempDownloadDir);
+assert.strictEqual(transferClient.hubBaseUrl, "http://127.0.0.1:8000");
+console.log("PASS: DesktopTransferClient verified");
+
+// Test HandoverClient
+const DesktopHandoverClient = require("../handover/handover_client");
+const sentMsgs = [];
+const mockWs = {
+  send: (msg) => sentMsgs.push(JSON.parse(msg))
+};
+const handoverClient = new DesktopHandoverClient(mockWs, "test-pc", true);
+handoverClient.handleHandoverRequest({
+  handover_id: "ho-123",
+  summary: "Open repo",
+  context_type: "link",
+  from_device: "phone"
+});
+assert.strictEqual(sentMsgs.length, 1);
+assert.strictEqual(sentMsgs[0].type, "handover_accept");
+console.log("PASS: DesktopHandoverClient verified");
+
+// Test WakeWord & WakeClaimClient (including PCM frame scoring)
+const { DesktopWakeWordDetector } = require("../wake/wake_word");
+let wakeEvents = 0;
+const wakeWord = new DesktopWakeWordDetector({
+  enabled: false,
+  detectorFn: (_chunk, level) => (level > 0.1 ? 0.91 : 0.1),
+  onDetected: () => { wakeEvents++; }
+});
+assert.strictEqual(wakeWord.enabled, false);
+wakeWord.setEnabled(true);
+assert.strictEqual(wakeWord.enabled, true);
+const pcmBuf = Buffer.alloc(64);
+for (let i = 0; i < pcmBuf.length; i += 2) pcmBuf.writeInt16LE(12000, i);
+const wakeRes = wakeWord.processAudioChunk(pcmBuf);
+assert(wakeRes && wakeRes.detectorScore >= 0.9);
+assert.strictEqual(wakeEvents, 1);
+
+const { DesktopWakeClaimClient } = require("../wake/wake_claim_client");
+const wakeClaimClient = new DesktopWakeClaimClient({
+  deviceId: "test-pc",
+  sendWebSocketMessage: (msg) => sentMsgs.push(msg)
+});
+wakeClaimClient.onWakeWordDetected({ detectorScore: 0.9, signalLevel: 0.8 });
+assert(sentMsgs.some((m) => m.type === "wake_claim"));
+console.log("PASS: Wake Word and Claim Client verified");
+
+// Test AudioCapture and TTSPlayer
+const AudioCapture = require("../voice/audio_capture");
+const audioCapture = new AudioCapture();
+assert.strictEqual(audioCapture.sampleRate, 16000);
+
+let spokenText = "";
+const TTSPlayer = require("../voice/tts_player");
+const ttsPlayer = new TTSPlayer({ onSpeak: (t) => { spokenText = t; } });
+assert.strictEqual(ttsPlayer.isPlaying, false);
+ttsPlayer.speak("Hello");
+assert.strictEqual(spokenText, "Hello");
+console.log("PASS: AudioCapture and TTSPlayer verified");
+
+// Test HotkeyManager: primary succeeds, fallback succeeds, and both fail (user-visible warning)
+const HotkeyManager = require("../voice/hotkey");
+
+const fakeShortcutPrimaryOk = {
+  registered: [],
+  register(accel) {
+    this.registered.push(accel);
+    return true;
+  },
+  unregister() {}
+};
+const hkPrimary = new HotkeyManager(
+  { startSession() {}, endSession() {} },
+  "Super+Alt+B",
+  "CommandOrControl+Shift+Space",
+  fakeShortcutPrimaryOk
+);
+assert.strictEqual(hkPrimary.register(), true);
+assert.strictEqual(hkPrimary.conflictFallbackUsed, false);
+assert.strictEqual(hkPrimary.activeShortcut, "Super+Alt+B");
+assert.strictEqual(hkPrimary.warning, null);
+
+const fakeShortcutFailPrimary = {
+  registered: [],
+  register(accel) {
+    if (accel === "Super+Alt+B") return false;
+    this.registered.push(accel);
+    return true;
+  },
+  unregister() {}
+};
+const hk = new HotkeyManager(
+  { startSession() {}, endSession() {} },
+  "Super+Alt+B",
+  "CommandOrControl+Shift+Space",
+  fakeShortcutFailPrimary
+);
+assert.strictEqual(hk.register(), true);
+assert.strictEqual(hk.conflictFallbackUsed, true);
+assert.strictEqual(hk.activeShortcut, "CommandOrControl+Shift+Space");
+assert.strictEqual(hk.warning, null);
+
+let capturedWarning = null;
+const fakeShortcutAllFail = {
+  register() { return false; },
+  unregister() {}
+};
+const hkFail = new HotkeyManager(
+  { startSession() {}, endSession() {} },
+  "Super+Alt+B",
+  "CommandOrControl+Shift+Space",
+  fakeShortcutAllFail,
+  (w) => { capturedWarning = w; }
+);
+assert.strictEqual(hkFail.register(), false);
+assert.strictEqual(hkFail.activeShortcut, null);
+assert.strictEqual(hkFail.conflictFallbackUsed, false);
+assert(hkFail.warning && hkFail.warning.includes("failed"), "Should set user-visible warning");
+assert.strictEqual(capturedWarning, hkFail.warning);
+console.log("PASS: HotkeyManager primary, fallback, and failure warning verified");
+
+// Test DesktopClipboardWatcher loop prevention & 100 KB limit
+const DesktopClipboardWatcher = require("../clipboard/clipboard_watcher");
+const crypto = require("crypto");
+const clipMsgs = [];
+const clipWatcher = new DesktopClipboardWatcher({ send: (m) => clipMsgs.push(JSON.parse(m)) }, "test-pc");
+clipWatcher.onClipboardChanged("hello world");
+assert.strictEqual(clipMsgs.length, 1);
+const phoneHash = crypto.createHash("sha256").update(Buffer.from("from phone", "utf-8")).digest("hex");
+clipWatcher.handleIncomingClipboardPush({ text: "from phone", hash: phoneHash, from_device: "phone" });
+clipWatcher.onClipboardChanged("from phone"); // same text/hash suppressed by loop prevention
+clipWatcher.onClipboardChanged("x".repeat(120 * 1024)); // oversize ignored
+assert.strictEqual(clipMsgs.length, 1);
+console.log("PASS: DesktopClipboardWatcher verified");
+
+// Test PersonalizationViewController
+const { PersonalizationViewController } = require("../settings/personalization_view");
+const pController = new PersonalizationViewController("http://127.0.0.1:8000", "test-token");
+assert.strictEqual(pController.headers.Authorization, "Bearer test-token");
+console.log("PASS: PersonalizationViewController verified");
+
+// Test Phase 7 & 8 DesktopSkillExecutor, NotificationClient, CallOverlayController
+(async () => {
+  const DesktopSkillExecutor = require("../skills/desktop_skills");
+  let openedUrl = "";
+  const executor = new DesktopSkillExecutor({
+    fileIndex,
+    openExternal: async (url) => { openedUrl = url; }
+  });
+  const pingRes = await executor.execute("ping");
+  assert.strictEqual(pingRes.status, "ok");
+  assert.strictEqual(pingRes.result.pong, true);
+
+  const searchRes = await executor.execute("web_search", { query: "Beru Assistant", engine: "google" });
+  assert.strictEqual(searchRes.status, "ok");
+  assert(openedUrl.includes("google.com/search"));
+
+  for (const setting of ["wifi", "bluetooth", "data", "mobile_data"]) {
+    const qsRes = await executor.execute("quick_settings", { setting });
+    assert.strictEqual(qsRes.status, "ok");
+    assert.strictEqual(qsRes.outcome, "opened_ui");
+    assert.strictEqual(qsRes.result.status_text, "opened panel");
+  }
+
+  const dndRes = await executor.execute("toggle_dnd", { state: "on" });
+  assert.strictEqual(dndRes.status, "ok");
+  assert.strictEqual(dndRes.outcome, "opened_ui");
+  assert.strictEqual(dndRes.result.opened_panel, "quiethours");
+
+  // Without handlers, actions must honestly return unsupported instead of faking ok
+  const noOpExecutor = new DesktopSkillExecutor();
+  const qsNoOp = await noOpExecutor.execute("quick_settings", { setting: "wifi" });
+  assert.strictEqual(qsNoOp.status, "error");
+  assert.strictEqual(qsNoOp.outcome, "unsupported");
+  const searchNoOp = await noOpExecutor.execute("web_search", { query: "Beru" });
+  assert.strictEqual(searchNoOp.status, "error");
+  assert.strictEqual(searchNoOp.outcome, "unsupported");
+  const dndNoOp = await noOpExecutor.execute("toggle_dnd", { state: "on" });
+  assert.strictEqual(dndNoOp.status, "error");
+  assert.strictEqual(dndNoOp.outcome, "unsupported");
+
+  const DesktopNotificationClient = require("../notifications/notification_client");
+  const notifClient = new DesktopNotificationClient();
+  notifClient.upsertNotification({ id: "n1", package_name: "com.whatsapp", title: "Mom", body: "Hi", can_reply: true });
+  assert.strictEqual(notifClient.notifications.length, 1);
+  notifClient.handleActionStatus({ notification_id: "n1", error: "NOTIFICATION_EXPIRED" });
+  assert.strictEqual(notifClient.notifications.length, 0);
+
+  const DesktopCallOverlayController = require("../calls/call_overlay");
+  const callCtrl = new DesktopCallOverlayController();
+  callCtrl.handleCallState({ call_id: "c1", state: "ringing", caller_display: "Mom ••••• 4321", last4: "4321" });
+  assert.strictEqual(callCtrl.activeCall.callerDisplay, "Mom ••••• 4321");
+  callCtrl.handleCallActionStatus({ call_id: "c1", error: "CALL_ENDED" });
+  assert.strictEqual(callCtrl.activeCall, null);
+
+  console.log("PASS: DesktopSkillExecutor, NotificationClient, and CallOverlayController verified");
+
+  // Stage 1C env var alias & deprecation warning tests
+  const { resolveHubUrlEnv } = require("../env_config");
+  const envWarnings = [];
+  assert.strictEqual(
+    resolveHubUrlEnv({ ONEBRIDGE_HUB_URL: "https://hub.local", BERU_HUB_URL: "http://legacy.local" }, (w) => envWarnings.push(w)),
+    "https://hub.local"
+  );
+  assert.strictEqual(envWarnings.length, 0);
+  assert.strictEqual(
+    resolveHubUrlEnv({ BERU_HUB_URL: "http://legacy.local" }, (w) => envWarnings.push(w)),
+    "http://legacy.local"
+  );
+  assert.strictEqual(envWarnings.length, 1);
+  assert(envWarnings[0].includes("BERU_HUB_URL") && envWarnings[0].includes("ONEBRIDGE_HUB_URL"));
+  assert.strictEqual(resolveHubUrlEnv({}, (w) => envWarnings.push(w)), "");
+  console.log("PASS: Stage 1C resolveHubUrlEnv alias & deprecation verified");
+
+  // DesktopVoiceClient credential sync, unregistered guard, and WS 403/error safety
+  const DesktopVoiceClient = require("../voice/voice_client");
+  const { EventEmitter } = require("events");
+  const voiceEvents = [];
+  const voiceClient = new DesktopVoiceClient("", "", audioCapture, ttsPlayer);
+  voiceClient.onEvent = (ev) => voiceEvents.push(ev);
+  await voiceClient.startSession();
+  assert.strictEqual(voiceEvents.length, 1);
+  assert.strictEqual(voiceEvents[0].code, "not_registered");
+  voiceClient.setCredentials("http://192.168.88.10:8000", "tok-123");
+  assert.strictEqual(voiceClient.hubUrl, "ws://192.168.88.10:8000");
+  assert.strictEqual(voiceClient.token, "tok-123");
+  const fakeSock = new EventEmitter();
+  fakeSock.readyState = 1;
+  fakeSock.send = () => {};
+  voiceClient.ws = fakeSock;
+  voiceClient._attachSocketHandlers(fakeSock);
+  fakeSock.emit("unexpected-response", {}, { statusCode: 403, resume() {} });
+  fakeSock.emit("error", new Error("Unexpected server response: 403"));
+  assert.strictEqual(voiceClient.inSession, false);
+  assert(voiceEvents.some((e) => e.code === "ws_rejected"));
+  assert(voiceEvents.some((e) => e.code === "ws_error"));
+  let audioStartedCount = 0;
+  let audioStoppedCount = 0;
+  audioCapture.on("started", () => { audioStartedCount += 1; });
+  audioCapture.on("stopped", () => { audioStoppedCount += 1; });
+  fakeSock.emit("open");
+  assert.strictEqual(audioStartedCount, 1);
+  voiceClient.handleControlMessage({ type: "thinking" });
+  assert.strictEqual(audioStoppedCount, 1);
+  voiceClient.handleControlMessage({ type: "listening" });
+  assert.strictEqual(audioStartedCount, 2);
+  let sockClosedCount = 0;
+  fakeSock.close = () => { sockClosedCount += 1; };
+  voiceClient.handleControlMessage({ type: "error", code: "stt_failed", message: "boom" });
+  assert.strictEqual(audioStoppedCount, 2);
+  assert.strictEqual(sockClosedCount, 1);
+  console.log("PASS: DesktopVoiceClient 403/error safety, AudioCapture lifecycle events & credential sync verified");
+
+  // Desktop registration_client URL normalization, timeouts, and error extraction
+  const regClient = require("../registration_client");
+  assert.strictEqual(regClient.normalizeHubUrl("192.168.88.10:8000/"), "http://192.168.88.10:8000");
+  assert.strictEqual(regClient.normalizeHubUrl(" https://hub.local/ "), "https://hub.local");
+  assert.strictEqual(regClient.normalizeHubUrl("not a url://bad"), "");
+
+  const regMissingUrl = await regClient.registerFirstDevice({ hubUrl: "", deviceName: "TestPC" });
+  assert.strictEqual(regMissingUrl.ok, false);
+  assert(regMissingUrl.error.includes("Hub URL"));
+
+  const regAlready = await regClient.registerFirstDevice({
+    hubUrl: "127.0.0.1:8000",
+    deviceName: "TestPC",
+    fetchFn: async (url) => {
+      assert.strictEqual(url, "http://127.0.0.1:8000/register-first-device");
+      return {
+        ok: false,
+        status: 400,
+        async text() { return JSON.stringify({ detail: "First device has already been registered for this user" }); }
+      };
+    }
+  });
+  assert.strictEqual(regAlready.ok, false);
+  assert.strictEqual(regAlready.error, "First device has already been registered for this user");
+
+  const regTimeout = await regClient.registerFirstDevice({
+    hubUrl: "http://127.0.0.1:8000",
+    deviceName: "TestPC",
+    fetchFn: async () => {
+      const err = new Error("Aborted");
+      err.name = "TimeoutError";
+      throw err;
+    }
+  });
+  assert.strictEqual(regTimeout.ok, false);
+  assert(regTimeout.error.includes("Timed out"));
+
+  const pairOk = await regClient.pairWithCode({
+    hubUrl: "127.0.0.1:8000",
+    code: " ab12cd ",
+    deviceName: "TestPC",
+    fetchFn: async (url, opts) => {
+      assert.strictEqual(url, "http://127.0.0.1:8000/pair/complete");
+      const parsedBody = JSON.parse(opts.body);
+      assert.strictEqual(parsedBody.code, "AB12CD");
+      return {
+        ok: true,
+        async json() { return { token: "tok-new", device_id: "dev-2", user_id: "u-1" }; }
+      };
+    }
+  });
+  assert.strictEqual(pairOk.ok, true);
+  assert.strictEqual(pairOk.token, "tok-new");
+  assert.strictEqual(pairOk.hubUrl, "http://127.0.0.1:8000");
+
+  const healthRefused = await regClient.testHubHealth({
+    hubUrl: "http://127.0.0.1:8000",
+    fetchFn: async () => {
+      const err = new Error("fetch failed");
+      err.cause = { code: "ECONNREFUSED" };
+      throw err;
+    }
+  });
+  assert.strictEqual(healthRefused.ok, false);
+  assert(healthRefused.error.includes("Connection refused"));
+
+  // Desktop unregistered QR session & poll
+  const sessStart = await regClient.startDesktopPairingSession({
+    hubUrl: "127.0.0.1:8000",
+    deviceName: "TestPC",
+    capabilities: ["lock"],
+    fetchFn: async (url) => {
+      assert.strictEqual(url, "http://127.0.0.1:8000/pair/desktop-session");
+      return {
+        ok: true,
+        async json() {
+          return {
+            session_id: "ABCD1234",
+            poll_secret: "sec-xyz",
+            qr_payload: "onebridge://link?session_id=ABCD1234&hub=http://127.0.0.1:8000"
+          };
+        }
+      };
+    }
+  });
+  assert.strictEqual(sessStart.ok, true);
+  assert.strictEqual(sessStart.session_id, "ABCD1234");
+  assert.strictEqual(sessStart.poll_secret, "sec-xyz");
+
+  const sessPollPaired = await regClient.pollDesktopPairingSession({
+    hubUrl: "http://127.0.0.1:8000",
+    sessionId: "ABCD1234",
+    pollSecret: "sec-xyz",
+    fetchFn: async () => ({
+      ok: true,
+      async json() { return { status: "paired", token: "tok-desk", device_id: "dev-desk", user_id: "u1" }; }
+    })
+  });
+  assert.strictEqual(sessPollPaired.ok, true);
+  assert.strictEqual(sessPollPaired.status, "paired");
+  assert.strictEqual(sessPollPaired.token, "tok-desk");
+
+  const sessPollExpired = await regClient.pollDesktopPairingSession({
+    hubUrl: "http://127.0.0.1:8000",
+    sessionId: "ABCD1234",
+    pollSecret: "sec-xyz",
+    fetchFn: async () => ({ ok: false, status: 404, async text() { return "Expired"; } })
+  });
+  assert.strictEqual(sessPollExpired.ok, false);
+  assert.strictEqual(sessPollExpired.expired, true);
+  console.log("PASS: Desktop registration_client helpers verified");
+
+  console.log("\nALL DESKTOP UNIT TESTS PASSED!");
+})();

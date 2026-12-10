@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 Relocates the Flutter SDK outside OneDrive (default: C:\src\flutter) and updates
-PUB_CACHE, GRADLE_USER_HOME, User PATH, and beru_mobile\android\local.properties.
+PUB_CACHE, GRADLE_USER_HOME, User PATH, and onebridge_mobile\android\local.properties.
 #>
 param(
     [string]$SourceSdk = "$env:USERPROFILE\OneDrive\Desktop\flutter",
@@ -68,12 +68,12 @@ if ($pathParts -notcontains $targetBin) {
 $env:Path = "$targetBin;$env:Path"
 
 # Clear any OneDrive-locked Mobile build directory and update local.properties
-$mobileBuildDir = Join-Path $RepoRoot "beru_mobile\build"
+$mobileBuildDir = Join-Path $RepoRoot "onebridge_mobile\build"
 if (Test-Path $mobileBuildDir) {
     cmd /c "rmdir /s /q `"$mobileBuildDir`"" | Out-Null
 }
 
-$localPropsPath = Join-Path $RepoRoot "beru_mobile\android\local.properties"
+$localPropsPath = Join-Path $RepoRoot "onebridge_mobile\android\local.properties"
 $escapedSdk = $TargetSdk -replace '\\', '\\'
 $existingProps = @()
 if (Test-Path $localPropsPath) {
@@ -84,7 +84,7 @@ if (Test-Path $localPropsPath) {
 Write-Host "[OneBridge] Configured flutter.sdk=$TargetSdk" -ForegroundColor Green
 Write-Host "[OneBridge] Set PUB_CACHE=$PubCacheDir and GRADLE_USER_HOME=$GradleHomeDir" -ForegroundColor Green
 
-Push-Location (Join-Path $RepoRoot "beru_mobile")
+Push-Location (Join-Path $RepoRoot "onebridge_mobile")
 try {
     & $FlutterBat config --no-analytics
     & $FlutterBat pub get

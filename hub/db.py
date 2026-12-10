@@ -1,3 +1,6 @@
+import logging
+import os
+import shutil
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime
@@ -112,6 +115,16 @@ class NotificationAllowlist(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+def _migrate_legacy_sqlite_db(db_url: str) -> None:
+    """Safely copies legacy ./beru.db -> ./onebridge.db once if needed."""
+    if db_url == "sqlite:///./onebridge.db" and os.path.exists("./beru.db") and not os.path.exists("./onebridge.db"):
+        shutil.copy2("./beru.db", "./onebridge.db")
+        logging.getLogger("onebridge-hub").warning(
+            "Migrated legacy ./beru.db to ./onebridge.db (Stage 1B data preservation)."
+        )
+
+
+_migrate_legacy_sqlite_db(settings.DATABASE_URL)
 connect_args = {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

@@ -20,7 +20,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
-logger = logging.getLogger("beru-hub")
+logger = logging.getLogger("onebridge-hub")
 
 async def transfer_sweeper():
     while True:

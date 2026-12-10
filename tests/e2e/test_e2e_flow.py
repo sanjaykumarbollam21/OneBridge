@@ -124,4 +124,4 @@ def test_e2e_complete_flow_with_tickets_and_hardening(client):
     # 8. Check Prometheus metrics endpoint
     metrics_res = client.get("/metrics")
     assert metrics_res.status_code == 200
-    assert "beru_commands_total" in metrics_res.text
+    assert "onebridge_commands_total" in metrics_res.text

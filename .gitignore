@@ -65,7 +65,7 @@ Thumbs.db
 **/GeneratedPluginRegistrant.java
 
 # Flutter web scaffold (auto-generated, not needed for Android-only app)
-beru_mobile/web/
+onebridge_mobile/web/
 
 # Demo / scratch scripts (not part of production codebase)
 demo_*.py
@@ -76,7 +76,7 @@ demo_*.py
 .dart_tool/
 
 # Electron build output
-beru_desktop/dist/
+onebridge_desktop/dist/
 
 # Demo / scratch scripts
 demo_*.py

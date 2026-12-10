@@ -50,7 +50,7 @@ class DatabaseBackupManager:
 
         os.makedirs(self.backup_dir, exist_ok=True)
         ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-        backup_filename = f"beru_backup_{ts}.enc"
+        backup_filename = f"onebridge_backup_{ts}.enc"
         backup_path = os.path.join(self.backup_dir, backup_filename)
 
         # 1. Create consistent in-memory/temp copy using sqlite3 backup API
@@ -147,7 +147,9 @@ class DatabaseBackupManager:
         if not os.path.exists(self.backup_dir):
             return []
 
-        files = glob.glob(os.path.join(self.backup_dir, "beru_backup_*.enc"))
+        files = glob.glob(os.path.join(self.backup_dir, "onebridge_backup_*.enc")) + glob.glob(
+            os.path.join(self.backup_dir, "beru_backup_*.enc")
+        )
         # Sort oldest to newest by modification time
         files.sort(key=os.path.getmtime)
 
