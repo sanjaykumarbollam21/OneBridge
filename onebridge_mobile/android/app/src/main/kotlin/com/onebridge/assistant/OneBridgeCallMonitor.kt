@@ -12,7 +12,7 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import java.util.UUID
 
-class BeruCallMonitor(private val context: Context) {
+class OneBridgeCallMonitor(private val context: Context) {
     private val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
     private var telephonyCallback: TelephonyCallback? = null
     @Suppress("DEPRECATION")
@@ -79,7 +79,7 @@ class BeruCallMonitor(private val context: Context) {
         val callId = currentCallId ?: "call-${UUID.randomUUID().toString().take(8)}"
         val contactName = if (!incomingNumber.isNullOrBlank()) lookupContactName(incomingNumber) else null
 
-        BeruNativeBridge.emitEvent(
+        OneBridgeNativeBridge.emitEvent(
             "call_state",
             mapOf(
                 "call_id" to callId,

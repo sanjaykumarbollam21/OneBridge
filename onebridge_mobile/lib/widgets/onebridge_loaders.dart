@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:onebridge_mobile/theme/beru_theme.dart';
+import 'package:onebridge_mobile/theme/onebridge_theme.dart';
 
 /// 1. BeruEmberSpinner — 270 deg circular arc with fading tail.
 class BeruEmberSpinner extends StatefulWidget {

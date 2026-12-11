@@ -1,0 +1,83 @@
+package com.onebridge.assistant
+
+import android.content.Intent
+import android.provider.Settings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OneBridgeNativeTest {
+    @Test
+    fun foregroundServiceActionsAreUnique() {
+        val actions = setOf(
+            OneBridgeForegroundService.ACTION_START,
+            OneBridgeForegroundService.ACTION_STOP,
+            OneBridgeForegroundService.ACTION_RESTART_LISTENING,
+            OneBridgeForegroundService.ACTION_TAP_TO_TALK,
+            OneBridgeForegroundService.ACTION_MANAGE,
+            OneBridgeForegroundService.ACTION_DISCONNECT,
+        )
+        assertEquals(6, actions.size)
+        assertTrue(OneBridgeForegroundService.NOTIFICATION_ID > 0)
+        assertEquals(
+            "Your devices are connected." to "Connected to SanjayKumar.",
+            OneBridgeForegroundService.formatStatusNotification(
+                listening = false,
+                connected = true,
+                peerName = "SanjayKumar"
+            )
+        )
+        assertEquals(
+            "Connected to OneBridge Hub." to "Tap Manage to view devices.",
+            OneBridgeForegroundService.formatStatusNotification(
+                listening = false,
+                connected = true,
+                peerName = null
+            )
+        )
+    }
+
+    @Test
+    fun emergencyNumbersAreBlocked() {
+        for (num in listOf("112", "911", "100", "101", "102", "108", "999")) {
+            assertTrue(OneBridgeTelephonyActions.isEmergencyNumber(num))
+            assertTrue(OneBridgeTelephonyActions.isEmergencyNumber("+91 $num"))
+            assertTrue(OneBridgeTelephonyActions.isEmergencyNumber("+91-$num"))
+            assertEquals(num, OneBridgeTelephonyActions.normalizeNumber("+91$num"))
+        }
+        assertFalse(OneBridgeTelephonyActions.isEmergencyNumber("+919876543210"))
+        assertFalse(OneBridgeTelephonyActions.isEmergencyNumber("Mom"))
+    }
+
+    @Test
+    fun callIntentActionUsesDialerForEmergencyAndDialOnly() {
+        assertEquals(Intent.ACTION_DIAL, OneBridgeTelephonyActions.selectCallIntentAction("112", hasCallPermission = true))
+        assertEquals(Intent.ACTION_DIAL, OneBridgeTelephonyActions.selectCallIntentAction("+91 100", hasCallPermission = true))
+        assertEquals(Intent.ACTION_DIAL, OneBridgeTelephonyActions.selectCallIntentAction("911", hasCallPermission = true))
+        assertEquals(Intent.ACTION_DIAL, OneBridgeTelephonyActions.selectCallIntentAction("+919876543210", hasCallPermission = true, dialOnly = true))
+        assertEquals(Intent.ACTION_DIAL, OneBridgeTelephonyActions.selectCallIntentAction("+919876543210", hasCallPermission = false))
+        assertEquals(Intent.ACTION_CALL, OneBridgeTelephonyActions.selectCallIntentAction("+919876543210", hasCallPermission = true, dialOnly = false))
+    }
+
+    @Test
+    fun quickSettingsPanelActionsResolveForWifiBluetoothData() {
+        assertEquals(Settings.Panel.ACTION_WIFI, OneBridgeTelephonyActions.quickSettingsIntentAction("wifi", 33))
+        assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, OneBridgeTelephonyActions.quickSettingsIntentAction("bluetooth", 33))
+        assertEquals(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, OneBridgeTelephonyActions.quickSettingsIntentAction("data", 33))
+        assertEquals(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, OneBridgeTelephonyActions.quickSettingsIntentAction("mobile_data", 33))
+        assertEquals("done", OneBridgeTelephonyActions.brightnessQuickSettingsOutcome(true))
+        assertEquals("permission_missing", OneBridgeTelephonyActions.brightnessQuickSettingsOutcome(false))
+        assertNotNull(OneBridgeTelephonyActions.quickSettingsIntentAction("wifi", 26))
+        assertNull(OneBridgeTelephonyActions.quickSettingsIntentAction("unknown_setting", 33))
+    }
+
+    @Test
+    fun openAppResolvesKnownAliases() {
+        assertEquals("com.whatsapp", OneBridgeTelephonyActions.resolveKnownPackage("WhatsApp"))
+        assertEquals("com.google.android.youtube", OneBridgeTelephonyActions.resolveKnownPackage("youtube"))
+        assertNull(OneBridgeTelephonyActions.resolveKnownPackage("some_custom_app"))
+    }
+}

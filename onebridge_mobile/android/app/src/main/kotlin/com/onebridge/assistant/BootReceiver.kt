@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 
 class BootReceiver : BroadcastReceiver() {
     companion object {
-        private const val TAG = "BeruBootReceiver"
+        private const val TAG = "OneBridgeBootReceiver"
         private const val RESUME_CHANNEL_ID = "onebridge_boot_resume_channel"
         private const val RESUME_NOTIFICATION_ID = 1002
     }
@@ -28,8 +28,8 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             // Attempt automatic restart first; fall back to tap notification if the OS restricts it
             try {
-                val serviceIntent = Intent(context, BeruForegroundService::class.java).apply {
-                    this.action = BeruForegroundService.ACTION_START
+                val serviceIntent = Intent(context, OneBridgeForegroundService::class.java).apply {
+                    this.action = OneBridgeForegroundService.ACTION_START
                 }
                 ContextCompat.startForegroundService(context, serviceIntent)
                 Log.i(TAG, "Successfully invoked startForegroundService from boot receiver.")

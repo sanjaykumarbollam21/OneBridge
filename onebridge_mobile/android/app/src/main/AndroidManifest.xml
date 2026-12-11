@@ -55,7 +55,7 @@
 
         <!-- Persistent Foreground Service for WebSocket Connection & Tap-to-Talk -->
         <service
-            android:name=".BeruForegroundService"
+            android:name=".OneBridgeForegroundService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse|microphone">
@@ -66,7 +66,7 @@
 
         <!-- Phase 7: Notification Listener Service for opt-in notification mirroring -->
         <service
-            android:name=".BeruNotificationListener"
+            android:name=".OneBridgeNotificationListener"
             android:label="OneBridge Notification Bridge"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">

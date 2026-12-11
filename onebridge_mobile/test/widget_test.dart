@@ -4,19 +4,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onebridge_mobile/files/send_files_screen.dart';
-import 'package:onebridge_mobile/l10n/beru_localizations.dart';
+import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/main.dart';
 import 'package:onebridge_mobile/screens/onboarding_screen.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
 import 'package:onebridge_mobile/settings/app_permissions_screen.dart';
 import 'package:onebridge_mobile/settings/personalization_screen.dart';
-import 'package:onebridge_mobile/theme/beru_theme.dart';
+import 'package:onebridge_mobile/theme/onebridge_theme.dart';
 import 'package:onebridge_mobile/voice/audio_capture.dart';
 import 'package:onebridge_mobile/voice/tts_player.dart';
 import 'package:onebridge_mobile/voice/voice_client.dart';
-import 'package:onebridge_mobile/widgets/beru_floating_nav_bar.dart';
-import 'package:onebridge_mobile/widgets/beru_loaders.dart';
-import 'package:onebridge_mobile/widgets/beru_orb.dart';
+import 'package:onebridge_mobile/widgets/acoustic_stage.dart';
+import 'package:onebridge_mobile/widgets/onebridge_floating_nav_bar.dart';
+import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
+import 'package:onebridge_mobile/widgets/onebridge_orb.dart';
 import 'package:onebridge_mobile/widgets/confirmation_card.dart';
 import 'package:onebridge_mobile/widgets/onebridge_brand.dart';
 import 'package:onebridge_mobile/widgets/pair_device_sheet.dart';
@@ -441,5 +442,60 @@ void main() {
 
     expect(find.text('Sent photo.jpg!'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
+  });
+
+  testWidgets('AcousticStage renders 3D dish stage in light, dark, and reduced motion',
+      (WidgetTester tester) async {
+    int taps = 0;
+    for (final theme in [BeruTheme.light(), BeruTheme.dark()]) {
+      for (final st in BeruOrbState.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(
+                    disableAnimations: st == BeruOrbState.idle ? false : true),
+                child: Center(
+                  child: AcousticStage(
+                    state: st,
+                    amplitude: 0.6,
+                    child: BeruOrb(
+                      state: st,
+                      size: 148,
+                      onTap: () => taps += 1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(AcousticStage), findsOneWidget);
+        expect(find.byType(BeruOrb), findsOneWidget);
+      }
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: Scaffold(
+          body: Center(
+            child: AcousticStage(
+              state: BeruOrbState.idle,
+              child: BeruOrb(
+                state: BeruOrbState.idle,
+                size: 148,
+                onTap: () => taps += 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(BeruOrb));
+    await tester.pump();
+    expect(taps, 1);
   });
 }

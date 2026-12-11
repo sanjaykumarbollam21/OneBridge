@@ -23,7 +23,7 @@ import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import java.util.UUID
 
-object BeruTelephonyActions {
+object OneBridgeTelephonyActions {
     private const val ACTION_SMS_SENT = "com.onebridge.assistant.SMS_SENT"
     private var flashlightOn = false
     private val EMERGENCY_NUMBERS = setOf("112", "911", "999", "100", "101", "102", "108", "181", "1091", "1098")
@@ -257,7 +257,7 @@ object BeruTelephonyActions {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {
                     val ok = resultCode == Activity.RESULT_OK
-                    BeruNativeBridge.emitEvent(
+                    OneBridgeNativeBridge.emitEvent(
                         "sms_sent_result",
                         mapOf("request_id" to requestId, "ok" to ok, "result_code" to resultCode)
                     )

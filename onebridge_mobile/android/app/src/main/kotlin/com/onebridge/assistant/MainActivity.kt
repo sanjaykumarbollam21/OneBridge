@@ -27,13 +27,13 @@ class MainActivity : FlutterActivity() {
 
     private var pendingPermResult: MethodChannel.Result? = null
     private var pendingFileResult: MethodChannel.Result? = null
-    private var callMonitor: BeruCallMonitor? = null
-    private var audioEngine: BeruAudioEngine? = null
+    private var callMonitor: OneBridgeCallMonitor? = null
+    private var audioEngine: OneBridgeAudioEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        callMonitor = BeruCallMonitor(this).also { it.start() }
-        audioEngine = BeruAudioEngine(this)
+        callMonitor = OneBridgeCallMonitor(this).also { it.start() }
+        audioEngine = OneBridgeAudioEngine(this)
         handleLaunchIntent(intent)
     }
 
@@ -50,11 +50,11 @@ class MainActivity : FlutterActivity() {
 
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("tap_to_talk", false) == true) {
-            BeruNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "intent"))
+            OneBridgeNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "intent"))
         }
         val openTab = intent?.getStringExtra("open_tab")
         if (!openTab.isNullOrBlank()) {
-            BeruNativeBridge.emitEvent("open_tab", mapOf("tab" to openTab))
+            OneBridgeNativeBridge.emitEvent("open_tab", mapOf("tab" to openTab))
         }
     }
 
@@ -64,11 +64,11 @@ class MainActivity : FlutterActivity() {
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                    BeruNativeBridge.attachSink(events)
+                    OneBridgeNativeBridge.attachSink(events)
                 }
 
                 override fun onCancel(arguments: Any?) {
-                    BeruNativeBridge.attachSink(null)
+                    OneBridgeNativeBridge.attachSink(null)
                 }
             })
 
@@ -121,19 +121,19 @@ class MainActivity : FlutterActivity() {
                     "startForegroundService" -> {
                         val peerName = call.argument<String>("peer_name")
                         val connected = call.argument<Boolean>("connected") ?: true
-                        val svc = Intent(this, BeruForegroundService::class.java).apply {
-                            action = BeruForegroundService.ACTION_START
-                            putExtra(BeruForegroundService.EXTRA_CONNECTED, connected)
+                        val svc = Intent(this, OneBridgeForegroundService::class.java).apply {
+                            action = OneBridgeForegroundService.ACTION_START
+                            putExtra(OneBridgeForegroundService.EXTRA_CONNECTED, connected)
                             if (peerName != null) {
-                                putExtra(BeruForegroundService.EXTRA_PEER_NAME, peerName)
+                                putExtra(OneBridgeForegroundService.EXTRA_PEER_NAME, peerName)
                             }
                         }
                         ContextCompat.startForegroundService(this, svc)
                         result.success(true)
                     }
                     "stopForegroundService" -> {
-                        val svc = Intent(this, BeruForegroundService::class.java).apply {
-                            action = BeruForegroundService.ACTION_STOP
+                        val svc = Intent(this, OneBridgeForegroundService::class.java).apply {
+                            action = OneBridgeForegroundService.ACTION_STOP
                         }
                         startService(svc)
                         result.success(true)
@@ -141,86 +141,86 @@ class MainActivity : FlutterActivity() {
                     "replyToNotification" -> {
                         val id = call.argument<String>("notification_id") ?: ""
                         val text = call.argument<String>("reply_text") ?: ""
-                        result.success(BeruNotificationListener.replyToNotification(id, text))
+                        result.success(OneBridgeNotificationListener.replyToNotification(id, text))
                     }
                     "dismissNotification" -> {
                         val id = call.argument<String>("notification_id") ?: ""
-                        result.success(BeruNotificationListener.dismissNotificationById(id))
+                        result.success(OneBridgeNotificationListener.dismissNotificationById(id))
                     }
                     "clearNotifications" -> {
-                        result.success(BeruNotificationListener.clearAllMirrored())
+                        result.success(OneBridgeNotificationListener.clearAllMirrored())
                     }
                     "answerCall" -> {
-                        val (ok, err) = BeruTelephonyActions.answerCall(this)
+                        val (ok, err) = OneBridgeTelephonyActions.answerCall(this)
                         result.success(mapOf("ok" to ok, "error" to err))
                     }
                     "rejectCall" -> {
-                        val (ok, err) = BeruTelephonyActions.endCall(this)
+                        val (ok, err) = OneBridgeTelephonyActions.endCall(this)
                         result.success(mapOf("ok" to ok, "error" to err))
                     }
                     "makeCall" -> {
                         val recipient = call.argument<String>("recipient") ?: ""
                         val number = call.argument<String>("number")
                         val dialOnly = call.argument<Boolean>("dial_only") ?: false
-                        result.success(BeruTelephonyActions.makeCall(this, recipient, number, dialOnly))
+                        result.success(OneBridgeTelephonyActions.makeCall(this, recipient, number, dialOnly))
                     }
                     "sendSms" -> {
                         val recipient = call.argument<String>("recipient") ?: ""
                         val number = call.argument<String>("number")
                         val text = call.argument<String>("text") ?: ""
-                        val (ok, err) = BeruTelephonyActions.sendSms(this, recipient, number, text)
+                        val (ok, err) = OneBridgeTelephonyActions.sendSms(this, recipient, number, text)
                         result.success(mapOf("ok" to ok, "error" to err))
                     }
                     "setVolume" -> {
                         val level = call.argument<Int>("level") ?: 50
-                        result.success(BeruTelephonyActions.setVolume(this, level))
+                        result.success(OneBridgeTelephonyActions.setVolume(this, level))
                     }
                     "toggleFlashlight" -> {
                         val state = call.argument<String>("state") ?: "toggle"
-                        result.success(BeruTelephonyActions.toggleFlashlight(this, state))
+                        result.success(OneBridgeTelephonyActions.toggleFlashlight(this, state))
                     }
                     "toggleDnd" -> {
                         val state = call.argument<String>("state") ?: "toggle"
-                        result.success(BeruTelephonyActions.toggleDnd(this, state))
+                        result.success(OneBridgeTelephonyActions.toggleDnd(this, state))
                     }
                     "mediaControl" -> {
                         val cmd = call.argument<String>("command") ?: "toggle"
-                        result.success(BeruTelephonyActions.mediaControl(this, cmd))
+                        result.success(OneBridgeTelephonyActions.mediaControl(this, cmd))
                     }
                     "setTimer" -> {
                         val seconds = call.argument<Int>("seconds") ?: 60
                         val label = call.argument<String>("label")
-                        result.success(BeruTelephonyActions.setTimer(this, seconds, label))
+                        result.success(OneBridgeTelephonyActions.setTimer(this, seconds, label))
                     }
                     "setAlarm" -> {
                         val hour = call.argument<Int>("hour") ?: 7
                         val minute = call.argument<Int>("minute") ?: 0
                         val label = call.argument<String>("label")
-                        result.success(BeruTelephonyActions.setAlarm(this, hour, minute, label))
+                        result.success(OneBridgeTelephonyActions.setAlarm(this, hour, minute, label))
                     }
                     "sendWhatsApp" -> {
                         val recipient = call.argument<String>("recipient") ?: ""
                         val message = call.argument<String>("message") ?: ""
-                        result.success(BeruTelephonyActions.openWhatsApp(this, recipient, message))
+                        result.success(OneBridgeTelephonyActions.openWhatsApp(this, recipient, message))
                     }
                     "navigateTo" -> {
                         val dest = call.argument<String>("destination") ?: ""
                         val mode = call.argument<String>("mode") ?: "driving"
-                        result.success(BeruTelephonyActions.navigateTo(this, dest, mode))
+                        result.success(OneBridgeTelephonyActions.navigateTo(this, dest, mode))
                     }
                     "addCalendarEvent" -> {
                         val title = call.argument<String>("title") ?: "OneBridge Event"
                         val location = call.argument<String>("location")
-                        result.success(BeruTelephonyActions.addCalendarEvent(this, title, location))
+                        result.success(OneBridgeTelephonyActions.addCalendarEvent(this, title, location))
                     }
                     "openQuickSettings" -> {
                         val setting = call.argument<String>("setting") ?: ""
                         val value = call.argument<Int>("value")
-                        result.success(BeruTelephonyActions.handleQuickSettings(this, setting, value))
+                        result.success(OneBridgeTelephonyActions.handleQuickSettings(this, setting, value))
                     }
                     "openApp" -> {
                         val appName = call.argument<String>("app_name") ?: ""
-                        result.success(BeruTelephonyActions.openApp(this, appName))
+                        result.success(OneBridgeTelephonyActions.openApp(this, appName))
                     }
                     "pickFile" -> {
                         if (pendingFileResult != null) {
@@ -273,7 +273,7 @@ class MainActivity : FlutterActivity() {
 
     private fun getPermissionStatusMap(): Map<String, Boolean> {
         val enabledListeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
-        val nlComponent = ComponentName(this, BeruNotificationListener::class.java).flattenToString()
+        val nlComponent = ComponentName(this, OneBridgeNotificationListener::class.java).flattenToString()
         val notifListenerEnabled = enabledListeners.contains(nlComponent)
 
         return mapOf(

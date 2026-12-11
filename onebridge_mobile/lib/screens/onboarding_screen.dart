@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
-import 'package:onebridge_mobile/l10n/beru_localizations.dart';
+import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
-import 'package:onebridge_mobile/theme/beru_theme.dart';
-import 'package:onebridge_mobile/widgets/beru_loaders.dart';
+import 'package:onebridge_mobile/theme/onebridge_theme.dart';
+import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
 
 /// Multi-step onboarding wizard per UX_SPEC.md Section 2 & 12:
 /// Step 0: Privacy Commitments Welcome

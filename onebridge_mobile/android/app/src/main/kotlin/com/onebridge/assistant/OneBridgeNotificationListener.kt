@@ -8,11 +8,11 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.ConcurrentHashMap
 
-class BeruNotificationListener : NotificationListenerService() {
+class OneBridgeNotificationListener : NotificationListenerService() {
 
     companion object {
         @Volatile
-        private var instance: BeruNotificationListener? = null
+        private var instance: OneBridgeNotificationListener? = null
         private val replyActions = ConcurrentHashMap<String, Notification.Action>()
         private val notificationKeys = ConcurrentHashMap<String, String>()
 
@@ -101,7 +101,7 @@ class BeruNotificationListener : NotificationListenerService() {
             sbn.packageName
         }
 
-        BeruNativeBridge.emitEvent(
+        OneBridgeNativeBridge.emitEvent(
             "notification_posted",
             mapOf(
                 "id" to notifId,
@@ -120,7 +120,7 @@ class BeruNotificationListener : NotificationListenerService() {
         val notifId = "${sbn.packageName}:${sbn.id}:${sbn.tag ?: ""}"
         replyActions.remove(notifId)
         notificationKeys.remove(notifId)
-        BeruNativeBridge.emitEvent(
+        OneBridgeNativeBridge.emitEvent(
             "notification_removed",
             mapOf("id" to notifId)
         )

@@ -19,9 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Native 16 kHz mono PCM AudioRecord capture, Android TextToSpeech synthesis,
- * and AudioTrack PCM playback for Beru Mobile.
+ * and AudioTrack PCM playback for OneBridge Mobile.
  */
-class BeruAudioEngine(private val context: Context) {
+class OneBridgeAudioEngine(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val capturing = AtomicBoolean(false)
     private var audioSink: EventChannel.EventSink? = null
@@ -48,7 +48,7 @@ class BeruAudioEngine(private val context: Context) {
     fun startCapture(): Boolean {
         if (capturing.get()) return true
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            android.util.Log.w("BeruAudioEngine", "RECORD_AUDIO permission not granted")
+            android.util.Log.w("OneBridgeAudioEngine", "RECORD_AUDIO permission not granted")
             return false
         }
         val sampleRate = 16000
@@ -63,7 +63,7 @@ class BeruAudioEngine(private val context: Context) {
             rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, minBuf)
         }
         if (rec == null) {
-            android.util.Log.w("BeruAudioEngine", "AudioRecord initialization failed")
+            android.util.Log.w("OneBridgeAudioEngine", "AudioRecord initialization failed")
             return false
         }
 
@@ -71,14 +71,14 @@ class BeruAudioEngine(private val context: Context) {
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 rec.release()
-                android.util.Log.w("BeruAudioEngine", "AudioRecord did not enter recording state")
+                android.util.Log.w("OneBridgeAudioEngine", "AudioRecord did not enter recording state")
                 return false
             }
         } catch (t: Throwable) {
             try {
                 rec.release()
             } catch (_: Throwable) {}
-            android.util.Log.w("BeruAudioEngine", "AudioRecord startRecording failed: ${t.message}")
+            android.util.Log.w("OneBridgeAudioEngine", "AudioRecord startRecording failed: ${t.message}")
             return false
         }
 

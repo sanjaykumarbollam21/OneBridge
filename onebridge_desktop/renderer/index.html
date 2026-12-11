@@ -134,10 +134,20 @@
                 <span class="nav-icon" data-icon="shield"></span>
                 <span>Local-first continuity</span>
               </span>
-              <button class="ob-voice-orb idle" id="voiceOrbBtn" aria-label="Activate OneBridge voice assistant">
-                <i></i>
-                <span id="orbIconSlot"></span>
-              </button>
+              <div class="ob-stage-scene idle" id="voiceStageScene">
+                <div class="ob-stage-wash" aria-hidden="true"></div>
+                <div class="ob-stage-plinth" aria-hidden="true">
+                  <div class="ob-stage-well"></div>
+                  <div class="ob-stage-ring"></div>
+                  <div class="ob-stage-wave ob-stage-wave-1"></div>
+                  <div class="ob-stage-wave ob-stage-wave-2"></div>
+                </div>
+                <div class="ob-stage-contact-shadow" aria-hidden="true"></div>
+                <button class="ob-voice-orb idle" id="voiceOrbBtn" aria-label="Activate OneBridge voice assistant">
+                  <i></i>
+                  <span id="orbIconSlot"></span>
+                </button>
+              </div>
               <h2 id="orbStateHeading">What can I help with?</h2>
               <p id="orbStateText">Tap the orb or press your hotkey to speak</p>
               <div class="desktop-reply-live" id="liveReplyBox" aria-live="polite"></div>
@@ -552,19 +562,26 @@
         if (genPairBtnEl) genPairBtnEl.innerText = "Pair a new device";
       }
 
-      // Orb
+      // Orb & 3D Acoustic Stage
       const orbState = state.orbState || "idle";
+      const stageEl = document.getElementById("voiceStageScene");
+      if (stageEl) stageEl.className = `ob-stage-scene ${orbState}`;
       const orbBtn = document.getElementById("voiceOrbBtn");
       orbBtn.className = `ob-voice-orb ${orbState}`;
-      document.getElementById("orbIconSlot").innerHTML = svgIcon(orbState === "thinking" ? "spark" : "mic", 28);
+      document.getElementById("orbIconSlot").innerHTML = svgIcon(
+        orbState === "thinking" || orbState === "transcribing" ? "spark" : "mic",
+        28
+      );
       const headings = {
         idle: "What can I help with?",
         listening: "Listening...",
+        transcribing: "Transcribing...",
         thinking: "Thinking...",
         confirming: "Awaiting confirmation",
         executing: "Completed",
         speaking: "Speaking",
-        error: "Voice issue"
+        error: "Voice issue",
+        disabled: "Assistant offline"
       };
       document.getElementById("orbStateHeading").innerText = headings[orbState] || "Ready";
       document.getElementById("orbStateText").innerText =

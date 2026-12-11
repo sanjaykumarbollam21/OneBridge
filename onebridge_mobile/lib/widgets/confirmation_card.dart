@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:onebridge_mobile/theme/beru_theme.dart';
-import 'package:onebridge_mobile/widgets/beru_loaders.dart';
+import 'package:onebridge_mobile/theme/onebridge_theme.dart';
+import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
 
 String maskPhoneLast4(String raw) {
   final digits = raw.replaceAll(RegExp(r'\D'), '');

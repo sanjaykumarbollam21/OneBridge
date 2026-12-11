@@ -14,19 +14,20 @@ import 'package:onebridge_mobile/clipboard/clipboard_action.dart';
 import 'package:onebridge_mobile/files/send_files_screen.dart';
 import 'package:onebridge_mobile/files/transfer_client.dart';
 import 'package:onebridge_mobile/handover/handover_client.dart';
-import 'package:onebridge_mobile/l10n/beru_localizations.dart';
+import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/screens/onboarding_screen.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
 import 'package:onebridge_mobile/settings/app_permissions_screen.dart';
 import 'package:onebridge_mobile/settings/personalization_screen.dart';
-import 'package:onebridge_mobile/theme/beru_theme.dart';
+import 'package:onebridge_mobile/theme/onebridge_theme.dart';
 import 'package:onebridge_mobile/voice/audio_capture.dart';
 import 'package:onebridge_mobile/voice/tts_player.dart';
 import 'package:onebridge_mobile/voice/voice_client.dart';
 import 'package:onebridge_mobile/voice/wake_word_service.dart';
-import 'package:onebridge_mobile/widgets/beru_floating_nav_bar.dart';
-import 'package:onebridge_mobile/widgets/beru_loaders.dart';
-import 'package:onebridge_mobile/widgets/beru_orb.dart';
+import 'package:onebridge_mobile/widgets/acoustic_stage.dart';
+import 'package:onebridge_mobile/widgets/onebridge_floating_nav_bar.dart';
+import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
+import 'package:onebridge_mobile/widgets/onebridge_orb.dart';
 import 'package:onebridge_mobile/widgets/confirmation_card.dart';
 import 'package:onebridge_mobile/widgets/onebridge_brand.dart';
 import 'package:onebridge_mobile/widgets/pair_device_sheet.dart';
@@ -1452,9 +1453,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
     return Container(
       decoration: BoxDecoration(
         gradient: RadialGradient(
-          center: const Alignment(0, -0.7),
-          radius: 0.95,
-          colors: [palette.accent.withValues(alpha: 0.12), palette.canvas],
+          center: const Alignment(0, -0.38),
+          radius: 0.92,
+          colors: [
+            palette.accent.withValues(alpha: palette.isDark ? 0.14 : 0.09),
+            palette.canvas,
+          ],
         ),
       ),
       child: RefreshIndicator(
@@ -1511,7 +1515,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
             Center(
               child: Container(
                 padding:
@@ -1549,17 +1553,20 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Center(
-              child: BeruOrb(
+              child: AcousticStage(
                 state: _orbState,
-                size: 152,
-                liveText: _liveTranscript,
-                responseText: _assistantReply,
-                onTap: _toggleVoiceOrb,
+                child: BeruOrb(
+                  state: _orbState,
+                  size: 148,
+                  liveText: _liveTranscript,
+                  responseText: _assistantReply,
+                  onTap: _toggleVoiceOrb,
+                ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Center(
               child: Text(
                 isListening

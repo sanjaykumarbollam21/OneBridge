@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 
-class BeruForegroundService : Service() {
+class OneBridgeForegroundService : Service() {
 
     companion object {
         const val CHANNEL_ID = "onebridge_listening_channel"
@@ -59,14 +59,14 @@ class BeruForegroundService : Service() {
                 isListening = false
                 isHubConnected = false
                 if (action == ACTION_DISCONNECT) {
-                    BeruNativeBridge.emitEvent("service_disconnect", emptyMap())
+                    OneBridgeNativeBridge.emitEvent("service_disconnect", emptyMap())
                 }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_MANAGE -> {
-                BeruNativeBridge.emitEvent("open_tab", mapOf("tab" to "devices"))
+                OneBridgeNativeBridge.emitEvent("open_tab", mapOf("tab" to "devices"))
                 val manageIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra("open_tab", "devices")
@@ -76,7 +76,7 @@ class BeruForegroundService : Service() {
                 }
             }
             ACTION_TAP_TO_TALK -> {
-                BeruNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "notification"))
+                OneBridgeNativeBridge.emitEvent("tap_to_talk", mapOf("source" to "notification"))
                 val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra("tap_to_talk", true)
@@ -122,7 +122,7 @@ class BeruForegroundService : Service() {
                 startForeground(NOTIFICATION_ID, notif)
             }
         } catch (e: SecurityException) {
-            android.util.Log.w("BeruForegroundService", "FGS permission missing: ${e.message}")
+            android.util.Log.w("OneBridgeForegroundService", "FGS permission missing: ${e.message}")
             stopSelf()
         }
     }
@@ -151,7 +151,7 @@ class BeruForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val manageIntent = Intent(this, BeruForegroundService::class.java).apply {
+        val manageIntent = Intent(this, OneBridgeForegroundService::class.java).apply {
             action = ACTION_MANAGE
         }
         val managePendingIntent = PendingIntent.getService(
@@ -161,7 +161,7 @@ class BeruForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val disconnectIntent = Intent(this, BeruForegroundService::class.java).apply {
+        val disconnectIntent = Intent(this, OneBridgeForegroundService::class.java).apply {
             action = ACTION_DISCONNECT
         }
         val disconnectPendingIntent = PendingIntent.getService(
@@ -171,7 +171,7 @@ class BeruForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val talkIntent = Intent(this, BeruForegroundService::class.java).apply {
+        val talkIntent = Intent(this, OneBridgeForegroundService::class.java).apply {
             action = ACTION_TAP_TO_TALK
         }
         val talkPendingIntent = PendingIntent.getService(

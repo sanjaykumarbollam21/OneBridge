@@ -4,6 +4,7 @@
  */
 
 const assert = require("assert");
+const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
@@ -381,6 +382,16 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(sessPollExpired.ok, false);
   assert.strictEqual(sessPollExpired.expired, true);
   console.log("PASS: Desktop registration_client helpers verified");
+
+  // 3D Acoustic Home Stage markup & CSS token checks
+  const htmlSrc = fs.readFileSync(path.join(__dirname, "../renderer/index.html"), "utf8");
+  const cssSrc = fs.readFileSync(path.join(__dirname, "../renderer/desktop-app.css"), "utf8");
+  assert(htmlSrc.includes('id="voiceStageScene"'));
+  assert(htmlSrc.includes('class="ob-stage-plinth"'));
+  assert(htmlSrc.includes('class="ob-stage-contact-shadow"'));
+  assert(cssSrc.includes("--d-stage-well-core"));
+  assert(cssSrc.includes("prefers-reduced-motion: reduce"));
+  console.log("PASS: Desktop 3D Acoustic Stage markup and tokens verified");
 
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

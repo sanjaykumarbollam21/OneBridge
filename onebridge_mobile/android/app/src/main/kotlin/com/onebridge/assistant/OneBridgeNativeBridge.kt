@@ -9,7 +9,7 @@ import io.flutter.plugin.common.EventChannel
  * (NotificationListener, CallMonitor, TelephonyActions, ForegroundService)
  * to the Flutter UI & WebSocket engine.
  */
-object BeruNativeBridge {
+object OneBridgeNativeBridge {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile
     private var eventSink: EventChannel.EventSink? = null

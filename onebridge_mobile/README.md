@@ -46,11 +46,11 @@ onebridge_mobile/
 ├── android/
 │   ├── app/src/main/
 │   │   ├── kotlin/com/onebridge/assistant/
-│   │   │   ├── MainActivity.kt          # Flutter activity, method channel setup
-│   │   │   ├── BeruNativeBridge.kt      # Event channels: audio, notifications, calls
-│   │   │   ├── BeruSkillsHandler.kt     # Native skill execution (call, WhatsApp, timer, …)
-│   │   │   ├── BeruNotificationListener.kt
-│   │   │   └── BootReceiver.kt          # Restart background service after reboot
+│   │   │   ├── MainActivity.kt               # Flutter activity, method channel setup
+│   │   │   ├── OneBridgeNativeBridge.kt      # Event channels: audio, notifications, calls
+│   │   │   ├── OneBridgeTelephonyActions.kt  # Native skill execution (call, WhatsApp, timer, …)
+│   │   │   ├── OneBridgeNotificationListener.kt
+│   │   │   └── BootReceiver.kt               # Restart background service after reboot
 │   │   ├── AndroidManifest.xml
 │   │   └── res/
 │   └── app/build.gradle.kts

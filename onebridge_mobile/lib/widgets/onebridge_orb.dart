@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:onebridge_mobile/theme/beru_theme.dart';
+import 'package:onebridge_mobile/theme/onebridge_theme.dart';
 
 enum BeruOrbState {
   idle,
@@ -255,7 +255,7 @@ class _BeruOrbPainter extends CustomPainter {
         center: const Alignment(-0.35, -0.5),
         radius: 0.95,
         colors: state == BeruOrbState.disabled
-            ? [palette.border, palette.surface]
+            ? [palette.elevated, palette.border, palette.surface]
             : state == BeruOrbState.error
                 ? [
                     const Color(0xFFF3B7AC),
