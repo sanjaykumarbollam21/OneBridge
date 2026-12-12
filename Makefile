@@ -18,7 +18,7 @@ test-mobile:
 	cd onebridge_mobile && flutter analyze --no-pub && flutter test --no-pub
 
 test-android-junit:
-	cd onebridge_mobile/android && (if [ -f gradlew ]; then chmod +x gradlew && ./gradlew testDebugUnitTest --no-daemon; else ./gradlew.bat testDebugUnitTest --no-daemon; fi)
+	cd onebridge_mobile/android && (if [ -f gradlew ]; then chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon; else ./gradlew.bat :app:testDebugUnitTest --no-daemon; fi)
 
 build-android-debug:
 	cd onebridge_mobile && flutter build apk --debug

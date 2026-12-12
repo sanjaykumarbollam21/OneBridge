@@ -61,7 +61,7 @@ jobs:
           flutter build apk --debug
           cd android
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --no-daemon
+          ./gradlew :app:testDebugUnitTest --no-daemon
 
       # 4. Electron Desktop Verification
       - name: Set up Node.js
