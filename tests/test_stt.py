@@ -7,7 +7,13 @@ import pytest
 
 from hub.config import settings
 from hub.voice.session import strip_wake_phrase
-from hub.voice.stt import AssemblyAISTTProvider, stt_orchestrator
+from hub.voice.stt import (
+    AssemblyAISTTProvider,
+    GroqSTTProvider,
+    LocalWhisperSTTProvider,
+    normalize_language_hint,
+    stt_orchestrator,
+)
 from hub.voice.stt.base import MockSTTProvider, STTProvider, pcm_to_wav_bytes
 
 
@@ -109,3 +115,78 @@ def test_stt_orchestrator_orders_assemblyai(monkeypatch):
     monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "groq")
     names_no_aai = [p.name for p in stt_orchestrator.get_providers()]
     assert names_no_aai == ["groq", "local_whisper"]
+
+
+def test_normalize_language_hint():
+    assert normalize_language_hint("auto") == "auto"
+    assert normalize_language_hint("en") == "en"
+    assert normalize_language_hint("hi") == "hi"
+    assert normalize_language_hint("te") == "te"
+    assert normalize_language_hint("Telugu") == "te"
+    assert normalize_language_hint("Tenglish") == "auto"
+    assert normalize_language_hint("Hinglish") == "auto"
+    assert normalize_language_hint(None) == "auto"
+    assert normalize_language_hint("fr") == "auto"
+
+
+@pytest.mark.asyncio
+async def test_groq_stt_passes_language_hint_and_prompt():
+    seen_fields: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_fields.append(request.content.decode("latin-1", errors="ignore"))
+        return httpx.Response(200, json={"text": "Wi-Fi on chey"})
+
+    provider = GroqSTTProvider(api_key="gsk-test", transport=httpx.MockTransport(handler))
+    assert provider.model == "whisper-large-v3-turbo"
+
+    out_auto = await provider.transcribe(b"\x00" * 3200, language="auto")
+    assert out_auto == "Wi-Fi on chey"
+    assert 'name="model"\r\n\r\nwhisper-large-v3-turbo' in seen_fields[-1]
+    assert 'name="prompt"' in seen_fields[-1]
+    assert 'name="language"' not in seen_fields[-1]
+
+    out_te = await provider.transcribe(b"\x00" * 3200, language="te")
+    assert out_te == "Wi-Fi on chey"
+    assert 'name="language"\r\n\r\nte' in seen_fields[-1]
+
+
+@pytest.mark.asyncio
+async def test_local_whisper_model_presets_and_language_forwarding():
+    calls: list[dict] = []
+
+    class FakeSegment:
+        def __init__(self, text: str):
+            self.text = text
+
+    class FakeModel:
+        def transcribe(self, wav_io, **kwargs):
+            calls.append(kwargs)
+            return [FakeSegment("Amma ki call chey")], None
+
+    turbo = LocalWhisperSTTProvider()
+    assert turbo.model_size == "large-v3-turbo"
+    turbo._model = FakeModel()
+
+    res_auto = await turbo.transcribe(b"\x00" * 3200, language="auto")
+    assert res_auto == "Amma ki call chey"
+    assert calls[-1]["language"] is None
+    assert "Hey OneBridge" in calls[-1]["initial_prompt"]
+
+    quality = LocalWhisperSTTProvider(model_size="quality")
+    assert quality.model_size == "large-v3"
+    quality._model = FakeModel()
+    await quality.transcribe(b"\x00" * 3200, language="te")
+    assert calls[-1]["language"] == "te"
+
+
+@pytest.mark.asyncio
+async def test_stt_orchestrator_forwards_language_hint():
+    mock = MockSTTProvider(default_transcript="Amma ki call chey")
+    out = await stt_orchestrator.transcribe_with_fallback(
+        pcm_bytes=b"\x00" * 3200,
+        custom_providers=[mock],
+        language="te",
+    )
+    assert out == "Amma ki call chey"
+    assert mock.last_language == "te"

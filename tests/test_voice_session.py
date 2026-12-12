@@ -73,6 +73,15 @@ def test_classify_spoken_confirmation():
     assert classify_spoken_confirmation("what time is it") is None
     assert classify_spoken_confirmation("maybe tomorrow") is None
 
+    # Hinglish & Telugu/Tenglish confirmations
+    assert classify_spoken_confirmation("haan karo") is True
+    assert classify_spoken_confirmation("Theek hai") is True
+    assert classify_spoken_confirmation("avunu chey") is True
+    assert classify_spoken_confirmation("సరే") is True
+    assert classify_spoken_confirmation("nahi mat karo") is False
+    assert classify_spoken_confirmation("oddu") is False
+    assert classify_spoken_confirmation("వద్దు") is False
+
 
 def test_strip_wake_phrase_supports_onebridge_and_beru():
     assert strip_wake_phrase("Hey OneBridge, lock my PC") == "lock my PC"
@@ -241,3 +250,32 @@ def test_voice_ws_trailing_frames_after_endpoint_do_not_replay(client):
         assert cancel_done["type"] == "done"
 
     assert stt_orchestrator.mock_provider.call_count == calls_before + 1
+
+
+def test_voice_ws_language_hint_forwarded_to_stt(client):
+    phone, _ = register_user_phone_and_pc(client)
+    stt_orchestrator.mock_provider.set_transcript("Wi-Fi on chey")
+
+    tkt_phone = get_ticket(client, phone["token"])
+    with client.websocket_connect(f"/voice?ticket={tkt_phone}") as ws_voice:
+        ws_voice.send_json({
+            "type": "voice_start",
+            "mode": "push_to_talk",
+            "tts": "client",
+            "language": "te",
+        })
+        msg_listening = ws_voice.receive_json()
+        assert msg_listening["type"] == "listening"
+        assert msg_listening["language"] == "te"
+
+        ws_voice.send_bytes(generate_pcm_sine(duration_sec=0.2))
+        ws_voice.send_json({"type": "voice_end"})
+
+        assert ws_voice.receive_json()["type"] == "thinking"
+        final_t = ws_voice.receive_json()
+        assert final_t["type"] == "final_transcript"
+        assert final_t["text"] == "Wi-Fi on chey"
+        _ = ws_voice.receive_json()  # reply
+        _ = ws_voice.receive_json()  # done
+
+    assert stt_orchestrator.mock_provider.last_language == "te"

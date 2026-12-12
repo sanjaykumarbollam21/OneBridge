@@ -192,6 +192,12 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(states, ['listening', 'thinking', 'idle']);
 
+    final startTe = BeruVoiceClient.buildVoiceStartPayload(language: 'te');
+    expect(startTe['type'], 'voice_start');
+    expect(startTe['language'], 'te');
+    final startFallback = BeruVoiceClient.buildVoiceStartPayload(language: 'unknown');
+    expect(startFallback['language'], 'auto');
+
     final bridge = BeruNativeBridgeService();
     final wa = await bridge.executeSkillAction(
         'send_whatsapp', {'recipient': 'Mom', 'message': 'Hi'});
