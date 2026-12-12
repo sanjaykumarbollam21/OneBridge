@@ -1090,10 +1090,23 @@
         processorNode.onaudioprocess = (e) => {
           if (!micDesired) return;
           const input = e.inputBuffer.getChannelData(0);
-          const int16 = new Int16Array(input.length);
-          for (let i = 0; i < input.length; i++) {
-            const s = Math.max(-1, Math.min(1, input[i]));
-            int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          const actualRate = audioCtx ? audioCtx.sampleRate : 16000;
+          let int16;
+          if (actualRate && actualRate !== 16000) {
+            const ratio = actualRate / 16000;
+            const outLen = Math.max(1, Math.floor(input.length / ratio));
+            int16 = new Int16Array(outLen);
+            for (let i = 0; i < outLen; i++) {
+              const idx = Math.min(input.length - 1, Math.floor(i * ratio));
+              const s = Math.max(-1, Math.min(1, input[idx]));
+              int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            }
+          } else {
+            int16 = new Int16Array(input.length);
+            for (let i = 0; i < input.length; i++) {
+              const s = Math.max(-1, Math.min(1, input[i]));
+              int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            }
           }
           window.onebridgeApi.sendAudioChunk(int16.buffer);
         };

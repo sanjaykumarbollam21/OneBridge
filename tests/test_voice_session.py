@@ -230,10 +230,10 @@ def test_voice_ws_trailing_frames_after_endpoint_do_not_replay(client):
         ws_voice.send_json({"type": "voice_start", "mode": "hotkey", "tts": "client"})
         assert ws_voice.receive_json()["type"] == "listening"
 
-        # Speech followed by >800ms silence triggers VAD endpoint_detected
-        ws_voice.send_bytes(generate_pcm_sine(duration_sec=0.2))
-        for _ in range(10):
-            ws_voice.send_bytes(b"\x00\x00" * 1600)  # 100ms silence each -> 1000ms total
+        # Speech followed by >1500ms silence triggers VAD endpoint_detected
+        ws_voice.send_bytes(generate_pcm_sine(duration_sec=0.35))
+        for _ in range(18):
+            ws_voice.send_bytes(b"\x00\x00" * 1600)  # 100ms silence each -> 1800ms total
 
         assert ws_voice.receive_json()["type"] == "thinking"
         assert ws_voice.receive_json()["type"] == "final_transcript"

@@ -65,3 +65,28 @@ def test_vad_ignores_dc_offset_hum():
     status, _ = vad.process_frame(dc_samples.tobytes())
     assert status == "listening"
     assert vad.has_speech is False
+
+
+def test_vad_preserves_mid_command_pauses_before_endpoint():
+    vad = VADDetector(initial_timeout_sec=6.0, hard_cap_sec=25.0)
+    # First clause (~400ms)
+    for _ in range(4):
+        st, _ = vad.process_frame(generate_pcm_sine(freq=450, duration_sec=0.1, amplitude=0.05))
+        assert st == "listening"
+
+    # Mid-command pause (~1000ms) must NOT cut off the command
+    for _ in range(10):
+        st, _ = vad.process_frame(generate_pcm_silence(duration_sec=0.1))
+        assert st == "listening"
+
+    # Second clause resumes and resets silence timer
+    st, _ = vad.process_frame(generate_pcm_sine(freq=450, duration_sec=0.2, amplitude=0.05))
+    assert st == "listening"
+
+    # Final sustained silence (>1500ms) ends the utterance cleanly
+    final_status = "listening"
+    for _ in range(17):
+        final_status, _ = vad.process_frame(generate_pcm_silence(duration_sec=0.1))
+        if final_status == "endpoint_detected":
+            break
+    assert final_status == "endpoint_detected"

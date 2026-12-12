@@ -68,9 +68,9 @@ class Settings(BaseSettings):
     ASSISTANT_ALIASES: list[str] = ["onebridge", "beru"]
 
     # Voice & VAD settings
-    VAD_SILENCE_TIMEOUT_MS: int = Field(default=800, validation_alias=_env_alias("VAD_SILENCE_TIMEOUT_MS"))
-    VAD_INITIAL_SPEECH_TIMEOUT_SEC: float = Field(default=5.0, validation_alias=_env_alias("VAD_INITIAL_SPEECH_TIMEOUT_SEC"))
-    VOICE_HARD_CAP_SEC: float = Field(default=15.0, validation_alias=_env_alias("VOICE_HARD_CAP_SEC"))
+    VAD_SILENCE_TIMEOUT_MS: int = Field(default=1500, validation_alias=_env_alias("VAD_SILENCE_TIMEOUT_MS"))
+    VAD_INITIAL_SPEECH_TIMEOUT_SEC: float = Field(default=6.0, validation_alias=_env_alias("VAD_INITIAL_SPEECH_TIMEOUT_SEC"))
+    VOICE_HARD_CAP_SEC: float = Field(default=25.0, validation_alias=_env_alias("VOICE_HARD_CAP_SEC"))
     SAMPLE_RATE: int = Field(default=16000, validation_alias=_env_alias("SAMPLE_RATE"))
 
     # STT & TTS Providers

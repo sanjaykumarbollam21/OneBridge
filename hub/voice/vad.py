@@ -12,7 +12,7 @@ class VADDetector:
     def __init__(
         self,
         sample_rate: int = settings.SAMPLE_RATE,
-        speech_threshold: float = 0.5,
+        speech_threshold: float = 0.35,
         silence_timeout_ms: int = settings.VAD_SILENCE_TIMEOUT_MS,
         initial_timeout_sec: float = settings.VAD_INITIAL_SPEECH_TIMEOUT_SEC,
         hard_cap_sec: float = settings.VOICE_HARD_CAP_SEC
@@ -43,6 +43,7 @@ class VADDetector:
         self.speech_start_time = None
         self.silence_start_time = None
         self.consecutive_silence_ms = 0.0
+        self.active_speech_ms = 0.0
         self.audio_buffer = bytearray()
         self._silero_tail = np.empty(0, dtype=np.float32)
         if self.model and hasattr(self.model, "reset_states"):
@@ -87,12 +88,12 @@ class VADDetector:
                 self._silero_tail = combined[offset:]
                 if detected:
                     return True
-                return energy >= 0.04
+                return energy >= 0.015
             except Exception:
                 pass
 
         # Fallback energy calculation (AC RMS after DC removal)
-        return energy >= 0.015
+        return energy >= 0.010
 
 
     def process_frame(self, pcm_frame: bytes) -> tuple[str, float]:
@@ -121,14 +122,17 @@ class VADDetector:
             if not self.has_speech:
                 self.has_speech = True
                 self.speech_start_time = now
+            self.active_speech_ms += frame_duration_ms
             self.consecutive_silence_ms = 0.0
             self.silence_start_time = None
         else:
             if self.has_speech:
                 self.consecutive_silence_ms += frame_duration_ms
+                onset_grace = 500.0 if (self.silence_timeout_ms >= 800 and self.active_speech_ms < 300.0) else 0.0
+                effective_timeout_ms = self.silence_timeout_ms + onset_grace
 
-                # 2. Endpoint detected: speech followed by silence
-                if self.consecutive_silence_ms >= self.silence_timeout_ms:
+                # 2. Endpoint detected: speech followed by sustained silence
+                if self.consecutive_silence_ms >= effective_timeout_ms:
                     return "endpoint_detected", 0.0
             else:
                 # 3. No speech detected within initial timeout

@@ -58,9 +58,9 @@ class OneBridgeAudioEngine(private val context: Context) {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(1280)
 
-        var rec = createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, minBuf)
+        var rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, minBuf)
         if (rec == null) {
-            rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, minBuf)
+            rec = createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, minBuf)
         }
         if (rec == null) {
             android.util.Log.w("OneBridgeAudioEngine", "AudioRecord initialization failed")
