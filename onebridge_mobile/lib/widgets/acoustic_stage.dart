@@ -212,7 +212,7 @@ class _AcousticStagePainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            (isDark ? const Color(0xFF060402) : const Color(0xFF442C1C))
+            (isDark ? Colors.black : const Color(0xFF442C1C))
                 .withValues(alpha: (isDark ? 0.56 : 0.13) * activeFade),
             Colors.transparent,
           ],
@@ -231,9 +231,9 @@ class _AcousticStagePainter extends CustomPainter {
         end: Alignment.bottomRight,
         colors: isDark
             ? [
-                const Color(0xFF3B3531),
-                const Color(0xFF2D2825),
-                const Color(0xFF1E1B19),
+                const Color(0xFF262626),
+                const Color(0xFF141414),
+                const Color(0xFF050505),
               ]
             : [
                 const Color(0xFFFFFEFB),
@@ -261,7 +261,7 @@ class _AcousticStagePainter extends CustomPainter {
             (isDark ? accent : Colors.white)
                 .withValues(alpha: (isDark ? rimAlpha : 0.90) * activeFade),
             accent.withValues(alpha: rimAlpha * 0.45 * activeFade),
-            (isDark ? const Color(0xFF120D0A) : const Color(0xFFD6C7B9))
+            (isDark ? const Color(0xFF080808) : const Color(0xFFD6C7B9))
                 .withValues(alpha: 0.55 * activeFade),
           ],
         ).createShader(outerRect),
@@ -283,9 +283,9 @@ class _AcousticStagePainter extends CustomPainter {
           radius: 0.92,
           colors: isDark
               ? [
-                  const Color(0xFF1B1917),
-                  const Color(0xFF262220),
-                  const Color(0xFF332D29),
+                  const Color(0xFF080808),
+                  const Color(0xFF141414),
+                  const Color(0xFF222222),
                 ]
               : [
                   const Color(0xFFEAE0D3),
@@ -389,7 +389,7 @@ class _AcousticStagePainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            (isDark ? const Color(0xFF070402) : const Color(0xFF442C1C))
+            (isDark ? Colors.black : const Color(0xFF442C1C))
                 .withValues(alpha: shadowAlpha * activeFade),
             Colors.transparent,
           ],

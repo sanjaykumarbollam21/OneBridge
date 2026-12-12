@@ -53,20 +53,23 @@ class BeruFloatingNavBar extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + bottomInset),
       decoration: BoxDecoration(
-        color: (palette.isDark ? palette.elevated : palette.surface)
-            .withValues(alpha: palette.isDark ? 0.98 : 0.95),
+        color: palette.isDark
+            ? const Color(0xFF0A0A0A)
+            : palette.surface.withValues(alpha: 0.95),
         border: Border(
           top: BorderSide(
-            color: palette.border.withValues(alpha: palette.isDark ? 0.75 : 1.0),
+            color: palette.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : palette.border,
             width: 1,
           ),
         ),
         boxShadow: palette.isDark
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  offset: const Offset(0, -3),
+                  color: Colors.black.withValues(alpha: 0.6),
+                  blurRadius: 12,
+                  offset: const Offset(0, -2),
                 ),
               ]
             : null,
@@ -90,9 +93,13 @@ class BeruFloatingNavBar extends StatelessWidget {
                         height: 54,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: centerOrbListening
-                              ? palette.accent
-                              : palette.saddle,
+                          color: palette.isDark
+                              ? (centerOrbListening
+                                  ? const Color(0xFFD9D9D9)
+                                  : Colors.white)
+                              : (centerOrbListening
+                                  ? palette.accent
+                                  : palette.saddle),
                           border: Border.all(
                             color: palette.canvas,
                             width: 4,
@@ -100,7 +107,7 @@ class BeruFloatingNavBar extends StatelessWidget {
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black
-                                  .withValues(alpha: palette.isDark ? 0.40 : 0.22),
+                                  .withValues(alpha: palette.isDark ? 0.5 : 0.22),
                               blurRadius: 16,
                               offset: const Offset(0, 6),
                             ),
@@ -110,11 +117,7 @@ class BeruFloatingNavBar extends StatelessWidget {
                           centerOrbListening
                               ? Icons.graphic_eq_rounded
                               : Icons.mic_none_rounded,
-                          color: palette.isDark
-                              ? (centerOrbListening
-                                  ? palette.onAccent
-                                  : palette.accent)
-                              : Colors.white,
+                          color: palette.isDark ? Colors.black : Colors.white,
                           size: 24,
                         ),
                       ),

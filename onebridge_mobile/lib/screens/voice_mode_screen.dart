@@ -198,16 +198,18 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
           body: Container(
             width: double.infinity,
             height: double.infinity,
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -0.18),
-                radius: 0.95,
-                colors: [
-                  palette.accent.withValues(alpha: palette.isDark ? 0.10 : 0.11),
-                  palette.canvas,
-                ],
-              ),
-            ),
+            decoration: palette.isDark
+                ? BoxDecoration(color: palette.canvas)
+                : BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.18),
+                      radius: 0.95,
+                      colors: [
+                        palette.accent.withValues(alpha: 0.11),
+                        palette.canvas,
+                      ],
+                    ),
+                  ),
             child: SafeArea(
               child: ValueListenableBuilder<VoiceModeViewState>(
                 valueListenable: widget.stateListenable,
@@ -248,8 +250,9 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                                     : palette.surface,
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
-                                  color: palette.border.withValues(
-                                      alpha: palette.isDark ? 0.78 : 1.0),
+                                  color: palette.isDark
+                                      ? Colors.white.withValues(alpha: 0.18)
+                                      : palette.border,
                                 ),
                               ),
                               child: Row(
@@ -276,14 +279,14 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: (palette.isDark
-                                        ? palette.elevated
-                                        : palette.surface)
-                                    .withValues(alpha: 0.85),
+                                color: palette.isDark
+                                    ? palette.elevated
+                                    : palette.surface.withValues(alpha: 0.85),
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
-                                  color: palette.border.withValues(
-                                      alpha: palette.isDark ? 0.78 : 1.0),
+                                  color: palette.isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : palette.border,
                                 ),
                               ),
                               child: Text(

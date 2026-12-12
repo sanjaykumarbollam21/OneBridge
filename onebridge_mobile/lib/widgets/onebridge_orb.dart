@@ -264,9 +264,9 @@ class _BeruOrbPainter extends CustomPainter {
                   ]
                 : palette.isDark
                     ? [
-                        const Color(0xFFEBD2B8),
-                        palette.accent,
-                        const Color(0xFF33261F),
+                        const Color(0xFF8A8A8A),
+                        const Color(0xFF3A3A3A),
+                        const Color(0xFF101010),
                       ]
                     : [
                         const Color(0xFFF5D2AA),

@@ -2,20 +2,20 @@ import 'package:material_ui/material_ui.dart';
 
 /// Warm Sand / Caramel / Espresso palette from the OneBridge Figma redesign.
 class BeruColors {
-  // Dark Theme Tokens (Distinct Warm Charcoal + Soft Muted Caramel)
-  static const Color darkCanvas = Color(0xFF1E1B19);
-  static const Color darkSurface = Color(0xFF2B2724);
-  static const Color darkElevated = Color(0xFF38322E);
-  static const Color darkSaddle = Color(0xFF453C36);
-  static const Color darkCaramel = Color(0xFFC29B78);
-  static const Color darkOnAccent = Color(0xFF1C1816);
-  static const Color darkTextPrimary = Color(0xFFF3ECE4);
-  static const Color darkTextSecondary = Color(0xFFD4C9BE);
-  static const Color darkTextMuted = Color(0xFFA99D92);
-  static const Color darkBorder = Color(0xFF4A423C);
-  static const Color darkSage = Color(0xFF87AF84);
-  static const Color darkAmber = Color(0xFFCFA26E);
-  static const Color darkTerracotta = Color(0xFFC97F70);
+  // Dark Theme Tokens (Strict Monochrome Black & White)
+  static const Color darkCanvas = Color(0xFF000000);
+  static const Color darkSurface = Color(0xFF111111);
+  static const Color darkElevated = Color(0xFF1B1B1B);
+  static const Color darkSaddle = Color(0xFF242424);
+  static const Color darkCaramel = Color(0xFFFFFFFF);
+  static const Color darkOnAccent = Color(0xFF000000);
+  static const Color darkTextPrimary = Color(0xFFFFFFFF);
+  static const Color darkTextSecondary = Color(0xFFB3B3B3);
+  static const Color darkTextMuted = Color(0xFF7D7D7D);
+  static const Color darkBorder = Color(0xFF2E2E2E);
+  static const Color darkSage = Color(0xFF4ADE80);
+  static const Color darkAmber = Color(0xFFD4D4D4);
+  static const Color darkTerracotta = Color(0xFFCF6679);
 
   // Light Theme Tokens (Figma mobile-app.css / desktop-app.css — preserved)
   static const Color lightCanvas = Color(0xFFFBF8F2);
@@ -197,20 +197,25 @@ class BeruTheme {
       brightness: p.isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: p.canvas,
       colorScheme: scheme,
-      dividerColor: p.border.withValues(alpha: p.isDark ? 0.65 : 0.55),
+      dividerColor: p.isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : p.border.withValues(alpha: 0.55),
       dividerTheme: DividerThemeData(
-        color: p.border.withValues(alpha: p.isDark ? 0.65 : 0.55),
+        color: p.isDark
+            ? Colors.white.withValues(alpha: 0.12)
+            : p.border.withValues(alpha: 0.55),
         thickness: 0.75,
         space: 1,
       ),
       cardTheme: CardThemeData(
         color: p.surface,
-        elevation: p.isDark ? 2.0 : 0,
-        shadowColor: p.isDark ? Colors.black.withValues(alpha: 0.42) : null,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: p.border.withValues(alpha: p.isDark ? 0.68 : 1.0),
+            color: p.isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : p.border,
             width: 1,
           ),
         ),
@@ -229,7 +234,7 @@ class BeruTheme {
                 if (states.contains(WidgetState.selected)) {
                   return Colors.transparent;
                 }
-                return p.border;
+                return Colors.white.withValues(alpha: 0.22);
               }),
             )
           : null,
@@ -251,7 +256,11 @@ class BeruTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.textPrimary,
-          side: BorderSide(color: p.border),
+          side: BorderSide(
+            color: p.isDark
+                ? Colors.white.withValues(alpha: 0.22)
+                : p.border,
+          ),
           minimumSize: const Size(48, 46),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -263,11 +272,19 @@ class BeruTheme {
         labelStyle: TextStyle(color: p.textSecondary),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.border),
+          borderSide: BorderSide(
+            color: p.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : p.border,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.border),
+          borderSide: BorderSide(
+            color: p.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : p.border,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

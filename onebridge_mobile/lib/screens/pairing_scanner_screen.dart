@@ -430,7 +430,7 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       decoration: BoxDecoration(
-        color: palette.isDark ? const Color(0xFF120F0D) : const Color(0xFF1C1714),
+        color: palette.isDark ? const Color(0xFF0A0A0A) : const Color(0xFF1C1714),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: _scanState == PairingScanState.idle
