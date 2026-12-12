@@ -116,7 +116,7 @@ def extract_explicit_target(text: str) -> tuple[str | None, str]:
 
 
 def match_rules(text: str) -> RuleMatch | None:
-    raw_text = text.strip()
+    raw_text = re.sub(r"[.!?]+$", "", text.strip()).strip()
     if not raw_text:
         return None
 
@@ -149,8 +149,8 @@ def match_rules(text: str) -> RuleMatch | None:
     # 3. open_app
     open_match = re.search(r"^(?:open|launch|start)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s]+)$", cleaned, re.IGNORECASE)
     if open_match:
-        app_name = open_match.group(1).strip()
-        if app_name.lower() not in ["flashlight", "alarm", "reminder"]:
+        app_name = re.sub(r"[.!?,;:]+$", "", open_match.group(1)).strip()
+        if app_name and app_name.lower() not in ["flashlight", "alarm", "reminder"]:
             return RuleMatch("open_app", {"app_name": app_name}, explicit_target, 0.92)
 
     # 4. toggle_flashlight

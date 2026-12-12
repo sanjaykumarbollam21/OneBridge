@@ -17,6 +17,35 @@ function parseDurationMs(raw) {
 }
 
 class DesktopSkillExecutor {
+  static sanitizeAppName(rawName) {
+    return String(rawName || "")
+      .replace(/["';&|`$<>]/g, "")
+      .trim()
+      .replace(/[.!?,;:\s]+$/g, "")
+      .trim();
+  }
+
+  static buildLaunchCommand(rawName) {
+    const clean = DesktopSkillExecutor.sanitizeAppName(rawName);
+    const aliases = {
+      calculator: "calc.exe",
+      calc: "calc.exe",
+      notepad: "notepad.exe",
+      paint: "mspaint.exe",
+      settings: "ms-settings:",
+      "file explorer": "explorer.exe",
+      explorer: "explorer.exe",
+      terminal: "wt.exe"
+    };
+    const target = aliases[clean.toLowerCase()];
+    if (target) {
+      return `powershell -NoProfile -Command "Start-Process '${target}'"`;
+    }
+    const escaped = clean.replace(/'/g, "''");
+    const ps = `$q = '${escaped}'; $m = Get-StartApps | Where-Object { $_.Name -ieq $q } | Select-Object -First 1; if (-not $m) { $m = Get-StartApps | Where-Object { $_.Name -ilike ('*' + $q + '*') } | Select-Object -First 1 }; if ($m) { Start-Process ('shell:AppsFolder\\' + $m.AppID) } else { Start-Process $q }`;
+    return `powershell -NoProfile -Command "${ps}"`;
+  }
+
   constructor({ fileIndex = null, openExternal = null, onNotify = null } = {}) {
     this.fileIndex = fileIndex;
     this.openExternal = openExternal;
@@ -42,9 +71,10 @@ class DesktopSkillExecutor {
       }
 
       case "open_app": {
-        const appName = String(params.app_name || "").replace(/["';&|]/g, "").trim();
+        const appName = DesktopSkillExecutor.sanitizeAppName(params.app_name);
         if (!appName) return { status: "error", error: "Missing app_name" };
-        return this._execCmd(`powershell -NoProfile -Command "Start-Process '${appName}'"`, {
+        const cmd = DesktopSkillExecutor.buildLaunchCommand(appName);
+        return this._execCmd(cmd, {
           launched: appName
         });
       }

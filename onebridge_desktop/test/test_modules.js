@@ -187,6 +187,13 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(dndRes.outcome, "opened_ui");
   assert.strictEqual(dndRes.result.opened_panel, "quiethours");
 
+  assert.strictEqual(DesktopSkillExecutor.sanitizeAppName("WhatsApp."), "WhatsApp");
+  assert.strictEqual(DesktopSkillExecutor.sanitizeAppName("  Notepad! "), "Notepad");
+  const waCmd = DesktopSkillExecutor.buildLaunchCommand("WhatsApp.");
+  assert(waCmd.includes("Get-StartApps"));
+  assert(waCmd.includes("shell:AppsFolder"));
+  assert(!waCmd.includes("WhatsApp."));
+
   // Without handlers, actions must honestly return unsupported instead of faking ok
   const noOpExecutor = new DesktopSkillExecutor();
   const qsNoOp = await noOpExecutor.execute("quick_settings", { setting: "wifi" });

@@ -115,3 +115,12 @@ async def test_contextual_follow_up():
     assert second[0].skill.name == "set_volume"
     assert second[0].params["level"] == 80
     assert second[0].target_platform == "windows"
+
+
+@pytest.mark.asyncio
+async def test_voice_trailing_punctuation_stripped_in_rules():
+    intents = await intent_resolver.resolve("Open WhatsApp.", sender_platform="windows")
+    assert len(intents) == 1
+    assert intents[0].skill.name == "open_app"
+    assert intents[0].params["app_name"] == "WhatsApp"
+    assert intents[0].target_platform == "windows"
