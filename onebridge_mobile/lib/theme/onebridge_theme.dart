@@ -2,20 +2,20 @@ import 'package:material_ui/material_ui.dart';
 
 /// Warm Sand / Caramel / Espresso palette from the OneBridge Figma redesign.
 class BeruColors {
-  // Dark Theme Tokens (Refined Warm Charcoal + Soft Caramel)
-  static const Color darkCanvas = Color(0xFF1A1817);
-  static const Color darkSurface = Color(0xFF24201E);
-  static const Color darkElevated = Color(0xFF2F2A27);
-  static const Color darkSaddle = Color(0xFF3A312C);
-  static const Color darkCaramel = Color(0xFFC99268);
-  static const Color darkOnAccent = Color(0xFF1B1714);
-  static const Color darkTextPrimary = Color(0xFFF5EFE8);
-  static const Color darkTextSecondary = Color(0xFFCFC4B9);
-  static const Color darkTextMuted = Color(0xFFA29487);
-  static const Color darkBorder = Color(0xFF3C3531);
-  static const Color darkSage = Color(0xFF83AA80);
-  static const Color darkAmber = Color(0xFFD59D5C);
-  static const Color darkTerracotta = Color(0xFFD67E6C);
+  // Dark Theme Tokens (Distinct Warm Charcoal + Soft Muted Caramel)
+  static const Color darkCanvas = Color(0xFF1E1B19);
+  static const Color darkSurface = Color(0xFF2B2724);
+  static const Color darkElevated = Color(0xFF38322E);
+  static const Color darkSaddle = Color(0xFF453C36);
+  static const Color darkCaramel = Color(0xFFC29B78);
+  static const Color darkOnAccent = Color(0xFF1C1816);
+  static const Color darkTextPrimary = Color(0xFFF3ECE4);
+  static const Color darkTextSecondary = Color(0xFFD4C9BE);
+  static const Color darkTextMuted = Color(0xFFA99D92);
+  static const Color darkBorder = Color(0xFF4A423C);
+  static const Color darkSage = Color(0xFF87AF84);
+  static const Color darkAmber = Color(0xFFCFA26E);
+  static const Color darkTerracotta = Color(0xFFC97F70);
 
   // Light Theme Tokens (Figma mobile-app.css / desktop-app.css — preserved)
   static const Color lightCanvas = Color(0xFFFBF8F2);
@@ -205,16 +205,34 @@ class BeruTheme {
       ),
       cardTheme: CardThemeData(
         color: p.surface,
-        elevation: p.isDark ? 1.5 : 0,
-        shadowColor: p.isDark ? Colors.black.withValues(alpha: 0.36) : null,
+        elevation: p.isDark ? 2.0 : 0,
+        shadowColor: p.isDark ? Colors.black.withValues(alpha: 0.42) : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: p.border.withValues(alpha: p.isDark ? 0.72 : 1.0),
+            color: p.border.withValues(alpha: p.isDark ? 0.68 : 1.0),
             width: 1,
           ),
         ),
       ),
+      switchTheme: p.isDark
+          ? SwitchThemeData(
+              thumbColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) return p.onAccent;
+                return p.textSecondary;
+              }),
+              trackColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) return p.accent;
+                return p.elevated;
+              }),
+              trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.transparent;
+                }
+                return p.border;
+              }),
+            )
+          : null,
       appBarTheme: AppBarTheme(
         backgroundColor: p.canvas,
         foregroundColor: p.textPrimary,

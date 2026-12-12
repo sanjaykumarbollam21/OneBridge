@@ -231,9 +231,9 @@ class _AcousticStagePainter extends CustomPainter {
         end: Alignment.bottomRight,
         colors: isDark
             ? [
-                const Color(0xFF342E2A),
-                const Color(0xFF26211E),
-                const Color(0xFF1A1817),
+                const Color(0xFF3B3531),
+                const Color(0xFF2D2825),
+                const Color(0xFF1E1B19),
               ]
             : [
                 const Color(0xFFFFFEFB),
@@ -283,9 +283,9 @@ class _AcousticStagePainter extends CustomPainter {
           radius: 0.92,
           colors: isDark
               ? [
-                  const Color(0xFF171514),
-                  const Color(0xFF211D1B),
-                  const Color(0xFF2C2723),
+                  const Color(0xFF1B1917),
+                  const Color(0xFF262220),
+                  const Color(0xFF332D29),
                 ]
               : [
                   const Color(0xFFEAE0D3),

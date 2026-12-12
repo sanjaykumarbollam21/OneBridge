@@ -262,11 +262,17 @@ class _BeruOrbPainter extends CustomPainter {
                     palette.terracotta,
                     const Color(0xFF421914),
                   ]
-                : [
-                    const Color(0xFFF5D2AA),
-                    const Color(0xFFB76C3E),
-                    const Color(0xFF3D1F18),
-                  ],
+                : palette.isDark
+                    ? [
+                        const Color(0xFFEBD2B8),
+                        palette.accent,
+                        const Color(0xFF33261F),
+                      ]
+                    : [
+                        const Color(0xFFF5D2AA),
+                        const Color(0xFFB76C3E),
+                        const Color(0xFF3D1F18),
+                      ],
         stops: const [0.0, 0.52, 1.0],
       ).createShader(Rect.fromCircle(center: c, radius: coreR));
     canvas.drawCircle(c, coreR, corePaint);

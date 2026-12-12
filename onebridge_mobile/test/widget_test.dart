@@ -391,15 +391,15 @@ void main() {
     expect(BeruPalette.light.accent, const Color(0xFFB8733E));
 
     // Dark mode uses layered Warm Charcoal steps and readable secondary text
-    expect(BeruPalette.dark.canvas, const Color(0xFF1A1817));
-    expect(BeruPalette.dark.surface, const Color(0xFF24201E));
-    expect(BeruPalette.dark.elevated, const Color(0xFF2F2A27));
+    expect(BeruPalette.dark.canvas, const Color(0xFF1E1B19));
+    expect(BeruPalette.dark.surface, const Color(0xFF2B2724));
+    expect(BeruPalette.dark.elevated, const Color(0xFF38322E));
     expect(BeruPalette.dark.surface.computeLuminance(),
         greaterThan(BeruPalette.dark.canvas.computeLuminance()));
     expect(BeruPalette.dark.elevated.computeLuminance(),
         greaterThan(BeruPalette.dark.surface.computeLuminance()));
     expect(BeruPalette.dark.textSecondary.computeLuminance(),
-        greaterThan(0.50));
+        greaterThan(0.55));
   });
 
   testWidgets('AppPermissionsScreen lists only OneBridge-used permissions',

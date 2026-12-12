@@ -53,13 +53,23 @@ class BeruFloatingNavBar extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + bottomInset),
       decoration: BoxDecoration(
-        color: palette.surface.withValues(alpha: palette.isDark ? 0.97 : 0.95),
+        color: (palette.isDark ? palette.elevated : palette.surface)
+            .withValues(alpha: palette.isDark ? 0.98 : 0.95),
         border: Border(
           top: BorderSide(
-            color: palette.border.withValues(alpha: palette.isDark ? 0.65 : 1.0),
+            color: palette.border.withValues(alpha: palette.isDark ? 0.75 : 1.0),
             width: 1,
           ),
         ),
+        boxShadow: palette.isDark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 14,
+                  offset: const Offset(0, -3),
+                ),
+              ]
+            : null,
       ),
       child: SizedBox(
         height: 62,
@@ -82,9 +92,7 @@ class BeruFloatingNavBar extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: centerOrbListening
                               ? palette.accent
-                              : (palette.isDark
-                                  ? palette.elevated
-                                  : palette.saddle),
+                              : palette.saddle,
                           border: Border.all(
                             color: palette.canvas,
                             width: 4,
@@ -92,7 +100,7 @@ class BeruFloatingNavBar extends StatelessWidget {
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black
-                                  .withValues(alpha: palette.isDark ? 0.36 : 0.22),
+                                  .withValues(alpha: palette.isDark ? 0.40 : 0.22),
                               blurRadius: 16,
                               offset: const Offset(0, 6),
                             ),

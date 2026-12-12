@@ -1760,7 +1760,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           center: const Alignment(0, -0.38),
           radius: 0.92,
           colors: [
-            palette.accent.withValues(alpha: palette.isDark ? 0.08 : 0.09),
+            palette.accent.withValues(alpha: palette.isDark ? 0.06 : 0.09),
             palette.canvas,
           ],
         ),
@@ -1825,14 +1825,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
               onLongPress: () => _openVoiceMode(startListening: true),
               child: Card(
                 color: palette.isDark ? palette.elevated : palette.surface,
-                elevation: palette.isDark ? 2 : 0,
+                elevation: palette.isDark ? 3 : 0,
                 shadowColor:
-                    palette.isDark ? Colors.black.withValues(alpha: 0.42) : null,
+                    palette.isDark ? Colors.black.withValues(alpha: 0.45) : null,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(
                     color: palette.isDark
-                        ? palette.accent.withValues(alpha: 0.28)
+                        ? palette.accent.withValues(alpha: 0.36)
                         : palette.border,
                     width: 1,
                   ),
@@ -2108,8 +2108,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   child: Container(
                     height: 102,
                     decoration: BoxDecoration(
-                      color: palette.surface,
-                      border: Border.all(color: palette.border),
+                      color: palette.isDark ? palette.elevated : palette.surface,
+                      border: Border.all(
+                        color: palette.border
+                            .withValues(alpha: palette.isDark ? 0.72 : 1.0),
+                      ),
                       borderRadius: BorderRadius.circular(15),
                     ),
                     child: Column(
@@ -2140,8 +2143,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   child: Container(
                     height: 102,
                     decoration: BoxDecoration(
-                      color: palette.surface,
-                      border: Border.all(color: palette.border),
+                      color: palette.isDark ? palette.elevated : palette.surface,
+                      border: Border.all(
+                        color: palette.border
+                            .withValues(alpha: palette.isDark ? 0.72 : 1.0),
+                      ),
                       borderRadius: BorderRadius.circular(15),
                     ),
                     child: Column(
@@ -2272,7 +2278,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
                             borderRadius: BorderRadius.circular(9),
                             border: Border.all(
                                 color: palette.textSecondary, width: 2),
-                            color: palette.canvas,
+                            color: palette.isDark
+                                ? palette.elevated
+                                : palette.canvas,
                           ),
                           child: Icon(Icons.phone_outlined,
                               size: 20, color: palette.accent),
@@ -2477,6 +2485,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
               color:
                   palette.isDark ? palette.elevated : const Color(0xFFEEE5DC),
               borderRadius: BorderRadius.circular(9),
+              border: palette.isDark
+                  ? Border.all(color: palette.border.withValues(alpha: 0.55))
+                  : null,
             ),
             child: Icon(
               icon,
@@ -2497,7 +2508,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
           Switch(
             value: value,
             activeTrackColor: palette.accent,
-            activeThumbColor: Colors.white,
+            activeThumbColor:
+                palette.isDark ? palette.onAccent : Colors.white,
             onChanged: onChanged,
           ),
         ],
@@ -2890,6 +2902,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ],
               ),
               IconButton.outlined(
+                style: palette.isDark
+                    ? IconButton.styleFrom(
+                        backgroundColor: palette.elevated,
+                        side: BorderSide(
+                          color: palette.border.withValues(alpha: 0.72),
+                        ),
+                      )
+                    : null,
                 onPressed: () => _showHubAndDiagnosticsSheet(palette),
                 icon: const Icon(Icons.more_horiz_rounded),
                 tooltip: 'Hub & Diagnostics',
