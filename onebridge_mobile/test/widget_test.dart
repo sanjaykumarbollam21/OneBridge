@@ -712,6 +712,12 @@ void main() {
     expect(find.textContaining('4.0'), findsNothing);
     expect(find.textContaining('absent'), findsNothing);
 
+    final stageSize = tester.getSize(find.byKey(const ValueKey('pairing_camera_stage')));
+    expect(stageSize.width, closeTo(stageSize.height, 0.5));
+    expect(stageSize.width, lessThanOrEqualTo(316.0));
+    final scanRect = PairingScannerScreen.computeScanWindowRect(stageSize);
+    expect(scanRect.width / stageSize.width, greaterThanOrEqualTo(0.78));
+
     // Invalid QR state + Scan again reset
     responder = (_) async => const PairingAttemptResult.invalidQr();
     await tester.tap(find.text('Sim Invalid'));

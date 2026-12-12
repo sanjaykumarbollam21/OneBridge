@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
@@ -60,6 +61,17 @@ class PairingScannerScreen extends StatefulWidget {
 
   /// Delay before navigating back after a successful pairing confirmation.
   final Duration successAutoPopDelay;
+
+  /// Computes the active QR scan frame rectangle inside [stageSize], ensuring
+  /// visual brackets and [MobileScanner.scanWindow] share exact coordinates.
+  static Rect computeScanWindowRect(Size stageSize) {
+    final windowSide = (stageSize.shortestSide * 0.80).clamp(176.0, 268.0);
+    return Rect.fromCenter(
+      center: Offset(stageSize.width / 2, stageSize.height / 2),
+      width: windowSide,
+      height: windowSide,
+    );
+  }
 
   const PairingScannerScreen({
     super.key,
@@ -296,7 +308,9 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final viewportHeight = constraints.maxHeight;
-            final scannerHeight = (viewportHeight * 0.48).clamp(220.0, 380.0);
+            final maxStageWidth = (constraints.maxWidth - 52).clamp(220.0, 316.0);
+            final maxStageHeight = (viewportHeight * 0.44).clamp(220.0, 316.0);
+            final stageSide = math.min(maxStageWidth, maxStageHeight);
 
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -309,13 +323,31 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
                   children: [
                     Column(
                       children: [
-                        SizedBox(
-                          width: double.infinity,
-                          height: scannerHeight,
-                          child: _manualMode
-                              ? _buildManualCodeCard(palette, hasCode)
-                              : _buildCameraStage(palette),
-                        ),
+                        if (_manualMode)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: stageSide),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: _buildManualCodeCard(palette, hasCode),
+                            ),
+                          )
+                        else if (!_cameraGranted && !_checkingPermission)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: stageSide),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: _buildCameraStage(palette),
+                            ),
+                          )
+                        else
+                          Center(
+                            child: SizedBox(
+                              key: const ValueKey('pairing_camera_stage'),
+                              width: stageSide,
+                              height: stageSide,
+                              child: _buildCameraStage(palette),
+                            ),
+                          ),
                         const SizedBox(height: 22),
                         Text(
                           _manualMode
@@ -430,67 +462,78 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
               )
             : (!_cameraGranted
                 ? _buildPermissionPromptCard(palette)
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (widget.scannerBuilder != null)
-                        widget.scannerBuilder!(_handlePayload)
-                      else if (widget.scannerOverride != null)
-                        widget.scannerOverride!
-                      else
-                        MobileScanner(
-                          controller: _controller,
-                          onDetect: (capture) {
-                            if (_busy ||
-                                _scanState == PairingScanState.success) {
-                              return;
-                            }
-                            for (final barcode in capture.barcodes) {
-                              final raw = barcode.rawValue;
-                              if (raw != null && raw.isNotEmpty) {
-                                _handlePayload(raw);
-                                return;
-                              }
-                            }
-                          },
-                        ),
-                      IgnorePointer(
-                        child: CustomPaint(
-                          painter: _ScanFramePainter(
-                            bracketColor: frameColor,
-                            scrimColor: Colors.black.withValues(alpha: 0.36),
-                          ),
-                        ),
-                      ),
-                      if (_scanState == PairingScanState.detected)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.58),
-                              shape: BoxShape.circle,
+                : LayoutBuilder(
+                    builder: (context, stageConstraints) {
+                      final scanRect = PairingScannerScreen.computeScanWindowRect(
+                        stageConstraints.biggest,
+                      );
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (widget.scannerBuilder != null)
+                            widget.scannerBuilder!(_handlePayload)
+                          else if (widget.scannerOverride != null)
+                            widget.scannerOverride!
+                          else
+                            MobileScanner(
+                              controller: _controller,
+                              fit: BoxFit.cover,
+                              scanWindow: scanRect,
+                              onDetect: (capture) {
+                                if (_busy ||
+                                    _scanState == PairingScanState.success) {
+                                  return;
+                                }
+                                for (final barcode in capture.barcodes) {
+                                  final raw = barcode.rawValue;
+                                  if (raw != null && raw.isNotEmpty) {
+                                    _handlePayload(raw);
+                                    return;
+                                  }
+                                }
+                              },
                             ),
-                            child: const BeruEmberSpinner(
-                              size: 26,
+                          IgnorePointer(
+                            child: CustomPaint(
+                              key: const ValueKey('pairing_scan_overlay'),
+                              painter: _ScanFramePainter(
+                                scanRect: scanRect,
+                                bracketColor: frameColor,
+                                scrimColor: Colors.black.withValues(alpha: 0.62),
+                              ),
                             ),
                           ),
-                        ),
-                      if (_scanState == PairingScanState.success)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.65),
-                              shape: BoxShape.circle,
+                          if (_scanState == PairingScanState.detected)
+                            Center(
+                              child: Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.62),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const BeruEmberSpinner(
+                                  size: 26,
+                                ),
+                              ),
                             ),
-                            child: Icon(
-                              Icons.check_circle_rounded,
-                              size: 40,
-                              color: palette.sage,
+                          if (_scanState == PairingScanState.success)
+                            Center(
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.68),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 40,
+                                  color: palette.sage,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                    ],
+                        ],
+                      );
+                    },
                   )),
       ),
     );
@@ -499,14 +542,14 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
   Widget _buildPermissionPromptCard(BeruPalette palette) {
     return Container(
       color: palette.surface,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(18),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 color: palette.elevated,
                 shape: BoxShape.circle,
@@ -514,10 +557,10 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
               child: Icon(
                 Icons.camera_alt_outlined,
                 color: palette.accent,
-                size: 24,
+                size: 22,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text(
               'Camera access needed',
               textAlign: TextAlign.center,
@@ -537,7 +580,7 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
                 height: 1.38,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Wrap(
               spacing: 10,
               runSpacing: 8,
@@ -731,25 +774,22 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
 }
 
 class _ScanFramePainter extends CustomPainter {
+  final Rect scanRect;
   final Color bracketColor;
   final Color scrimColor;
 
   const _ScanFramePainter({
+    required this.scanRect,
     required this.bracketColor,
     required this.scrimColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final windowSize = (size.shortestSide * 0.64).clamp(150.0, 236.0);
-    final frameRect = Rect.fromCenter(
-      center: Offset(size.width / 2, size.height / 2),
-      width: windowSize,
-      height: windowSize,
-    );
+    final frameRect = scanRect;
     final windowRRect = RRect.fromRectAndRadius(
       frameRect,
-      const Radius.circular(20),
+      const Radius.circular(18),
     );
 
     final overlayPath = Path()
@@ -759,7 +799,7 @@ class _ScanFramePainter extends CustomPainter {
     canvas.drawPath(overlayPath, Paint()..color = scrimColor);
 
     final borderPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.22)
+      ..color = Colors.white.withValues(alpha: 0.28)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     canvas.drawRRect(windowRRect, borderPaint);
@@ -767,11 +807,11 @@ class _ScanFramePainter extends CustomPainter {
     final bracketPaint = Paint()
       ..color = bracketColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0
+      ..strokeWidth = 4.2
       ..strokeCap = StrokeCap.round;
 
     const cornerRadius = 18.0;
-    const arm = 26.0;
+    const arm = 30.0;
 
     // Top-left
     canvas.drawPath(
@@ -820,7 +860,8 @@ class _ScanFramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ScanFramePainter oldDelegate) {
-    return oldDelegate.bracketColor != bracketColor ||
+    return oldDelegate.scanRect != scanRect ||
+        oldDelegate.bracketColor != bracketColor ||
         oldDelegate.scrimColor != scrimColor;
   }
 }
