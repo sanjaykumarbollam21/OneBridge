@@ -383,6 +383,30 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(sessPollExpired.expired, true);
   console.log("PASS: Desktop registration_client helpers verified");
 
+  // LAN DHCP shift recovery helper checks
+  assert.strictEqual(
+    regClient.pickPrimaryLanIp({
+      "vEthernet (WSL)": [{ family: "IPv4", internal: false, address: "172.25.0.1" }],
+      "Wi-Fi": [{ family: "IPv4", internal: false, address: "192.168.88.11" }]
+    }),
+    "192.168.88.11"
+  );
+  const movedUrl = await regClient.recoverLocalHubUrlIfMoved("http://192.168.88.9:8000", {
+    interfacesFn: () => ({
+      "Wi-Fi": [{ family: "IPv4", internal: false, address: "192.168.88.11" }]
+    }),
+    fetchFn: async (url) => ({
+      ok: url === "http://127.0.0.1:8000/health" || url === "http://192.168.88.11:8000/health"
+    })
+  });
+  assert.strictEqual(movedUrl, "http://192.168.88.11:8000");
+  const deadUrl = await regClient.recoverLocalHubUrlIfMoved("http://192.168.88.9:8000", {
+    interfacesFn: () => ({}),
+    fetchFn: async () => { throw new Error("ECONNREFUSED"); }
+  });
+  assert.strictEqual(deadUrl, null);
+  console.log("PASS: Desktop LAN Hub IP shift recovery verified");
+
   // 3D Acoustic Home Stage markup & CSS token checks
   const htmlSrc = fs.readFileSync(path.join(__dirname, "../renderer/index.html"), "utf8");
   const cssSrc = fs.readFileSync(path.join(__dirname, "../renderer/desktop-app.css"), "utf8");

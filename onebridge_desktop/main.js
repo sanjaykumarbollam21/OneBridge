@@ -22,7 +22,9 @@ const {
   pairWithCode,
   requestPairingCode,
   startDesktopPairingSession,
-  pollDesktopPairingSession
+  pollDesktopPairingSession,
+  isPrivateLanHttpUrl,
+  recoverLocalHubUrlIfMoved
 } = require("./registration_client");
 const DesktopClipboardWatcher = require("./clipboard/clipboard_watcher");
 const DesktopHandoverClient = require("./handover/handover_client");
@@ -287,7 +289,7 @@ function hideOverlayWindow() {
 
 // --- WebSocket & Ticket Flow ---
 
-async function connectWebSocket() {
+async function connectWebSocket(allowLocalRecovery = true) {
   const token = loadToken();
   if (!token || !appState.hubUrl) return;
 
@@ -356,7 +358,22 @@ async function connectWebSocket() {
       handleWsDisconnect();
     });
   } catch (e) {
-    console.error("[WS] Connection attempt failed:", e && e.code ? e.code : "ws_connect_failed");
+    const reason =
+      e && (e.name === "TimeoutError" || e.code === 23)
+        ? "timeout"
+        : (e && e.code ? String(e.code) : "ws_connect_failed");
+    console.error("[WS] Connection attempt failed:", reason);
+    if (allowLocalRecovery && isPrivateLanHttpUrl(appState.hubUrl)) {
+      const recovered = await recoverLocalHubUrlIfMoved(appState.hubUrl, {
+        interfacesFn: () => os.networkInterfaces()
+      });
+      if (recovered && recovered !== appState.hubUrl) {
+        console.log(`[WS] Local Hub detected at ${recovered}; updating Hub URL and reconnecting.`);
+        appState.hubUrl = recovered;
+        saveToken(token, appState.deviceId);
+        return connectWebSocket(false);
+      }
+    }
     handleWsDisconnect();
   }
 }

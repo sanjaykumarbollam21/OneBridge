@@ -261,6 +261,89 @@ async function pollDesktopPairingSession({
   }
 }
 
+function isPrivateLanHttpUrl(hubUrl) {
+  const clean = normalizeHubUrl(hubUrl);
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "http:") return null;
+    const host = parsed.hostname;
+    const isPrivate =
+      host === "127.0.0.1" ||
+      host === "localhost" ||
+      /^192\.168\.\d+\.\d+$/.test(host) ||
+      /^10\.\d+\.\d+\.\d+$/.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host);
+    if (!isPrivate) return null;
+    return { cleanUrl: clean, host, port: parsed.port || "80" };
+  } catch (_) {
+    return null;
+  }
+}
+
+function pickPrimaryLanIp(interfacesMap) {
+  if (!interfacesMap || typeof interfacesMap !== "object") return "";
+  const virtualAlias = /Loopback|vEthernet|WSL|VMware|Virtual|Hyper-V|Bluetooth/i;
+  const preferred = [];
+  const fallback = [];
+  for (const [name, entries] of Object.entries(interfacesMap)) {
+    if (!Array.isArray(entries)) continue;
+    for (const info of entries) {
+      if (!info || info.internal) continue;
+      if (info.family !== "IPv4" && info.family !== 4) continue;
+      const addr = String(info.address || "");
+      if (
+        !addr ||
+        addr.startsWith("127.") ||
+        addr.startsWith("169.254.") ||
+        addr.startsWith("192.168.236.") ||
+        addr.startsWith("192.168.245.")
+      ) {
+        continue;
+      }
+      if (virtualAlias.test(name)) {
+        fallback.push(addr);
+      } else {
+        preferred.push(addr);
+      }
+    }
+  }
+  return preferred[0] || fallback[0] || "";
+}
+
+async function recoverLocalHubUrlIfMoved(
+  configuredHubUrl,
+  { fetchFn = fetch, interfacesFn = null, timeoutMs = 1500 } = {}
+) {
+  const info = isPrivateLanHttpUrl(configuredHubUrl);
+  if (!info) return null;
+  const localUrl = `http://127.0.0.1:${info.port}`;
+  try {
+    const localRes = await fetchFn(`${localUrl}/health`, {
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!localRes.ok) return null;
+  } catch (_) {
+    return null;
+  }
+
+  const lanIp = typeof interfacesFn === "function" ? pickPrimaryLanIp(interfacesFn()) : "";
+  const candidateUrl = lanIp ? `http://${lanIp}:${info.port}` : localUrl;
+  if (candidateUrl === info.cleanUrl) return null;
+
+  if (candidateUrl !== localUrl) {
+    try {
+      const lanRes = await fetchFn(`${candidateUrl}/health`, {
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (lanRes.ok) return candidateUrl;
+    } catch (_) {
+      // Fall back to loopback for same-PC reliability
+    }
+  }
+  return localUrl === info.cleanUrl ? null : localUrl;
+}
+
 module.exports = {
   normalizeHubUrl,
   readErrorResponse,
@@ -270,5 +353,8 @@ module.exports = {
   pairWithCode,
   requestPairingCode,
   startDesktopPairingSession,
-  pollDesktopPairingSession
+  pollDesktopPairingSession,
+  isPrivateLanHttpUrl,
+  pickPrimaryLanIp,
+  recoverLocalHubUrlIfMoved
 };
