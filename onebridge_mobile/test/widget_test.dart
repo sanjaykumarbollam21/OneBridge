@@ -840,30 +840,39 @@ void main() {
     expect(find.text('Everything is connected'), findsNothing);
     expect(find.text('Ready on your network'), findsNothing);
 
-    FlutterSecureStorage.setMockInitialValues({
-      'hub_url': 'http://127.0.0.1:8000',
-      'device_token': 'tok-greeting-2',
-      'device_id': 'dev-greeting-2',
-      'profile_name': 'Sanjay',
-    });
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: BeruTheme.dark(),
-        home: BeruHomePage(
-          key: const ValueKey('home_with_profile_name'),
-          connectionStatusNotifierForTest: statusNotifier,
-        ),
+    // Edit display name from Settings -> Local profile
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BeruFloatingNavBar),
+        matching: find.text('Settings'),
       ),
     );
     await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Local profile'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('profile_name_input')),
+      'Sanjay',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BeruFloatingNavBar),
+        matching: find.text('Home'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Hello, Sanjay'), findsOneWidget);
   });
 
   testWidgets(
-      'Files tab shows offline message, disables send actions, keeps recent transfers tappable, and restores when online',
+      'Files tab shows full-content offline state, keeps recent transfers tappable, and restores when online',
       (WidgetTester tester) async {
     FlutterSecureStorage.setMockInitialValues({
       'hub_url': 'http://127.0.0.1:8000',
@@ -911,41 +920,27 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('You are offline. You can’t send files.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('files_offline_state')), findsOneWidget);
+    expect(find.byIcon(Icons.wifi_off_rounded), findsOneWidget);
+    expect(find.text('You are offline'), findsOneWidget);
+    expect(find.text('You can’t send files while disconnected.'), findsOneWidget);
+    expect(find.text('Send files'), findsNothing);
+    expect(find.text('Browse PC'), findsNothing);
     expect(find.text('Recent transfers'), findsOneWidget);
     expect(find.text('report.pdf'), findsOneWidget);
     expect(find.text('notes.txt'), findsOneWidget);
-
-    final sendInkWell = tester.widget<InkWell>(
-      find.ancestor(
-        of: find.text('Send files'),
-        matching: find.byType(InkWell),
-      ),
-    );
-    final browseInkWell = tester.widget<InkWell>(
-      find.ancestor(
-        of: find.text('Browse PC'),
-        matching: find.byType(InkWell),
-      ),
-    );
-    expect(sendInkWell.onTap, isNull);
-    expect(browseInkWell.onTap, isNull);
-
-    // Tapping disabled Browse PC stays on Files tab
-    await tester.tap(find.text('Browse PC'));
-    await tester.pump();
-    expect(find.text('Shared files'), findsOneWidget);
 
     // Recent file with local copy remains tappable while offline
     await tester.tap(find.text('report.pdf'));
     await tester.pump();
     expect(openedTransfer?['id'], 'tr-local-1');
 
-    // Back online -> offline banner disappears and actions restore
+    // Back online -> full offline state disappears and send/browse actions restore
     statusNotifier.value = 'connected';
     await tester.pump();
 
-    expect(find.text('You are offline. You can’t send files.'), findsNothing);
+    expect(find.byKey(const ValueKey('files_offline_state')), findsNothing);
+    expect(find.text('You are offline'), findsNothing);
     final restoredSendInkWell = tester.widget<InkWell>(
       find.ancestor(
         of: find.text('Send files'),

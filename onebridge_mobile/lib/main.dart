@@ -194,7 +194,6 @@ class _BeruHomePageState extends State<BeruHomePage> {
   String _deviceToken = '';
   String _deviceId = '';
   String _profileName = '';
-  String _localDeviceName = '';
   String _connectionStatus = 'offline'; // connected, reconnecting, offline
   bool _deviceRevoked = false;
   int _tabIndex = 0;
@@ -336,7 +335,6 @@ class _BeruHomePageState extends State<BeruHomePage> {
             _deviceToken.isEmpty ? BeruOrbState.disabled : BeruOrbState.idle;
       });
       _syncVoiceMode();
-      unawaited(_loadLocalDeviceName());
 
       if (_deviceToken.isNotEmpty &&
           _hubUrl.isNotEmpty &&
@@ -364,35 +362,50 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }
   }
 
-  Future<void> _loadLocalDeviceName() async {
-    final name = await _getDeviceName();
-    if (!mounted || name == 'Android Phone' || name.trim().isEmpty) return;
-    setState(() => _localDeviceName = name.trim());
-  }
-
   String _resolveUsername() {
-    final profile = _profileName.trim();
-    if (profile.isNotEmpty) return profile;
-    if (_deviceId.isNotEmpty) {
-      final selfDev = _onlineDevices.firstWhere(
-        (d) => (d['id'] ?? '').toString() == _deviceId,
-        orElse: () => <String, dynamic>{},
-      );
-      final registeredName = (selfDev['name'] ?? '').toString().trim();
-      if (registeredName.isNotEmpty && registeredName != 'Android Phone') {
-        return registeredName;
-      }
-    }
-    final deviceName = _localDeviceName.trim();
-    if (deviceName.isNotEmpty && deviceName != 'Android Phone') {
-      return deviceName;
-    }
-    return '';
+    // Use only the explicit user-configured profile name; never fall back to raw hardware model strings.
+    return _profileName.trim();
   }
 
   String _homeGreeting() {
     final username = _resolveUsername();
     return username.isNotEmpty ? 'Hello, $username' : 'Hello';
+  }
+
+  String _profileInitials() {
+    final trimmed = _profileName.trim();
+    if (trimmed.isEmpty) return 'OB';
+    final parts =
+        trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.length >= 2) {
+      return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+    }
+    return trimmed[0].toUpperCase();
+  }
+
+  Future<void> _saveProfileName(String rawName) async {
+    final clean = rawName.trim();
+    if (clean.isEmpty) {
+      await _storage.delete(key: 'profile_name');
+    } else {
+      await _storage.write(key: 'profile_name', value: clean);
+    }
+    if (mounted) {
+      setState(() => _profileName = clean);
+    }
+  }
+
+  Future<void> _showEditProfileNameDialog(BeruPalette palette) async {
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditProfileNameDialog(
+        initialName: _profileName,
+        palette: palette,
+      ),
+    );
+    if (saved != null) {
+      await _saveProfileName(saved);
+    }
   }
 
   bool _hasLocalCopy(Map<String, String> transfer) {
@@ -2217,153 +2230,182 @@ class _BeruHomePageState extends State<BeruHomePage> {
   Widget _buildFilesTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
     final isOffline = _connectionStatus != 'connected';
-    return RefreshIndicator(
-      color: palette.accent,
-      backgroundColor: palette.surface,
-      onRefresh: _refreshAll,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
-        children: [
-          Text('Local transfer',
-              style: TextStyle(fontSize: 11, color: palette.textSecondary)),
-          const SizedBox(height: 2),
-          Text('Shared files',
-              style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 16),
-          if (isOffline) ...[
-            Container(
-              key: const ValueKey('files_offline_banner'),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: palette.isDark
-                    ? palette.elevated
-                    : const Color(0xFFF6EFE6),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: palette.isDark
-                      ? Colors.white.withValues(alpha: 0.22)
-                      : palette.border,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.cloud_off_rounded,
-                    size: 18,
-                    color: palette.isDark
-                        ? palette.textPrimary
-                        : palette.amber,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'You are offline. You can’t send files.',
-                      style: TextStyle(
-                        color: palette.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final offlineMinHeight =
+            (constraints.maxHeight - (_recentTransfers.isEmpty ? 210 : 250))
+                .clamp(260.0, 480.0);
+        return RefreshIndicator(
+          color: palette.accent,
+          backgroundColor: palette.surface,
+          onRefresh: _refreshAll,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(18, 12, 18, bottomPad),
+            children: [
+              Text('Local transfer',
+                  style: TextStyle(fontSize: 11, color: palette.textSecondary)),
+              const SizedBox(height: 2),
+              Text('Shared files',
+                  style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 16),
+              if (isOffline) ...[
+                Container(
+                  key: const ValueKey('files_offline_state'),
+                  constraints: BoxConstraints(minHeight: offlineMinHeight),
+                  alignment: Alignment.center,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+                  decoration: BoxDecoration(
+                    color: palette.isDark ? palette.surface : palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: palette.isDark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : palette.border,
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-          ],
-          Opacity(
-            opacity: isOffline ? 0.45 : 1.0,
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(15),
-                    onTap: isOffline ? null : _pickAndUploadFileToPc,
-                    child: Container(
-                      height: 102,
-                      decoration: BoxDecoration(
-                        color:
-                            palette.isDark ? palette.elevated : palette.surface,
-                        border: Border.all(
-                          color: palette.isDark
-                              ? Colors.white.withValues(alpha: 0.16)
-                              : palette.border,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: palette.elevated,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: palette.isDark
+                                ? Colors.white.withValues(alpha: 0.18)
+                                : palette.border,
+                          ),
                         ),
-                        borderRadius: BorderRadius.circular(15),
+                        child: Icon(
+                          Icons.wifi_off_rounded,
+                          size: 32,
+                          color: palette.textPrimary,
+                        ),
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.send_rounded, color: palette.accent),
-                          const SizedBox(height: 6),
-                          const Text('Send files',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
-                          Text('From this phone',
-                              style: TextStyle(
-                                  fontSize: 11, color: palette.textSecondary)),
-                        ],
+                      const SizedBox(height: 18),
+                      Text(
+                        'You are offline',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              color: palette.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'You can’t send files while disconnected.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(15),
-                    onTap: isOffline
-                        ? null
-                        : () {
-                            _commandController.text = 'Find files on PC';
-                            _submitTextCommand();
-                            setState(() => _tabIndex = 0);
-                          },
-                    child: Container(
-                      height: 102,
-                      decoration: BoxDecoration(
-                        color:
-                            palette.isDark ? palette.elevated : palette.surface,
-                        border: Border.all(
-                          color: palette.isDark
-                              ? Colors.white.withValues(alpha: 0.16)
-                              : palette.border,
-                        ),
+              ] else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.folder_open_rounded,
-                              color: palette.accent),
-                          const SizedBox(height: 6),
-                          const Text('Browse PC',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
-                          Text('Ask Windows PC',
-                              style: TextStyle(
-                                  fontSize: 11, color: palette.textSecondary)),
-                        ],
+                        onTap: _pickAndUploadFileToPc,
+                        child: Container(
+                          height: 102,
+                          decoration: BoxDecoration(
+                            color: palette.isDark
+                                ? palette.elevated
+                                : palette.surface,
+                            border: Border.all(
+                              color: palette.isDark
+                                  ? Colors.white.withValues(alpha: 0.16)
+                                  : palette.border,
+                            ),
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.send_rounded, color: palette.accent),
+                              const SizedBox(height: 6),
+                              const Text('Send files',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13)),
+                              Text('From this phone',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: palette.textSecondary)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(15),
+                        onTap: () {
+                          _commandController.text = 'Find files on PC';
+                          _submitTextCommand();
+                          setState(() => _tabIndex = 0);
+                        },
+                        child: Container(
+                          height: 102,
+                          decoration: BoxDecoration(
+                            color: palette.isDark
+                                ? palette.elevated
+                                : palette.surface,
+                            border: Border.all(
+                              color: palette.isDark
+                                  ? Colors.white.withValues(alpha: 0.16)
+                                  : palette.border,
+                            ),
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.folder_open_rounded,
+                                  color: palette.accent),
+                              const SizedBox(height: 6),
+                              const Text('Browse PC',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13)),
+                              Text('Ask Windows PC',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: palette.textSecondary)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text('Recent transfers',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (_recentTransfers.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'No local transfers yet • Tap Send files to share directly over LAN.',
-                  style: TextStyle(color: palette.textSecondary, fontSize: 13),
+              const SizedBox(height: 22),
+              Text('Recent transfers',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              if (_recentTransfers.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      isOffline
+                          ? 'No local transfers yet • Past shared files appear here.'
+                          : 'No local transfers yet • Tap Send files to share directly over LAN.',
+                      style:
+                          TextStyle(color: palette.textSecondary, fontSize: 13),
+                    ),
+                  ),
                 ),
-              ),
-            ),
           ..._recentTransfers.map((t) {
             final hasLocal = _hasLocalCopy(t);
             return Card(
@@ -2414,8 +2456,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
               ),
             );
           }),
-        ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -3125,18 +3169,25 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 backgroundColor: palette.isDark
                     ? palette.elevated
                     : const Color(0xFF855D49),
-                child: Text('OB',
+                child: Text(_profileInitials(),
                     style: TextStyle(
                         color: palette.isDark ? palette.accent : Colors.white,
                         fontWeight: FontWeight.w700,
                         fontSize: 13)),
               ),
-              title: const Text('Local profile',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('No cloud account · Local hub',
+              title: Text(
+                  _profileName.trim().isNotEmpty
+                      ? _profileName.trim()
+                      : 'Local profile',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                  _profileName.trim().isNotEmpty
+                      ? 'Local display name · Tap to edit'
+                      : 'Tap to set your name · Local hub',
                   style: TextStyle(color: palette.textSecondary, fontSize: 12)),
-              trailing: Icon(Icons.chevron_right, color: palette.textSecondary),
-              onTap: () => _showHubAndDiagnosticsSheet(palette),
+              trailing: Icon(Icons.edit_outlined,
+                  size: 18, color: palette.textSecondary),
+              onTap: () => _showEditProfileNameDialog(palette),
             ),
           ),
           const SizedBox(height: 20),
@@ -3386,5 +3437,81 @@ class QrScannerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const PairingScannerScreen();
+  }
+}
+
+class _EditProfileNameDialog extends StatefulWidget {
+  final String initialName;
+  final BeruPalette palette;
+
+  const _EditProfileNameDialog({
+    required this.initialName,
+    required this.palette,
+  });
+
+  @override
+  State<_EditProfileNameDialog> createState() => _EditProfileNameDialogState();
+}
+
+class _EditProfileNameDialogState extends State<_EditProfileNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    return AlertDialog(
+      backgroundColor: palette.surface,
+      title: const Text('Local profile'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Set the display name used for your Home greeting.',
+            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('profile_name_input'),
+            controller: _controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Display name',
+              hintText: 'e.g. Sanjay',
+            ),
+            onSubmitted: (val) => Navigator.pop(context, val),
+          ),
+        ],
+      ),
+      actions: [
+        if (widget.initialName.trim().isNotEmpty)
+          TextButton(
+            onPressed: () => Navigator.pop(context, ''),
+            child:
+                Text('Clear', style: TextStyle(color: palette.textSecondary)),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('Save'),
+        ),
+      ],
+    );
   }
 }
