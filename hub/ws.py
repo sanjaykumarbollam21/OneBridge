@@ -91,7 +91,9 @@ async def websocket_endpoint(
     logger.info(f"Device connected: {device_name} ({device_id}) platform={device_platform}")
 
     # Check pending ready transfers for this newly connected device
-    pending_transfers = transfer_store.list_pending_for_device(user_id, device_id)
+    pending_transfers = transfer_store.list_pending_for_device(
+        user_id, device_id, platform=device_platform
+    )
     for p_trf in pending_transfers:
         try:
             await websocket.send_json({

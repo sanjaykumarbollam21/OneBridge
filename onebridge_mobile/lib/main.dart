@@ -232,6 +232,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
   final TextEditingController _commandController = TextEditingController();
   final TextEditingController _hubUrlController = TextEditingController();
   final List<Map<String, String>> _recentTransfers = [];
+  final Set<String> _handledTransferIds = {};
   String _notifFilter = 'all';
   bool _shareNotifications = true;
   bool _fileAccessEnabled = true;
@@ -757,28 +758,94 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }));
   }
 
+  Future<void> _syncPendingTransfers() async {
+    if (_hubUrl.isEmpty || _deviceToken.isEmpty) return;
+    try {
+      final res = await http.get(
+        Uri.parse('$_hubUrl/transfer/pending'),
+        headers: {'Authorization': 'Bearer $_deviceToken'},
+      ).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final list =
+            List<dynamic>.from(jsonDecode(res.body)['transfers'] ?? []);
+        for (final raw in list) {
+          if (raw is Map) {
+            await _handleIncomingFileReady(Map<String, dynamic>.from(raw));
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _handleIncomingFileReady(Map<String, dynamic> msg) async {
     if (_hubUrl.isEmpty || _deviceToken.isEmpty) return;
+    final transferId = (msg['transfer_id'] ?? '').toString();
+    final fileName = (msg['name'] ?? 'file').toString();
+    if (transferId.isEmpty || _handledTransferIds.contains(transferId)) return;
+    _handledTransferIds.add(transferId);
+
+    if (mounted) {
+      setState(() {
+        _recentTransfers.insert(0, {
+          'id': transferId,
+          'name': fileName,
+          'status': 'Receiving',
+          'detail': 'Downloading from PC...',
+        });
+      });
+    }
+
     try {
       final transferClient = MobileTransferClient(
         hubBaseUrl: _hubUrl,
         deviceToken: _deviceToken,
       );
       final file = await transferClient.downloadAndVerifyFile(
-        transferId: msg['transfer_id'].toString(),
-        expectedSha256: msg['sha256'].toString(),
-        fileName: msg['name'].toString(),
+        transferId: transferId,
+        expectedSha256: (msg['sha256'] ?? '').toString(),
+        fileName: fileName,
+        mimeType: msg['mime']?.toString(),
       );
-      setState(() {
-        _recentTransfers.insert(0, {
-          'name': msg['name'].toString(),
-          'status': 'Received',
-          'detail': file.path,
+      if (mounted) {
+        setState(() {
+          final idx =
+              _recentTransfers.indexWhere((t) => t['id'] == transferId);
+          final entry = {
+            'id': transferId,
+            'name': fileName,
+            'status': 'Received',
+            'detail': file.path,
+          };
+          if (idx >= 0) {
+            _recentTransfers[idx] = entry;
+          } else {
+            _recentTransfers.insert(0, entry);
+          }
         });
-      });
-      _addActivity('File Received', '${msg['name']} saved to ${file.path}');
+      }
+      _addActivity('File Received', '$fileName saved to ${file.path}');
+      _showSnack('Received $fileName');
     } catch (e) {
+      _handledTransferIds.remove(transferId);
+      if (mounted) {
+        setState(() {
+          final idx =
+              _recentTransfers.indexWhere((t) => t['id'] == transferId);
+          final entry = {
+            'id': transferId,
+            'name': fileName,
+            'status': 'Failed',
+            'detail': e.toString(),
+          };
+          if (idx >= 0) {
+            _recentTransfers[idx] = entry;
+          } else {
+            _recentTransfers.insert(0, entry);
+          }
+        });
+      }
       _addActivity('File Transfer Failed', e.toString());
+      _showSnack('Failed to receive $fileName');
     }
   }
 
@@ -1439,6 +1506,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
               Map<String, dynamic>.from(jsonDecode(qRes.body)['quota'] ?? {}));
         }
       }
+      await _syncPendingTransfers();
     } catch (_) {}
   }
 

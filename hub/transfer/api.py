@@ -40,10 +40,14 @@ async def start_transfer(
     total_chunks = max(1, math.ceil(payload.size / chunk_size))
     expires_at = utcnow() + timedelta(hours=settings.TRANSFER_EXPIRE_HOURS)
 
+    from_device_val = (payload.from_device or "").strip()
+    if from_device_val.lower() in ("", "windows", "android", "pc", "phone", "mobile", "laptop", "desktop", "self"):
+        from_device_val = current_device.id
+
     record = TransferRecord(
         transfer_id=transfer_id,
         user_id=current_device.user_id,
-        from_device_id=payload.from_device,
+        from_device_id=from_device_val,
         to_device_id=payload.to_device,
         file_name=payload.name,
         file_size=payload.size,
@@ -95,13 +99,23 @@ async def upload_chunk(
         if not verified:
             raise HTTPException(status_code=400, detail=msg)
 
-        # Notify recipient device via WebSocket if online
-        target_device = await registry.resolve_target(
-            user_id=record.user_id,
-            sender_device_id=record.from_device_id,
-            target=record.to_device_id
-        )
-        if target_device:
+        # Notify matching online recipient device(s) via WebSocket
+        user_devices = await registry.get_user_devices(record.user_id)
+        recipients = [
+            dev for dev in user_devices
+            if dev.device_id != record.from_device_id
+            and transfer_store._matches_target(record.to_device_id, dev.device_id, dev.platform)
+        ]
+        if not recipients:
+            target_device = await registry.resolve_target(
+                user_id=record.user_id,
+                sender_device_id=record.from_device_id,
+                target=record.to_device_id
+            )
+            if target_device and target_device.device_id != record.from_device_id:
+                recipients = [target_device]
+
+        for target_device in recipients:
             try:
                 await target_device.websocket.send_json({
                     "type": "file_ready",
@@ -122,6 +136,30 @@ async def upload_chunk(
         "received_chunks": sorted(record.received_chunks),
         "is_complete": record.status == "ready"
     }
+
+@router.get("/pending")
+async def list_pending_transfers(
+    current_device: Device = Depends(get_current_device)
+):
+    items = transfer_store.list_pending_for_device(
+        current_device.user_id,
+        current_device.id,
+        platform=current_device.platform,
+    )
+    return {
+        "transfers": [
+            {
+                "transfer_id": t.transfer_id,
+                "name": t.file_name,
+                "size": t.file_size,
+                "sha256": t.sha256,
+                "mime": t.mime,
+                "from_device": t.from_device_id,
+            }
+            for t in items
+        ]
+    }
+
 
 @router.get("/{transfer_id}/status", response_model=TransferStatusResponse)
 async def get_transfer_status(

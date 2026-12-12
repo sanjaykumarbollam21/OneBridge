@@ -39,11 +39,39 @@ class TransferStore:
             rec.status = "expired"
         return rec
 
-    def list_pending_for_device(self, user_id: str, device_id: str) -> list[TransferRecord]:
+    @staticmethod
+    def _matches_target(to_device: str, device_id: str, platform: str | None) -> bool:
+        target = (to_device or "").strip()
+        if not target:
+            return False
+        if target == device_id:
+            return True
+        if not platform:
+            return False
+        plat_norm = platform.strip().lower()
+        target_norm = target.lower()
+        aliases = {
+            "pc": "windows",
+            "laptop": "windows",
+            "desktop": "windows",
+            "windows": "windows",
+            "phone": "android",
+            "mobile": "android",
+            "android": "android",
+        }
+        return aliases.get(target_norm) == plat_norm
+
+    def list_pending_for_device(
+        self,
+        user_id: str,
+        device_id: str,
+        platform: str | None = None,
+    ) -> list[TransferRecord]:
         return [
             r for r in self._records.values()
             if r.user_id == user_id
-            and (r.to_device_id == device_id or r.to_device_id.lower() in ("windows", "android"))
+            and r.from_device_id != device_id
+            and self._matches_target(r.to_device_id, device_id, platform)
             and r.status == "ready"
             and not r.is_expired()
         ]

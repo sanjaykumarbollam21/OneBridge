@@ -538,6 +538,12 @@ function handleWsMessage(raw) {
       if (url) shell.openExternal(url);
     } else if (type === "file_ready") {
       handleIncomingFileReady(msg);
+    } else if (type === "file_ack") {
+      const idx = appState.transfers.findIndex(t => t.id === msg.transfer_id);
+      if (idx >= 0) {
+        appState.transfers[idx] = { ...appState.transfers[idx], status: "delivered" };
+        pushStateToRenderer();
+      }
     } else if (type === "wake_win") {
       if (voiceClient) voiceClient.startSession("wake_word");
     }

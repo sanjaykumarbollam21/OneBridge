@@ -5,17 +5,27 @@ library;
 import 'dart:io';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 class MobileTransferClient {
+  static const String defaultDownloadDirectory =
+      '/storage/emulated/0/Download/OneBridge';
+  static const MethodChannel _nativeChannel =
+      MethodChannel('com.onebridge.assistant/native');
+
   final String hubBaseUrl;
   final String deviceToken;
   final String downloadDirectory;
+  final Future<String> Function(String fileName, String mime, Uint8List bytes)?
+      nativeSaveOverride;
 
   MobileTransferClient({
     required this.hubBaseUrl,
     required this.deviceToken,
-    this.downloadDirectory = "/storage/emulated/0/Download/OneBridge",
+    this.downloadDirectory = defaultDownloadDirectory,
+    this.nativeSaveOverride,
   });
 
   String _deriveMime(String fileName) {
@@ -97,11 +107,12 @@ class MobileTransferClient {
     return transferId;
   }
 
-  /// Downloads and verifies a file from Beru Hub
+  /// Downloads and verifies a file from OneBridge Hub.
   Future<File> downloadAndVerifyFile({
     required String transferId,
     required String expectedSha256,
     required String fileName,
+    String? mimeType,
   }) async {
     final downloadUrl = Uri.parse("$hubBaseUrl/transfer/$transferId/download");
     final res = await http.get(
@@ -121,14 +132,34 @@ class MobileTransferClient {
       throw Exception("Integrity check failed: SHA-256 mismatch!");
     }
 
-    // Save to Beru downloads directory
-    final dir = Directory(downloadDirectory);
-    if (!dir.existsSync()) {
-      dir.createSync(recursive: true);
-    }
+    final resolvedMime = mimeType ?? _deriveMime(fileName);
+    File destFile;
 
-    final destFile = File("${dir.path}/$fileName");
-    await destFile.writeAsBytes(downloadedBytes);
+    if (nativeSaveOverride != null) {
+      final savedPath =
+          await nativeSaveOverride!(fileName, resolvedMime, downloadedBytes);
+      destFile = File(savedPath);
+    } else if (!kIsWeb &&
+        Platform.isAndroid &&
+        downloadDirectory == defaultDownloadDirectory) {
+      final savedPath =
+          await _nativeChannel.invokeMethod<String>('saveDownloadedFile', {
+        'file_name': fileName,
+        'mime': resolvedMime,
+        'bytes': downloadedBytes,
+      });
+      if (savedPath == null || savedPath.isEmpty) {
+        throw Exception("Could not save downloaded file on Android");
+      }
+      destFile = File(savedPath);
+    } else {
+      final dir = Directory(downloadDirectory);
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
+      destFile = File("${dir.path}/$fileName");
+      await destFile.writeAsBytes(downloadedBytes);
+    }
 
     // Send delivery acknowledgement
     final ackUrl = Uri.parse("$hubBaseUrl/transfer/$transferId/ack");

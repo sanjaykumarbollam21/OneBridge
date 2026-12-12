@@ -3,11 +3,14 @@ package com.onebridge.assistant
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -267,9 +270,68 @@ class MainActivity : FlutterActivity() {
                         val bytes = call.argument<ByteArray>("chunk") ?: ByteArray(0)
                         result.success(audioEngine?.playPcmChunk(bytes) ?: false)
                     }
+                    "saveDownloadedFile" -> {
+                        val fileName = call.argument<String>("file_name") ?: "onebridge_file"
+                        val mime = call.argument<String>("mime") ?: "application/octet-stream"
+                        val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                        try {
+                            result.success(saveDownloadedFileToDownloads(fileName, mime, bytes))
+                        } catch (t: Throwable) {
+                            result.error("SAVE_FAILED", t.message ?: "Could not save file", null)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun saveDownloadedFileToDownloads(
+        rawName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): String {
+        val baseName = File(rawName).name
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .ifBlank { "onebridge_file_${System.currentTimeMillis()}" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val resolver = contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, baseName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/OneBridge")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    try {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        } ?: throw IllegalStateException("Could not open MediaStore output stream")
+                        values.clear()
+                        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                        return "${Environment.DIRECTORY_DOWNLOADS}/OneBridge/$baseName"
+                    } catch (e: Throwable) {
+                        resolver.delete(uri, null, null)
+                        throw e
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall back to app-owned Downloads directory if MediaStore rejects entry
+            }
+        }
+
+        val rootDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+        val targetDir = File(rootDir, "OneBridge").apply { mkdirs() }
+        val destFile = File(targetDir, baseName)
+        FileOutputStream(destFile).use { out ->
+            out.write(bytes)
+            out.flush()
+        }
+        return destFile.absolutePath
     }
 
     private fun getPermissionStatusMap(): Map<String, Boolean> {

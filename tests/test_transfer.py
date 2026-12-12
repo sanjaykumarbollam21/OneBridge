@@ -245,3 +245,44 @@ def test_offline_target_reconnect_and_expiry_sweeper(client):
     swept = transfer_store.sweep_expired()
     assert swept >= 1
     assert not os.path.exists(transfer_store._get_transfer_dir(t_id))
+
+
+def test_platform_targeted_transfer_pending_and_no_sender_echo(client):
+    phone, pc = register_devices(client)
+    payload = b"PK\x03\x04apk-bytes-test"
+    h = hashlib.sha256(payload).hexdigest()
+
+    res_start = client.post(
+        "/transfer/start",
+        headers={"Authorization": f"Bearer {pc['token']}"},
+        json={
+            "from_device": "windows",
+            "to_device": "android",
+            "name": "app-debug.apk",
+            "size": len(payload),
+            "sha256": h,
+        },
+    )
+    assert res_start.status_code == 200
+    t_id = res_start.json()["transfer_id"]
+    u_token = res_start.json()["upload_token"]
+
+    res_put = client.put(
+        f"/transfer/{t_id}/chunk/0",
+        headers={"X-Upload-Token": u_token},
+        content=payload,
+    )
+    assert res_put.status_code == 200
+
+    # Sender (PC) must NEVER receive its own Android-targeted upload via /pending
+    pc_pending = client.get("/transfer/pending", headers={"Authorization": f"Bearer {pc['token']}"})
+    assert pc_pending.status_code == 200
+    assert pc_pending.json()["transfers"] == []
+
+    # Target (Phone) sees the pending transfer
+    phone_pending = client.get("/transfer/pending", headers={"Authorization": f"Bearer {phone['token']}"})
+    assert phone_pending.status_code == 200
+    items = phone_pending.json()["transfers"]
+    assert len(items) == 1
+    assert items[0]["transfer_id"] == t_id
+    assert items[0]["name"] == "app-debug.apk"
