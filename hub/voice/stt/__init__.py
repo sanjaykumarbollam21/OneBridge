@@ -11,7 +11,10 @@ from hub.voice.stt.base import (
     normalize_language_hint,
 )
 from hub.voice.stt.groq_stt import GroqSTTProvider
-from hub.voice.stt.local_whisper import LocalWhisperSTTProvider
+from hub.voice.stt.local_whisper import (
+    SUPPORTED_LOCAL_WHISPER_MODELS,
+    LocalWhisperSTTProvider,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +97,7 @@ class STTOrchestrator:
 stt_orchestrator = STTOrchestrator()
 
 __all__ = [
+    "SUPPORTED_LOCAL_WHISPER_MODELS",
     "SUPPORTED_STT_LANGUAGES",
     "AssemblyAISTTProvider",
     "GroqSTTProvider",

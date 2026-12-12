@@ -8,6 +8,7 @@ import pytest
 from hub.config import settings
 from hub.voice.session import strip_wake_phrase
 from hub.voice.stt import (
+    SUPPORTED_LOCAL_WHISPER_MODELS,
     AssemblyAISTTProvider,
     GroqSTTProvider,
     LocalWhisperSTTProvider,
@@ -173,11 +174,21 @@ async def test_local_whisper_model_presets_and_language_forwarding():
     assert calls[-1]["language"] is None
     assert "Hey OneBridge" in calls[-1]["initial_prompt"]
 
+    assert SUPPORTED_LOCAL_WHISPER_MODELS == ("large-v3-turbo", "large-v3", "medium")
     quality = LocalWhisperSTTProvider(model_size="quality")
     assert quality.model_size == "large-v3"
     quality._model = FakeModel()
     await quality.transcribe(b"\x00" * 3200, language="te")
     assert calls[-1]["language"] == "te"
+
+    med = LocalWhisperSTTProvider(model_size="medium")
+    assert med.model_size == "medium"
+    med._model = FakeModel()
+    await med.transcribe(b"\x00" * 3200, language="hi")
+    assert calls[-1]["language"] == "hi"
+
+    unknown_fallback = LocalWhisperSTTProvider(model_size="tiny-unsupported")
+    assert unknown_fallback.model_size == "large-v3-turbo"
 
 
 @pytest.mark.asyncio

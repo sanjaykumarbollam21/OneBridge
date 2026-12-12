@@ -12,6 +12,8 @@ from hub.voice.stt.base import (
 
 logger = logging.getLogger(__name__)
 
+SUPPORTED_LOCAL_WHISPER_MODELS: tuple[str, ...] = ("large-v3-turbo", "large-v3", "medium")
+
 _MODEL_PRESETS = {
     "turbo": "large-v3-turbo",
     "fast": "large-v3-turbo",
@@ -19,12 +21,22 @@ _MODEL_PRESETS = {
     "quality": "large-v3",
     "accurate": "large-v3",
     "large-v3": "large-v3",
+    "medium": "medium",
+    "balanced": "medium",
+    "light": "medium",
 }
 
 
 def resolve_local_whisper_model(model_size: str | None) -> str:
     raw = (model_size or settings.LOCAL_WHISPER_MODEL or "large-v3-turbo").strip()
-    return _MODEL_PRESETS.get(raw.lower(), raw)
+    mapped = _MODEL_PRESETS.get(raw.lower())
+    if mapped in SUPPORTED_LOCAL_WHISPER_MODELS:
+        return mapped
+    logger.warning(
+        "Unsupported local Whisper model '%s'; defaulting to large-v3-turbo.",
+        raw,
+    )
+    return "large-v3-turbo"
 
 
 class LocalWhisperSTTProvider(STTProvider):
