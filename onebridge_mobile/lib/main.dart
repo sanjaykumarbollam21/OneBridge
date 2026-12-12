@@ -16,6 +16,7 @@ import 'package:onebridge_mobile/files/transfer_client.dart';
 import 'package:onebridge_mobile/handover/handover_client.dart';
 import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/screens/onboarding_screen.dart';
+import 'package:onebridge_mobile/screens/voice_mode_screen.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
 import 'package:onebridge_mobile/settings/app_permissions_screen.dart';
 import 'package:onebridge_mobile/settings/personalization_screen.dart';
@@ -24,7 +25,6 @@ import 'package:onebridge_mobile/voice/audio_capture.dart';
 import 'package:onebridge_mobile/voice/tts_player.dart';
 import 'package:onebridge_mobile/voice/voice_client.dart';
 import 'package:onebridge_mobile/voice/wake_word_service.dart';
-import 'package:onebridge_mobile/widgets/acoustic_stage.dart';
 import 'package:onebridge_mobile/widgets/onebridge_floating_nav_bar.dart';
 import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
 import 'package:onebridge_mobile/widgets/onebridge_orb.dart';
@@ -203,6 +203,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
   String _liveTranscript = '';
   String _assistantReply = '';
   PendingConfirmationItem? _pendingConfirm;
+  final ValueNotifier<VoiceModeViewState> _voiceModeNotifier =
+      ValueNotifier<VoiceModeViewState>(const VoiceModeViewState());
+  bool _voiceModeOpen = false;
+  bool _disposing = false;
   final List<Map<String, String>> _recentActivity = [];
   final AudioCapture _audioCapture = AudioCapture();
   final TTSPlayer _ttsPlayer = TTSPlayer();
@@ -261,11 +265,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   @override
   void dispose() {
+    _disposing = true;
     _shouldReconnect = false;
     _reconnectTimer?.cancel();
     _commandTimeoutTimer?.cancel();
     _channel?.sink.close();
-    _voiceClient?.cancelSession();
+    if (_voiceClient != null) {
+      _voiceClient!.onStateChange = null;
+      _voiceClient!.onTranscript = null;
+      _voiceClient!.onReply = null;
+      _voiceClient!.cancelSession();
+    }
+    _voiceModeNotifier.dispose();
     _audioCapture.dispose();
     _nativeBridge.dispose();
     _commandController.dispose();
@@ -296,6 +307,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
         _orbState =
             _deviceToken.isEmpty ? BeruOrbState.disabled : BeruOrbState.idle;
       });
+      _syncVoiceMode();
 
       if (_deviceToken.isNotEmpty && _hubUrl.isNotEmpty) {
         _shouldReconnect = true;
@@ -609,12 +621,17 @@ class _BeruHomePageState extends State<BeruHomePage> {
               prompt: (msg['prompt'] ?? 'Confirm action?').toString(),
             );
           });
+          _syncVoiceMode();
           break;
         case 'clarify':
           setState(() {
             _orbState = BeruOrbState.idle;
             _assistantReply = (msg['question'] ?? '').toString();
           });
+          _syncVoiceMode();
+          break;
+        case 'wake_grant':
+          _openVoiceMode(startListening: true);
           break;
         case 'command_status':
           final cmdId = msg['command_id']?.toString();
@@ -647,9 +664,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   status == 'ok' ? BeruOrbState.executing : BeruOrbState.error;
               _assistantReply = replyText;
             });
+            _syncVoiceMode();
             _addActivity('Command', _assistantReply);
             Timer(const Duration(seconds: 2), () {
-              if (mounted) setState(() => _orbState = BeruOrbState.idle);
+              if (mounted) {
+                setState(() => _orbState = BeruOrbState.idle);
+                _syncVoiceMode();
+              }
             });
           }
           break;
@@ -873,8 +894,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   void _handleNativeEvent(Map<String, dynamic> event) {
     final evtType = event['event_type']?.toString();
-    if (evtType == 'tap_to_talk') {
-      _toggleVoiceOrb();
+    if (evtType == 'tap_to_talk' || evtType == 'wake_word') {
+      _openVoiceMode(startListening: true);
       return;
     }
     if (evtType == 'open_tab') {
@@ -906,6 +927,79 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   // --- Voice & Command Actions ---
 
+  void _syncVoiceMode() {
+    if (_disposing) return;
+    _voiceModeNotifier.value = VoiceModeViewState(
+      orbState: _orbState,
+      liveTranscript: _liveTranscript,
+      assistantReply: _assistantReply,
+      connectionStatus: _connectionStatus,
+      languageLabel: _speechLanguageLabel(_speechLanguage),
+      pendingConfirm: _pendingConfirm,
+    );
+  }
+
+  void _handleVoiceModeClosed() {
+    _voiceModeOpen = false;
+    if (_disposing) return;
+    if (_voiceClient != null && _voiceClient!.inSession) {
+      _wakeWordService.endPushToTalk();
+      _voiceClient!.onStateChange = null;
+      _voiceClient!.cancelSession();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_disposing) {
+          setState(() => _orbState = BeruOrbState.idle);
+          _syncVoiceMode();
+        }
+      });
+    }
+  }
+
+  Future<void> _openVoiceMode({bool startListening = true}) async {
+    if (_deviceToken.isEmpty || _hubUrl.isEmpty) {
+      _showSnack('Connect and pair with Hub first.');
+      return;
+    }
+    _syncVoiceMode();
+    if (!_voiceModeOpen) {
+      _voiceModeOpen = true;
+      Navigator.of(context)
+          .push(
+            PageRouteBuilder<void>(
+              fullscreenDialog: true,
+              transitionDuration: const Duration(milliseconds: 260),
+              reverseTransitionDuration: const Duration(milliseconds: 220),
+              pageBuilder: (_, __, ___) => VoiceModeScreen(
+                stateListenable: _voiceModeNotifier,
+                onOrbTap: _toggleVoiceOrb,
+                onSuggestionTap: (phrase) => _submitTextCommand(phrase),
+                onConfirmPending: _confirmPending,
+                onCancelPending: _cancelPending,
+                onDismiss: _handleVoiceModeClosed,
+              ),
+              transitionsBuilder: (_, animation, __, child) {
+                final curved = CurvedAnimation(
+                    parent: animation, curve: Curves.easeOutCubic);
+                return FadeTransition(
+                  opacity: curved,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.0, 0.08),
+                      end: Offset.zero,
+                    ).animate(curved),
+                    child: child,
+                  ),
+                );
+              },
+            ),
+          )
+          .whenComplete(_handleVoiceModeClosed);
+    }
+    if (startListening && (_voiceClient == null || !_voiceClient!.inSession)) {
+      await _toggleVoiceOrb();
+    }
+  }
+
   Future<void> _toggleVoiceOrb() async {
     if (_deviceToken.isEmpty || _hubUrl.isEmpty) {
       _showSnack('Connect and pair with Hub first.');
@@ -916,6 +1010,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _wakeWordService.endPushToTalk();
       _voiceClient!.endSession();
       setState(() => _orbState = BeruOrbState.transcribing);
+      _syncVoiceMode();
       return;
     }
 
@@ -927,6 +1022,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           _assistantReply =
               'Microphone permission is required for voice commands.';
         });
+        _syncVoiceMode();
         _showSnack('Grant Microphone permission to record voice.');
       }
       return;
@@ -959,6 +1055,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
             _orbState = BeruOrbState.idle;
           }
         });
+        _syncVoiceMode();
       }
       ..onTranscript = (text, isFinal) {
         if (!mounted) return;
@@ -966,10 +1063,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
           _liveTranscript = text;
           if (isFinal) _addActivity('You said', text);
         });
+        _syncVoiceMode();
       }
       ..onReply = (text, _, __) {
         if (!mounted) return;
         setState(() => _assistantReply = text);
+        _syncVoiceMode();
         _addActivity('OneBridge', text);
       };
 
@@ -977,6 +1076,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _orbState = BeruOrbState.listening;
       _liveTranscript = '';
     });
+    _syncVoiceMode();
     await _voiceClient!.startVoiceSession(
       mode: 'push_to_talk',
       tts: 'client',
@@ -1069,12 +1169,17 @@ class _BeruHomePageState extends State<BeruHomePage> {
     );
   }
 
-  Future<void> _submitTextCommand() async {
-    final text = _commandController.text.trim();
+  Future<void> _submitTextCommand([String? overrideText]) async {
+    final text = (overrideText ?? _commandController.text).trim();
     if (text.isEmpty || _deviceToken.isEmpty) return;
-    _commandController.clear();
+    if (overrideText == null) {
+      _commandController.clear();
+    } else {
+      setState(() => _liveTranscript = text);
+    }
     _addActivity('You', text);
     setState(() => _orbState = BeruOrbState.thinking);
+    _syncVoiceMode();
 
     if (_channel != null && _connectionStatus == 'connected') {
       _channel!.sink.add(jsonEncode({'type': 'text_command', 'text': text}));
@@ -1108,11 +1213,13 @@ class _BeruHomePageState extends State<BeruHomePage> {
               prompt: (data['prompt'] ?? '').toString(),
             );
           });
+          _syncVoiceMode();
         } else if (st == 'clarify') {
           setState(() {
             _orbState = BeruOrbState.idle;
             _assistantReply = (data['question'] ?? '').toString();
           });
+          _syncVoiceMode();
         } else {
           setState(() {
             _orbState =
@@ -1121,6 +1228,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ? 'Action completed'
                 : (data['error'] ?? 'Could not execute').toString();
           });
+          _syncVoiceMode();
         }
       }
     } catch (e) {
@@ -1128,6 +1236,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
         _orbState = BeruOrbState.error;
         _assistantReply = 'Hub unreachable: $e';
       });
+      _syncVoiceMode();
     }
   }
 
@@ -1138,6 +1247,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _pendingConfirm = null;
       _orbState = BeruOrbState.executing;
     });
+    _syncVoiceMode();
     if (_channel != null && _connectionStatus == 'connected') {
       _channel!.sink.add(jsonEncode(
           {'type': 'confirm', 'confirmation_id': item.confirmationId}));
@@ -1162,6 +1272,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _assistantReply =
           item.skill == 'send_sms' ? 'SMS cancelled.' : 'Cancelled.';
     });
+    _syncVoiceMode();
     if (_channel != null && _connectionStatus == 'connected') {
       _channel!.sink.add(jsonEncode(
           {'type': 'cancel', 'confirmation_id': item.confirmationId}));
@@ -1518,10 +1629,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           currentIndex: _tabIndex,
           onTap: (i) => setState(() => _tabIndex = i),
           centerOrbListening: _orbState == BeruOrbState.listening,
-          onCenterOrbTap: () {
-            if (_tabIndex != 0) setState(() => _tabIndex = 0);
-            _toggleVoiceOrb();
-          },
+          onCenterOrbTap: () => _openVoiceMode(startListening: true),
           items: const [
             BeruNavItem(label: 'Home', icon: Icons.home_outlined),
             BeruNavItem(label: 'Files', icon: Icons.folder_outlined),
@@ -1607,75 +1715,78 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            Center(
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: palette.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: palette.accent.withValues(alpha: 0.45),
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => _openVoiceMode(startListening: true),
+              onLongPress: () => _openVoiceMode(startListening: true),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      BeruOrb(
+                        state: _orbState,
+                        size: 72,
+                        liveText: _liveTranscript,
+                        responseText: _assistantReply,
+                        onTap: () => _openVoiceMode(startListening: true),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: palette.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  isListening
+                                      ? 'Voice active'
+                                      : 'OneBridge Voice',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              isListening ? "I'm listening..." : 'Tap to talk',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Say "Hey OneBridge" or open full Voice Mode',
+                              style: TextStyle(
+                                color: palette.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.open_in_full_rounded,
+                        size: 18,
+                        color: palette.textSecondary,
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: palette.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isListening ? 'Microphone active' : 'Microphone ready',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: palette.isDark
-                            ? palette.textPrimary
-                            : const Color(0xFF784820),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Center(
-              child: AcousticStage(
-                state: _orbState,
-                child: BeruOrb(
-                  state: _orbState,
-                  size: 148,
-                  liveText: _liveTranscript,
-                  responseText: _assistantReply,
-                  onTap: _toggleVoiceOrb,
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Center(
-              child: Text(
-                isListening
-                    ? "I'm listening"
-                    : (_orbState == BeruOrbState.thinking
-                        ? _strings.voiceThinking
-                        : 'How can I help?'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Center(
-              child: Text(
-                isListening
-                    ? 'Ask across your devices'
-                    : 'Tap the orb or say "Hey OneBridge"',
-                style: TextStyle(color: palette.textSecondary, fontSize: 12),
               ),
             ),
             if (_liveTranscript.isNotEmpty || _assistantReply.isNotEmpty) ...[

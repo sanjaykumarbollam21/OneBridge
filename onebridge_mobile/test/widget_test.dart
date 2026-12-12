@@ -7,6 +7,7 @@ import 'package:onebridge_mobile/files/send_files_screen.dart';
 import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/main.dart';
 import 'package:onebridge_mobile/screens/onboarding_screen.dart';
+import 'package:onebridge_mobile/screens/voice_mode_screen.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
 import 'package:onebridge_mobile/settings/app_permissions_screen.dart';
 import 'package:onebridge_mobile/settings/personalization_screen.dart';
@@ -503,5 +504,136 @@ void main() {
     await tester.tap(find.byType(BeruOrb));
     await tester.pump();
     expect(taps, 1);
+  });
+
+  testWidgets(
+      'VoiceModeScreen renders all voice states, suggestions, and dismisses cleanly',
+      (WidgetTester tester) async {
+    final notifier = ValueNotifier<VoiceModeViewState>(
+      const VoiceModeViewState(
+        orbState: BeruOrbState.idle,
+        connectionStatus: 'connected',
+      ),
+    );
+    String? tappedSuggestion;
+    int dismissedCount = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.light(),
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    ctx,
+                    MaterialPageRoute<void>(
+                      builder: (_) => VoiceModeScreen(
+                        stateListenable: notifier,
+                        onOrbTap: () {},
+                        onSuggestionTap: (s) => tappedSuggestion = s,
+                        onConfirmPending: () {},
+                        onCancelPending: () {},
+                        onDismiss: () => dismissedCount += 1,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open Voice'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Voice'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Idle'), findsOneWidget);
+    expect(find.text('How can I help?'), findsOneWidget);
+    expect(find.text('Lock PC'), findsOneWidget);
+    expect(find.text('Read notifications'), findsOneWidget);
+    expect(find.text('Set volume to 50'), findsOneWidget);
+
+    notifier.value = notifier.value.copyWith(
+      orbState: BeruOrbState.listening,
+      liveTranscript: 'Lock my PC',
+    );
+    await tester.pump();
+    expect(find.text('Listening'), findsOneWidget);
+    expect(find.text('Listening...'), findsOneWidget);
+    expect(find.text('"Lock my PC"'), findsOneWidget);
+
+    notifier.value = notifier.value.copyWith(orbState: BeruOrbState.thinking);
+    await tester.pump();
+    expect(find.text('Thinking'), findsOneWidget);
+
+    notifier.value = notifier.value.copyWith(
+      orbState: BeruOrbState.speaking,
+      assistantReply: 'Locked Windows PC.',
+    );
+    await tester.pump();
+    expect(find.text('Speaking'), findsOneWidget);
+    expect(find.text('Locked Windows PC.'), findsOneWidget);
+
+    notifier.value = notifier.value.copyWith(orbState: BeruOrbState.executing);
+    await tester.pump();
+    expect(find.text('Success'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+
+    notifier.value = notifier.value.copyWith(orbState: BeruOrbState.error);
+    await tester.pump();
+    expect(find.text('Error'), findsOneWidget);
+
+    await tester.tap(find.text('Lock PC'));
+    await tester.pump();
+    expect(tappedSuggestion, 'Lock PC');
+
+    await tester.tap(find.byTooltip('Close Voice Mode'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(dismissedCount, 1);
+    expect(find.text('Open Voice'), findsOneWidget);
+    notifier.dispose();
+  });
+
+  testWidgets(
+      'Home Continuity Dashboard and Center Mic open VoiceModeScreen without changing tab',
+      (WidgetTester tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'hub_url': 'http://127.0.0.1:8000',
+      'device_token': 'tok-test-123',
+      'device_id': 'dev-test-1',
+    });
+
+    await tester.pumpWidget(const BeruApp());
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    // Home shows Continuity Dashboard + secondary Tap to talk card
+    expect(find.text('OneBridge continuity'), findsOneWidget);
+    expect(find.text('Tap to talk'), findsOneWidget);
+    expect(find.text('Continue across devices'), findsOneWidget);
+
+    // Switch to Devices tab (index 2)
+    await tester.tap(find.text('Devices'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Pair a new device'), findsOneWidget);
+
+    // Tap Center Mic button -> opens full-screen VoiceModeScreen
+    await tester.tap(find.bySemanticsLabel('Activate OneBridge voice assistant'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(VoiceModeScreen), findsOneWidget);
+
+    // Dismiss VoiceModeScreen -> remains on Devices tab (not switched to Home)
+    await tester.tap(find.byTooltip('Close Voice Mode'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(VoiceModeScreen), findsNothing);
+    expect(find.text('Pair a new device'), findsOneWidget);
   });
 }
