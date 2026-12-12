@@ -4,6 +4,7 @@ import 'package:onebridge_mobile/theme/onebridge_theme.dart';
 import 'package:onebridge_mobile/widgets/acoustic_stage.dart';
 import 'package:onebridge_mobile/widgets/confirmation_card.dart';
 import 'package:onebridge_mobile/widgets/onebridge_orb.dart';
+import 'package:onebridge_mobile/widgets/particle_sphere_orb.dart';
 
 class VoiceModeViewState {
   final BeruOrbState orbState;
@@ -349,18 +350,34 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                                 ),
                               ),
                               const SizedBox(height: 14),
-                              AcousticStage(
-                                width: 320,
-                                height: 228,
-                                state: view.orbState,
-                                child: BeruOrb(
+                              if (palette.isDark)
+                                SizedBox(
+                                  height: 228,
+                                  child: Center(
+                                    child: ParticleSphereOrb(
+                                      key: const ValueKey(
+                                          'voice_mode_particle_orb'),
+                                      state: view.orbState,
+                                      size: 210,
+                                      liveText: view.liveTranscript,
+                                      responseText: view.assistantReply,
+                                      onTap: widget.onOrbTap,
+                                    ),
+                                  ),
+                                )
+                              else
+                                AcousticStage(
+                                  width: 320,
+                                  height: 228,
                                   state: view.orbState,
-                                  size: 162,
-                                  liveText: view.liveTranscript,
-                                  responseText: view.assistantReply,
-                                  onTap: widget.onOrbTap,
+                                  child: BeruOrb(
+                                    state: view.orbState,
+                                    size: 162,
+                                    liveText: view.liveTranscript,
+                                    responseText: view.assistantReply,
+                                    onTap: widget.onOrbTap,
+                                  ),
                                 ),
-                              ),
                               const SizedBox(height: 8),
                               Text(
                                 _stateHeadline(view.orbState),

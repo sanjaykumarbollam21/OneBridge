@@ -20,6 +20,7 @@ import 'package:onebridge_mobile/widgets/acoustic_stage.dart';
 import 'package:onebridge_mobile/widgets/onebridge_floating_nav_bar.dart';
 import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
 import 'package:onebridge_mobile/widgets/onebridge_orb.dart';
+import 'package:onebridge_mobile/widgets/particle_sphere_orb.dart';
 import 'package:onebridge_mobile/widgets/confirmation_card.dart';
 import 'package:onebridge_mobile/widgets/onebridge_brand.dart';
 import 'package:onebridge_mobile/widgets/pair_device_sheet.dart';
@@ -964,5 +965,78 @@ void main() {
     );
     expect(restoredSendInkWell.onTap, isNotNull);
     expect(restoredBrowseInkWell.onTap, isNotNull);
+  });
+
+  testWidgets(
+      'VoiceModeScreen uses static-until-listening-or-thinking ParticleSphereOrb in dark mode only',
+      (WidgetTester tester) async {
+    final notifier = ValueNotifier<VoiceModeViewState>(
+      const VoiceModeViewState(orbState: BeruOrbState.idle),
+    );
+    addTearDown(notifier.dispose);
+
+    // Home in dark mode must still keep BeruOrb + AcousticStage
+    FlutterSecureStorage.setMockInitialValues({
+      'hub_url': 'http://127.0.0.1:8000',
+      'device_token': 'tok-dark-orb',
+      'device_id': 'dev-dark-orb',
+    });
+    final connNotifier = ValueNotifier<String>('connected');
+    addTearDown(connNotifier.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: BeruHomePage(connectionStatusNotifierForTest: connNotifier),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(BeruOrb), findsOneWidget);
+    expect(find.byType(ParticleSphereOrb), findsNothing);
+
+    // Dark-mode full-screen VoiceModeScreen renders ParticleSphereOrb instead of BeruOrb
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: VoiceModeScreen(
+          stateListenable: notifier,
+          onOrbTap: () {},
+          onSuggestionTap: (_) {},
+          onConfirmPending: () {},
+          onCancelPending: () {},
+          onDismiss: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('voice_mode_particle_orb')), findsOneWidget);
+    expect(find.byType(ParticleSphereOrb), findsOneWidget);
+    expect(find.byType(BeruOrb), findsNothing);
+
+    final orbState = tester.state<ParticleSphereOrbState>(
+      find.byType(ParticleSphereOrb),
+    );
+    // Static in idle
+    expect(orbState.isAnimatingRotation, isFalse);
+    final idleAngle = orbState.currentAngleRadians;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(orbState.currentAngleRadians, idleAngle);
+
+    // Rotates while listening
+    notifier.value = notifier.value.copyWith(orbState: BeruOrbState.listening);
+    await tester.pump();
+    expect(orbState.isAnimatingRotation, isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(orbState.currentAngleRadians, greaterThan(0.0));
+
+    // Rotates while thinking
+    notifier.value = notifier.value.copyWith(orbState: BeruOrbState.thinking);
+    await tester.pump();
+    expect(orbState.isAnimatingRotation, isTrue);
+
+    // Static again in speaking / normal states
+    notifier.value = notifier.value.copyWith(orbState: BeruOrbState.speaking);
+    await tester.pump();
+    expect(orbState.isAnimatingRotation, isFalse);
   });
 }
