@@ -546,12 +546,12 @@ function handleWsMessage(raw) {
       const idx = appState.transfers.findIndex(t => t.id === msg.transfer_id);
       if (idx >= 0) {
         const fileName = appState.transfers[idx].name || "File";
-        appState.transfers[idx] = { ...appState.transfers[idx], status: "delivered" };
-        addActivity("File Delivered", `${fileName} received on phone`);
+        appState.transfers[idx] = { ...appState.transfers[idx], direction: "sent", status: "delivered", detail: "Delivered to phone" };
+        addActivity("File Delivered", `${fileName} delivered to phone`);
         if (Notification.isSupported()) {
           new Notification({
             title: "File delivered",
-            body: `${fileName} received on your phone.`
+            body: `${fileName} delivered to your phone.`
           }).show();
         }
         pushStateToRenderer();
@@ -571,7 +571,7 @@ async function handleIncomingFileReady(msg) {
     const client = new DesktopTransferClient(appState.hubUrl, token);
     const dest = await client.downloadAndVerifyFile(msg.transfer_id, msg.sha256, msg.name);
     const savedName = path.basename(dest);
-    appState.transfers.unshift({ name: savedName, status: "verified", path: dest });
+    appState.transfers.unshift({ name: savedName, direction: "received", status: "received", detail: dest, path: dest });
     addActivity("File Received", `${savedName} saved to ${dest}`);
     if (Notification.isSupported()) {
       new Notification({
@@ -959,10 +959,29 @@ ipcMain.handle("onebridge:upload-file", async (event, { filePath, toDevice }) =>
   try {
     const client = new DesktopTransferClient(appState.hubUrl, token);
     const id = await client.uploadFile(filePath, toDevice || "android");
-    appState.transfers.unshift({ name: path.basename(filePath), status: "sent", id });
+    appState.transfers.unshift({ name: path.basename(filePath), direction: "sent", status: "sent", detail: "Sent to phone", id });
     addActivity("File Sent", path.basename(filePath));
     pushStateToRenderer();
     return { ok: true, transferId: id };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle("onebridge:open-transfer-location", async (_event, filePath) => {
+  const clean = String(filePath || "").trim();
+  if (!clean) return { ok: false, error: "Missing file path" };
+  try {
+    if (fs.existsSync(clean)) {
+      shell.showItemInFolder(clean);
+      return { ok: true };
+    }
+    const dir = path.dirname(clean);
+    if (dir && fs.existsSync(dir)) {
+      const err = await shell.openPath(dir);
+      return { ok: !err, error: err || null };
+    }
+    return { ok: false, error: "File location not found" };
   } catch (e) {
     return { ok: false, error: e.message };
   }

@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("onebridgeApi", {
   callAction: (action) => ipcRenderer.invoke("onebridge:call-action", action),
   chooseFile: () => ipcRenderer.invoke("onebridge:choose-file"),
   uploadFile: (filePath, toDevice) => ipcRenderer.invoke("onebridge:upload-file", { filePath, toDevice }),
+  openTransferLocation: (filePath) => ipcRenderer.invoke("onebridge:open-transfer-location", filePath),
   toggleVoice: () => ipcRenderer.invoke("onebridge:toggle-voice"),
   hideOverlay: () => ipcRenderer.invoke("onebridge:hide-overlay"),
   sendAudioChunk: (pcmArrayBuffer) => ipcRenderer.send("onebridge:audio-chunk", pcmArrayBuffer),

@@ -27,6 +27,12 @@ fs.writeFileSync(dupSeed, "seed");
 const uniqueDup = transferClient.resolveUniquePath("app-debug.apk");
 assert.strictEqual(path.basename(uniqueDup), "app-debug (1).apk");
 fs.unlinkSync(dupSeed);
+const preloadSrc = fs.readFileSync(path.join(__dirname, "..", "preload.js"), "utf8");
+const desktopMainSrc = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+const desktopIndexSrc = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8");
+assert.ok(preloadSrc.includes("openTransferLocation"));
+assert.ok(desktopMainSrc.includes("onebridge:open-transfer-location") && desktopMainSrc.includes("Delivered to phone"));
+assert.ok(desktopIndexSrc.includes("open-transfer-loc-btn") && desktopIndexSrc.includes("Open location"));
 console.log("PASS: DesktopTransferClient verified");
 
 // Test HandoverClient

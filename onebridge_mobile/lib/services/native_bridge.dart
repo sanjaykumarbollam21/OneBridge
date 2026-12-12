@@ -163,6 +163,19 @@ class BeruNativeBridgeService {
     }
   }
 
+  /// Opens the saved Downloads/OneBridge location on Android.
+  Future<bool> openDownloadLocation({String? filePath}) async {
+    if (!_useAndroid) return false;
+    try {
+      return (await _nativeChannel.invokeMethod<bool>('openDownloadLocation', {
+            if (filePath != null && filePath.isNotEmpty) 'file_path': filePath,
+          })) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> openUrl(String url) async {
     if (!_useAndroid) return true;
     try {

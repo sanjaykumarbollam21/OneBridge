@@ -893,15 +893,18 @@ void main() {
             {
               'id': 'tr-local-1',
               'name': 'report.pdf',
+              'direction': 'received',
               'status': 'Received',
               'detail': 'Download/OneBridge/report.pdf',
               'path': 'Download/OneBridge/report.pdf',
             },
             {
-              'id': 'tr-remote-only',
+              'id': 'tr-sent-1',
               'name': 'notes.txt',
-              'status': 'Sent',
-              'detail': 'To Windows PC',
+              'direction': 'sent',
+              'status': 'Delivered',
+              'detail': 'Delivered to PC',
+              'path': '/data/user/0/com.onebridge.assistant/cache/notes.txt',
             },
           ],
           onOpenTransferForTest: (t) => openedTransfer = t,
@@ -929,9 +932,15 @@ void main() {
     expect(find.text('Recent transfers'), findsOneWidget);
     expect(find.text('report.pdf'), findsOneWidget);
     expect(find.text('notes.txt'), findsOneWidget);
+    expect(find.text('Delivered to PC'), findsOneWidget);
+    expect(find.text('DELIVERED'), findsOneWidget);
 
-    // Recent file with local copy remains tappable while offline
-    await tester.tap(find.text('report.pdf'));
+    // Redirect button appears only for received files, not sent/delivered-to-PC files
+    expect(find.byKey(const ValueKey('open_location_tr-local-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('open_location_tr-sent-1')), findsNothing);
+
+    // Recent received file redirect button opens its location while offline
+    await tester.tap(find.byKey(const ValueKey('open_location_tr-local-1')));
     await tester.pump();
     expect(openedTransfer?['id'], 'tr-local-1');
 

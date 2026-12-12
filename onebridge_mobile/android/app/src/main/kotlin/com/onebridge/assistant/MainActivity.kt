@@ -298,6 +298,10 @@ class MainActivity : FlutterActivity() {
                         val filePath = call.argument<String>("file_path")
                         result.success(openDownloadedFile(fileName, filePath))
                     }
+                    "openDownloadLocation" -> {
+                        val filePath = call.argument<String>("file_path")
+                        result.success(openDownloadLocation(filePath))
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -481,6 +485,32 @@ class MainActivity : FlutterActivity() {
             }
         }
         return false
+    }
+
+    private fun openDownloadLocation(filePath: String?): Boolean {
+        if (!filePath.isNullOrBlank() && filePath.startsWith("/")) {
+            val parent = File(filePath).parentFile
+            if (parent != null && parent.exists()) {
+                try {
+                    val folderIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(folderIntent)
+                    return true
+                } catch (_: Throwable) {
+                    // Fall through to general Downloads attempt below.
+                }
+            }
+        }
+        return try {
+            val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(downloadsIntent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun showFileTransferNotification(title: String, body: String): Boolean {

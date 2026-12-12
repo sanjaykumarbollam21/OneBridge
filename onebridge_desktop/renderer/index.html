@@ -427,6 +427,7 @@
       send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
       devices: '<rect x="2" y="3" width="15" height="11" rx="2"/><rect x="16" y="8" width="6" height="12" rx="1.5"/>',
       files: '<path d="M14 2H6a2 2 0 0 0-2 2v16h14a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
       settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.2-1.7l2-1.5-2-3.5-2.5 1A7 7 0 0 0 14 5l-.3-3h-4L9.3 5A7 7 0 0 0 7 6.3l-2.5-1-2 3.5 2 1.5a7 7 0 0 0 0 3.4l-2 1.5 2 3.5 2.5-1A7 7 0 0 0 9.3 19l.4 3h4l.3-3a7 7 0 0 0 2.3-1.3l2.5 1 2-3.5-2-1.5A7 7 0 0 0 19 12Z"/>',
       shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>',
       mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/>',
@@ -852,16 +853,26 @@
         el.innerHTML = '<div style="color:var(--d-muted); font-size:13px;">No file transfers yet.</div>';
         return;
       }
-      el.innerHTML = items.map(t => `
+      el.innerHTML = items.map(t => {
+        const isReceived = (t.direction === "received" || t.status === "received" || t.status === "verified") && !!t.path;
+        return `
         <div class="desktop-list-row">
           <div class="desktop-list-icon">${svgIcon("files", 16)}</div>
-          <div style="flex:1;">
+          <div style="flex:1; min-width:0;">
             <b style="font-size:13px;">${escapeHtml(t.name)}</b>
-            <div style="font-size:11px; color:var(--d-muted);">${escapeHtml(t.path || t.status)}</div>
+            <div style="font-size:11px; color:var(--d-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(t.detail || t.path || t.status)}</div>
           </div>
           <span style="font-size:11px; font-weight:700; color:var(--d-sage);">${escapeHtml((t.status || "").toUpperCase())}</span>
+          ${isReceived ? `<button class="desktop-secondary open-transfer-loc-btn" data-transfer-path="${escapeHtml(t.path)}" style="padding:5px 10px; font-size:11px; margin-left:8px; display:inline-flex; align-items:center; gap:5px;" title="Open file location">${svgIcon("folder", 13)} Open location</button>` : ""}
         </div>
-      `).join("");
+      `;
+      }).join("");
+      el.querySelectorAll(".open-transfer-loc-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const filePath = btn.getAttribute("data-transfer-path");
+          if (filePath) window.onebridgeApi.openTransferLocation(filePath);
+        });
+      });
     }
 
     async function loadPersonalization() {

@@ -419,6 +419,30 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }
   }
 
+  bool _isReceivedTransfer(Map<String, String> transfer) {
+    final direction = (transfer['direction'] ?? '').trim().toLowerCase();
+    if (direction == 'sent') return false;
+    if (direction == 'received') return _hasLocalCopy(transfer);
+    final status = (transfer['status'] ?? '').trim().toLowerCase();
+    return status == 'received' && _hasLocalCopy(transfer);
+  }
+
+  Future<void> _openTransferLocation(Map<String, String> transfer) async {
+    if (!_isReceivedTransfer(transfer)) return;
+    if (widget.onOpenTransferForTest != null) {
+      widget.onOpenTransferForTest!(transfer);
+      return;
+    }
+    final opened = await _nativeBridge.openDownloadLocation(
+      filePath: transfer['path'],
+    );
+    if (!opened && mounted) {
+      _showSnack(
+        'Saved at ${transfer['path'] ?? 'Downloads/OneBridge'}',
+      );
+    }
+  }
+
   Future<void> _openRecentTransfer(Map<String, String> transfer) async {
     if (!_hasLocalCopy(transfer)) return;
     if (widget.onOpenTransferForTest != null) {
@@ -921,6 +945,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           final entry = {
             'id': transferId,
             'name': savedName,
+            'direction': 'received',
             'status': 'Received',
             'detail': file.path,
             'path': file.path,
@@ -973,17 +998,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
           fileName = (_recentTransfers[idx]['name'] ?? 'File').toString();
           _recentTransfers[idx] = {
             ..._recentTransfers[idx],
+            'direction': 'sent',
             'status': 'Delivered',
-            'detail': 'Received on PC',
+            'detail': 'Delivered to PC',
           };
         }
       });
     }
-    _addActivity('File Delivered', '$fileName received on PC');
-    _showSnack('$fileName received on PC');
+    _addActivity('File Delivered', '$fileName delivered to PC');
+    _showSnack('$fileName delivered to PC');
     _nativeBridge.showFileNotification(
       title: 'File delivered',
-      body: '$fileName received on PC',
+      body: '$fileName delivered to PC',
     );
   }
 
@@ -1040,8 +1066,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   _recentTransfers[0] = {
                     'id': transferId,
                     'name': fileName,
+                    'direction': 'sent',
                     'status': 'Sent',
-                    'detail': 'To $pcName · Verified',
+                    'detail': 'To $pcName',
                     'path': pickedPath,
                   };
                 }
@@ -2407,11 +2434,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   ),
                 ),
           ..._recentTransfers.map((t) {
-            final hasLocal = _hasLocalCopy(t);
+            final isReceived = _isReceivedTransfer(t);
+            final keyId = (t['id'] ?? t['name'] ?? 'item').toString();
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
-                onTap: hasLocal ? () => _openRecentTransfer(t) : null,
+                onTap: isReceived ? () => _openRecentTransfer(t) : null,
                 leading: Container(
                   width: 40,
                   height: 40,
@@ -2443,12 +2471,18 @@ class _BeruHomePageState extends State<BeruHomePage> {
                             : palette.sage,
                       ),
                     ),
-                    if (hasLocal) ...[
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.open_in_new_rounded,
-                        size: 15,
-                        color: palette.textSecondary,
+                    if (isReceived) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: ValueKey('open_location_$keyId'),
+                        onPressed: () => _openTransferLocation(t),
+                        icon: Icon(
+                          Icons.folder_open_rounded,
+                          size: 18,
+                          color: palette.textSecondary,
+                        ),
+                        tooltip: 'Open file location',
+                        visualDensity: VisualDensity.compact,
                       ),
                     ],
                   ],
