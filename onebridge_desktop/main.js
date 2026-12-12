@@ -1078,7 +1078,9 @@ app.whenReady().then(() => {
     (warnStr) => {
       appState.lastReply = warnStr;
       addActivity("Hotkey Warning", warnStr);
-      showNativeNotification("OneBridge Hotkey Warning", warnStr);
+      if (Notification.isSupported()) {
+        new Notification({ title: "OneBridge Hotkey Warning", body: warnStr }).show();
+      }
     }
   );
   const hotkeyOk = hotkeyManager.register();
