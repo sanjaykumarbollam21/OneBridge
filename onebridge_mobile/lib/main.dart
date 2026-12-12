@@ -705,6 +705,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
         case 'file_ready':
           _handleIncomingFileReady(msg);
           break;
+        case 'file_ack':
+          _handleFileAck(msg);
+          break;
         case 'handover_request':
           _handoverClient.handleHandoverRequest(msg);
           final hoId = msg['handover_id']?.toString();
@@ -825,6 +828,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
       }
       _addActivity('File Received', '$fileName saved to ${file.path}');
       _showSnack('Received $fileName');
+      await _nativeBridge.showFileNotification(
+        title: 'File received',
+        body: '$fileName saved to Downloads/OneBridge',
+      );
     } catch (e) {
       _handledTransferIds.remove(transferId);
       if (mounted) {
@@ -847,6 +854,31 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _addActivity('File Transfer Failed', e.toString());
       _showSnack('Failed to receive $fileName');
     }
+  }
+
+  void _handleFileAck(Map<String, dynamic> msg) {
+    final transferId = (msg['transfer_id'] ?? '').toString();
+    if (transferId.isEmpty) return;
+    String fileName = 'File';
+    if (mounted) {
+      setState(() {
+        final idx = _recentTransfers.indexWhere((t) => t['id'] == transferId);
+        if (idx >= 0) {
+          fileName = (_recentTransfers[idx]['name'] ?? 'File').toString();
+          _recentTransfers[idx] = {
+            ..._recentTransfers[idx],
+            'status': 'Delivered',
+            'detail': 'Received on PC',
+          };
+        }
+      });
+    }
+    _addActivity('File Delivered', '$fileName received on PC');
+    _showSnack('$fileName received on PC');
+    _nativeBridge.showFileNotification(
+      title: 'File delivered',
+      body: '$fileName received on PC',
+    );
   }
 
   Future<void> _pickAndUploadFileToPc() async {
@@ -890,7 +922,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           pcOnline: pcOnline,
           performUpload: (onProgress) async {
             try {
-              await transferClient.uploadFile(
+              final transferId = await transferClient.uploadFile(
                 file: file,
                 toDevice: 'windows',
                 onProgress: onProgress,
@@ -900,6 +932,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 if (_recentTransfers.isNotEmpty &&
                     _recentTransfers.first['name'] == fileName) {
                   _recentTransfers[0] = {
+                    'id': transferId,
                     'name': fileName,
                     'status': 'Sent',
                     'detail': 'To $pcName · Verified',
@@ -988,6 +1021,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       final tab = event['tab']?.toString();
       if (mounted && tab == 'devices') {
         setState(() => _tabIndex = 2);
+      } else if (mounted && tab == 'files') {
+        setState(() => _tabIndex = 1);
       }
       return;
     }

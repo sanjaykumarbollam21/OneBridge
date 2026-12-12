@@ -132,6 +132,20 @@ class BeruNativeBridgeService {
     } catch (_) {}
   }
 
+  /// Displays a local Android notification for completed file transfers.
+  Future<void> showFileNotification({
+    required String title,
+    required String body,
+  }) async {
+    if (!_useAndroid) return;
+    try {
+      await _nativeChannel.invokeMethod('showFileNotification', {
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
+  }
+
   Future<bool> openUrl(String url) async {
     if (!_useAndroid) return true;
     try {

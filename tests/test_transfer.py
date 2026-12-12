@@ -286,3 +286,17 @@ def test_platform_targeted_transfer_pending_and_no_sender_echo(client):
     assert len(items) == 1
     assert items[0]["transfer_id"] == t_id
     assert items[0]["name"] == "app-debug.apk"
+
+    # When Phone ACKs while PC is online, PC receives file_ack
+    tkt_pc = client.post("/auth/ticket", headers={"Authorization": f"Bearer {pc['token']}"}).json()["ticket"]
+    with client.websocket_connect(f"/ws?ticket={tkt_pc}") as ws_pc:
+        assert ws_pc.receive_json()["type"] == "devices"
+        res_ack = client.post(
+            f"/transfer/{t_id}/ack",
+            headers={"Authorization": f"Bearer {phone['token']}"},
+        )
+        assert res_ack.status_code == 200
+        ack_msg = ws_pc.receive_json()
+        assert ack_msg["type"] == "file_ack"
+        assert ack_msg["transfer_id"] == t_id
+        assert ack_msg["delivered_to"] == phone["device_id"]

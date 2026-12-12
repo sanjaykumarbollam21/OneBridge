@@ -254,6 +254,11 @@ void main() {
     expect(openEmpty['status'], 'error');
     expect(openEmpty['outcome'], 'unsupported');
 
+    await bridge.showFileNotification(
+      title: 'File received',
+      body: 'notes.txt saved to Downloads/OneBridge',
+    );
+
     final cap = AudioCapture();
     expect(await cap.startRecording(), true);
     await cap.stopRecording();

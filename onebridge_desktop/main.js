@@ -541,7 +541,15 @@ function handleWsMessage(raw) {
     } else if (type === "file_ack") {
       const idx = appState.transfers.findIndex(t => t.id === msg.transfer_id);
       if (idx >= 0) {
+        const fileName = appState.transfers[idx].name || "File";
         appState.transfers[idx] = { ...appState.transfers[idx], status: "delivered" };
+        addActivity("File Delivered", `${fileName} received on phone`);
+        if (Notification.isSupported()) {
+          new Notification({
+            title: "File delivered",
+            body: `${fileName} received on your phone.`
+          }).show();
+        }
         pushStateToRenderer();
       }
     } else if (type === "wake_win") {
@@ -560,6 +568,12 @@ async function handleIncomingFileReady(msg) {
     const dest = await client.downloadAndVerifyFile(msg.transfer_id, msg.sha256, msg.name);
     appState.transfers.unshift({ name: msg.name, status: "verified", path: dest });
     addActivity("File Received", `${msg.name} saved to ${dest}`);
+    if (Notification.isSupported()) {
+      new Notification({
+        title: "File received",
+        body: `${msg.name} saved to ${dest}`
+      }).show();
+    }
     pushStateToRenderer();
   } catch (e) {
     appState.transfers.unshift({ name: msg.name, status: "failed", error: e.message });

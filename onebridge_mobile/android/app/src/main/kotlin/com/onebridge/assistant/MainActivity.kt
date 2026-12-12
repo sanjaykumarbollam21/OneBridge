@@ -2,8 +2,12 @@ package com.onebridge.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -14,6 +18,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -280,6 +285,11 @@ class MainActivity : FlutterActivity() {
                             result.error("SAVE_FAILED", t.message ?: "Could not save file", null)
                         }
                     }
+                    "showFileNotification" -> {
+                        val title = call.argument<String>("title") ?: "File transfer"
+                        val body = call.argument<String>("body") ?: ""
+                        result.success(showFileTransferNotification(title, body))
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -332,6 +342,47 @@ class MainActivity : FlutterActivity() {
             out.flush()
         }
         return destFile.absolutePath
+    }
+
+    private fun showFileTransferNotification(title: String, body: String): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "onebridge_transfers_channel"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    channelId,
+                    "OneBridge File Transfers",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                )
+                nm.createNotificationChannel(channel)
+            }
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("open_tab", "files")
+            }
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            val contentIntent = PendingIntent.getActivity(this, 2048, openIntent, pendingFlags)
+
+            val notification = NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent)
+                .build()
+
+            val notifId = 2000 + (System.currentTimeMillis() % 10000).toInt()
+            nm.notify(notifId, notification)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun getPermissionStatusMap(): Map<String, Boolean> {
