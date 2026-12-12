@@ -5,7 +5,7 @@ import time
 import httpx
 
 from hub.config import settings
-from hub.voice.stt.base import STTProvider, pcm_to_wav_bytes
+from hub.voice.stt.base import STTProvider, normalize_language_hint, pcm_to_wav_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +29,16 @@ class AssemblyAISTTProvider(STTProvider):
         self.poll_timeout_sec = poll_timeout_sec
         self._transport = transport
 
-    async def transcribe(self, pcm_bytes: bytes, sample_rate: int = 16000) -> str:
+    async def transcribe(
+        self,
+        pcm_bytes: bytes,
+        sample_rate: int = 16000,
+        language: str = "auto",
+    ) -> str:
         if not self.api_key:
             raise ValueError("AssemblyAI API key is not configured for STT")
 
+        norm_lang = normalize_language_hint(language)
         wav_bytes = pcm_to_wav_bytes(pcm_bytes, sample_rate=sample_rate)
         headers = {"authorization": self.api_key}
 
@@ -53,10 +59,16 @@ class AssemblyAISTTProvider(STTProvider):
             if not upload_url:
                 raise RuntimeError("AssemblyAI upload returned no upload_url")
 
+            transcript_payload: dict = {"audio_url": upload_url}
+            if norm_lang == "auto":
+                transcript_payload["language_detection"] = True
+            else:
+                transcript_payload["language_code"] = norm_lang
+
             create_resp = await client.post(
                 f"{self.base_url}/transcript",
                 headers=headers,
-                json={"audio_url": upload_url},
+                json=transcript_payload,
             )
             if create_resp.status_code not in (200, 201):
                 raise RuntimeError(f"AssemblyAI transcript error {create_resp.status_code}")

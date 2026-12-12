@@ -17,6 +17,8 @@ LEGACY_ENV_ALIASES: tuple[tuple[str, str], ...] = (
     ("BERU_ASSISTANT_NAME", "ONEBRIDGE_ASSISTANT_NAME"),
     ("BERU_WAKE_PHRASE", "ONEBRIDGE_WAKE_PHRASE"),
     ("BERU_DEFAULT_STT_PROVIDER", "ONEBRIDGE_DEFAULT_STT_PROVIDER"),
+    ("BERU_STT_LANGUAGE", "ONEBRIDGE_STT_LANGUAGE"),
+    ("BERU_LOCAL_WHISPER_MODEL", "ONEBRIDGE_LOCAL_WHISPER_MODEL"),
     ("BERU_DEFAULT_TTS_PROVIDER", "ONEBRIDGE_DEFAULT_TTS_PROVIDER"),
     ("BERU_PIPER_MODEL_PATH", "ONEBRIDGE_PIPER_MODEL_PATH"),
     ("BERU_TRANSFER_STORAGE_DIR", "ONEBRIDGE_TRANSFER_STORAGE_DIR"),
@@ -73,6 +75,11 @@ class Settings(BaseSettings):
 
     # STT & TTS Providers
     DEFAULT_STT_PROVIDER: str = Field(default="groq", validation_alias=_env_alias("DEFAULT_STT_PROVIDER"))
+    STT_LANGUAGE: str = Field(default="auto", validation_alias=_env_alias("STT_LANGUAGE"))
+    GROQ_STT_MODEL: str = Field(default="whisper-large-v3-turbo", validation_alias=_env_alias("GROQ_STT_MODEL"))
+    LOCAL_WHISPER_MODEL: str = Field(default="large-v3-turbo", validation_alias=_env_alias("LOCAL_WHISPER_MODEL"))
+    LOCAL_WHISPER_DEVICE: str = Field(default="cpu", validation_alias=_env_alias("LOCAL_WHISPER_DEVICE"))
+    LOCAL_WHISPER_COMPUTE_TYPE: str = Field(default="int8", validation_alias=_env_alias("LOCAL_WHISPER_COMPUTE_TYPE"))
     DEFAULT_TTS_PROVIDER: str = Field(default="client", validation_alias=_env_alias("DEFAULT_TTS_PROVIDER"))
     PIPER_MODEL_PATH: str = Field(default="", validation_alias=_env_alias("PIPER_MODEL_PATH"))
 

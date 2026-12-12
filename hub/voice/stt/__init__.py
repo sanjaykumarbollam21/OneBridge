@@ -2,11 +2,19 @@ import logging
 
 from hub.config import settings
 from hub.voice.stt.assemblyai_stt import AssemblyAISTTProvider
-from hub.voice.stt.base import MockSTTProvider, STTProvider
+from hub.voice.stt.base import (
+    SUPPORTED_STT_LANGUAGES,
+    LanguageHint,
+    MockSTTProvider,
+    STTProvider,
+    build_stt_prompt,
+    normalize_language_hint,
+)
 from hub.voice.stt.groq_stt import GroqSTTProvider
 from hub.voice.stt.local_whisper import LocalWhisperSTTProvider
 
 logger = logging.getLogger(__name__)
+
 
 class STTOrchestrator:
     def __init__(self):
@@ -37,9 +45,11 @@ class STTOrchestrator:
         self,
         pcm_bytes: bytes,
         sample_rate: int = 16000,
-        custom_providers: list[STTProvider] | None = None
+        custom_providers: list[STTProvider] | None = None,
+        language: str | None = None,
     ) -> str:
         providers = custom_providers or self.get_providers()
+        norm_lang = normalize_language_hint(language or settings.STT_LANGUAGE)
         last_error = None
 
         import time
@@ -55,8 +65,19 @@ class STTOrchestrator:
 
             start_t = time.time()
             try:
-                logger.info(f"Attempting STT transcription with provider: {p.name}")
-                transcript = await p.transcribe(pcm_bytes, sample_rate=sample_rate)
+                logger.info(
+                    "Attempting STT transcription with provider: %s (language=%s)",
+                    p.name,
+                    norm_lang,
+                )
+                try:
+                    transcript = await p.transcribe(
+                        pcm_bytes,
+                        sample_rate=sample_rate,
+                        language=norm_lang,
+                    )
+                except TypeError:
+                    transcript = await p.transcribe(pcm_bytes, sample_rate=sample_rate)
                 if transcript is not None:
                     breaker.record_success()
                     metrics_collector.record_stt_latency(time.time() - start_t)
@@ -69,14 +90,19 @@ class STTOrchestrator:
 
         raise RuntimeError(f"All STT providers failed. Last error: {last_error}")
 
+
 stt_orchestrator = STTOrchestrator()
 
 __all__ = [
+    "SUPPORTED_STT_LANGUAGES",
     "AssemblyAISTTProvider",
     "GroqSTTProvider",
+    "LanguageHint",
     "LocalWhisperSTTProvider",
     "MockSTTProvider",
     "STTOrchestrator",
     "STTProvider",
-    "stt_orchestrator"
+    "build_stt_prompt",
+    "normalize_language_hint",
+    "stt_orchestrator",
 ]

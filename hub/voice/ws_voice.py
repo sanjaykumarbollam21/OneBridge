@@ -7,13 +7,14 @@ from hub.config import settings
 from hub.confirm import confirmation_gate
 from hub.db import Device, SessionLocal
 from hub.dialog import dialog_manager
+from hub.personalization.store import preference_store
 from hub.router import command_router
 from hub.voice.session import (
     classify_spoken_confirmation,
     strip_wake_phrase,
     voice_session_manager,
 )
-from hub.voice.stt import stt_orchestrator
+from hub.voice.stt import normalize_language_hint, stt_orchestrator
 from hub.voice.tts import tts_orchestrator
 
 logger = logging.getLogger(__name__)
@@ -197,7 +198,8 @@ async def voice_websocket_endpoint(
         try:
             raw_transcript = await stt_orchestrator.transcribe_with_fallback(
                 pcm_bytes=audio_bytes,
-                sample_rate=settings.SAMPLE_RATE
+                sample_rate=settings.SAMPLE_RATE,
+                language=session.language,
             )
         except Exception as e:
             logger.error(f"STT failed: {e}")
@@ -342,9 +344,21 @@ async def voice_websocket_endpoint(
                 if msg_type == "voice_start":
                     mode = data.get("mode", "wake_word")
                     tts_mode = data.get("tts", settings.DEFAULT_TTS_PROVIDER)
+                    raw_lang = data.get("language")
+                    if raw_lang is not None and str(raw_lang).strip():
+                        session.language = normalize_language_hint(str(raw_lang))
+                    else:
+                        saved_lang = preference_store.get_preference(
+                            user_id, "speech_language", default=settings.STT_LANGUAGE
+                        )
+                        session.language = normalize_language_hint(str(saved_lang or settings.STT_LANGUAGE))
                     session.mode = mode
                     session.start_listening()
-                    await websocket.send_json({"type": "listening"})
+                    await websocket.send_json({"type": "listening", "language": session.language})
+
+                elif msg_type == "set_language":
+                    session.language = normalize_language_hint(data.get("language"))
+                    await websocket.send_json({"type": "language_updated", "language": session.language})
 
                 elif msg_type == "voice_end":
                     if session.state == "listening":
