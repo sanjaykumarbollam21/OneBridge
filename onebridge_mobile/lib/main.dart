@@ -199,6 +199,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   // Voice & Dialog
   BeruOrbState _orbState = BeruOrbState.idle;
+  String _speechLanguage = 'auto';
   String _liveTranscript = '';
   String _assistantReply = '';
   PendingConfirmationItem? _pendingConfirm;
@@ -280,6 +281,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       final savedUrl = await _storage.read(key: 'hub_url');
       final savedToken = await _storage.read(key: 'device_token');
       final savedId = await _storage.read(key: 'device_id');
+      final savedLang = await _storage.read(key: 'speech_language');
 
       if (!mounted) return;
       setState(() {
@@ -287,6 +289,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
         _hubUrlController.text = _hubUrl;
         _deviceToken = savedToken?.trim() ?? '';
         _deviceId = savedId?.trim() ?? '';
+        _speechLanguage = _normalizeSpeechLanguage(savedLang);
         _clipboardAction.deviceId = _deviceId;
         _handoverClient.deviceId = _deviceId;
         _initializing = false;
@@ -974,7 +977,96 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _orbState = BeruOrbState.listening;
       _liveTranscript = '';
     });
-    await _voiceClient!.startVoiceSession(mode: 'push_to_talk', tts: 'client');
+    await _voiceClient!.startVoiceSession(
+      mode: 'push_to_talk',
+      tts: 'client',
+      language: _speechLanguage,
+    );
+  }
+
+  String _normalizeSpeechLanguage(String? raw) {
+    final low = (raw ?? 'auto').trim().toLowerCase();
+    if (low == 'en' || low == 'hi' || low == 'te') return low;
+    return 'auto';
+  }
+
+  String _speechLanguageLabel(String code) {
+    switch (_normalizeSpeechLanguage(code)) {
+      case 'en':
+        return 'English';
+      case 'hi':
+        return 'Hindi';
+      case 'te':
+        return 'Telugu';
+      default:
+        return 'Auto (EN / HI / TE)';
+    }
+  }
+
+  Future<void> _setSpeechLanguage(String code) async {
+    final clean = _normalizeSpeechLanguage(code);
+    await _storage.write(key: 'speech_language', value: clean);
+    if (!mounted) return;
+    setState(() => _speechLanguage = clean);
+    if (_hubUrl.isNotEmpty && _deviceToken.isNotEmpty) {
+      try {
+        await http.put(
+          Uri.parse('$_hubUrl/personalization/preferences'),
+          headers: {
+            'Authorization': 'Bearer $_deviceToken',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'key': 'speech_language', 'value': clean}),
+        );
+      } catch (_) {}
+    }
+  }
+
+  void _showSpeechLanguageSheet(BeruPalette palette) {
+    const options = [
+      ('auto', 'Auto (EN / HI / TE)', 'Mixed English, Hinglish, and Tenglish commands'),
+      ('en', 'English', 'Bias transcription to English'),
+      ('hi', 'Hindi', 'Hindi & Hinglish commands'),
+      ('te', 'Telugu', 'Telugu & Tenglish commands'),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
+              child: Text(
+                'Speech recognition language',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+            ),
+            for (final opt in options)
+              ListTile(
+                title: Text(opt.$2, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  opt.$3,
+                  style: TextStyle(color: palette.textSecondary, fontSize: 12),
+                ),
+                trailing: _speechLanguage == opt.$1
+                    ? Icon(Icons.check_circle_rounded, color: palette.accent)
+                    : null,
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await _setSpeechLanguage(opt.$1);
+                },
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _submitTextCommand() async {
@@ -2651,6 +2743,29 @@ class _BeruHomePageState extends State<BeruHomePage> {
                         ? 'Microphone permission active for voice commands'
                         : 'Microphone access denied — allow in Android settings');
                   },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading:
+                      _settingsLeadingIcon(palette, Icons.translate_rounded),
+                  title: const Text('Speech recognition language',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                    'Applies to English, Hindi/Hinglish & Telugu/Tenglish',
+                    style:
+                        TextStyle(color: palette.textSecondary, fontSize: 12),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_speechLanguageLabel(_speechLanguage),
+                          style: TextStyle(
+                              color: palette.textSecondary, fontSize: 12)),
+                      const SizedBox(width: 4),
+                      Icon(Icons.chevron_right, color: palette.textSecondary),
+                    ],
+                  ),
+                  onTap: () => _showSpeechLanguageSheet(palette),
                 ),
                 const Divider(height: 1),
                 ListTile(

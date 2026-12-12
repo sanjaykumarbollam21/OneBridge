@@ -94,6 +94,7 @@ let appState = {
   notifNotice: "",
   clipboardSyncEnabled: true,
   wakeWordEnabled: false,
+  speechLanguage: "auto",
   hotkeyLabel: "Super+Alt+B",
   transfers: [],
   activityLog: []
@@ -126,6 +127,41 @@ function getAuthFilePath() {
 
 function getLegacyAuthFilePath() {
   return path.join(app.getPath("userData"), "beru_auth.enc");
+}
+
+function getSettingsFilePath() {
+  return path.join(app.getPath("userData"), "onebridge_settings.json");
+}
+
+function normalizeSpeechLanguage(lang) {
+  const clean = String(lang || "auto").trim().toLowerCase();
+  return ["auto", "en", "hi", "te"].includes(clean) ? clean : "auto";
+}
+
+function loadDesktopSettings() {
+  try {
+    const settingsPath = getSettingsFilePath();
+    if (!fs.existsSync(settingsPath)) return;
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+    if (parsed && parsed.speechLanguage) {
+      appState.speechLanguage = normalizeSpeechLanguage(parsed.speechLanguage);
+    }
+  } catch (e) {
+    console.error("[Main] Error reading desktop settings:", e && e.code ? e.code : "read_error");
+  }
+}
+
+function saveDesktopSettings() {
+  try {
+    const settingsPath = getSettingsFilePath();
+    fs.writeFileSync(
+      settingsPath,
+      JSON.stringify({ speechLanguage: appState.speechLanguage }),
+      "utf-8"
+    );
+  } catch (e) {
+    console.error("[Main] Error saving desktop settings:", e && e.code ? e.code : "write_error");
+  }
 }
 
 function saveToken(token, deviceId) {
@@ -233,6 +269,7 @@ function buildRendererState() {
     notifNotice: notificationClient.lastNotice,
     clipboardSyncEnabled: appState.clipboardSyncEnabled,
     wakeWordEnabled: appState.wakeWordEnabled,
+    speechLanguage: appState.speechLanguage,
     hotkeyLabel: appState.hotkeyLabel,
     transfers: appState.transfers,
     activityLog: appState.activityLog
@@ -984,6 +1021,22 @@ ipcMain.handle("onebridge:set-preference", async (event, { key, value }) => {
   return { ok: true };
 });
 
+ipcMain.handle("onebridge:set-speech-language", async (_event, language) => {
+  const clean = normalizeSpeechLanguage(language);
+  appState.speechLanguage = clean;
+  saveDesktopSettings();
+  if (voiceClient) voiceClient.setLanguage(clean);
+  pushStateToRenderer();
+  const token = loadToken();
+  if (token && appState.hubUrl) {
+    try {
+      const ctrl = new PersonalizationViewController(appState.hubUrl, token);
+      await ctrl.setPreference("speech_language", clean);
+    } catch (_) {}
+  }
+  return { ok: true, language: clean };
+});
+
 ipcMain.handle("onebridge:delete-fact", async (event, factId) => {
   const token = loadToken();
   if (!token || !appState.hubUrl) return { ok: false };
@@ -1046,8 +1099,15 @@ app.whenReady().then(() => {
     }
   });
 
+  loadDesktopSettings();
   const token = loadToken();
-  voiceClient = new DesktopVoiceClient(appState.hubUrl || "http://127.0.0.1:8000", token || "", audioCapture, ttsPlayer);
+  voiceClient = new DesktopVoiceClient(
+    appState.hubUrl || "http://127.0.0.1:8000",
+    token || "",
+    audioCapture,
+    ttsPlayer,
+    appState.speechLanguage
+  );
   voiceClient.onEvent = (msg) => {
     if (msg.type === "listening") {
       appState.orbState = "listening";

@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("onebridgeApi", {
   reportAudioError: (errDetail) => ipcRenderer.send("onebridge:audio-error", errDetail),
   toggleClipboardSync: (enabled) => ipcRenderer.invoke("onebridge:toggle-clipboard", enabled),
   toggleWakeWord: (enabled) => ipcRenderer.invoke("onebridge:toggle-wake-word", enabled),
+  setSpeechLanguage: (language) => ipcRenderer.invoke("onebridge:set-speech-language", language),
   getPersonalization: () => ipcRenderer.invoke("onebridge:get-personalization"),
   setPreference: (key, value) => ipcRenderer.invoke("onebridge:set-preference", { key, value }),
   deleteFact: (factId) => ipcRenderer.invoke("onebridge:delete-fact", factId),

@@ -354,6 +354,19 @@
               </div>
               <span class="nav-icon" data-icon="chevron"></span>
             </div>
+            <div class="desktop-list-row" id="settingsLanguageRow">
+              <div class="desktop-list-icon"><span class="nav-icon" data-icon="spark"></span></div>
+              <div style="flex:1;">
+                <b style="font-size:13px;">Speech recognition language</b>
+                <div style="font-size:11px; color:var(--d-muted);">Supports English, Hindi/Hinglish, and Telugu/Tenglish</div>
+              </div>
+              <select id="speechLangSelect" aria-label="Speech recognition language" style="height:32px; padding:0 10px; border-radius:8px; border:1px solid var(--d-line); background:var(--d-sand); color:var(--d-ink); font-size:12px; font-weight:600;">
+                <option value="auto">Auto (EN / HI / TE)</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="te">Telugu</option>
+              </select>
+            </div>
             <div class="desktop-list-row" style="cursor:pointer;" id="settingsAppearanceRow">
               <div class="desktop-list-icon"><span class="nav-icon" data-icon="sun"></span></div>
               <div style="flex:1;">
@@ -648,6 +661,10 @@
       renderTransfers(state.transfers || []);
       document.getElementById("clipboardToggle").checked = !!state.clipboardSyncEnabled;
       document.getElementById("wakeToggle").checked = !!state.wakeWordEnabled;
+      const speechSel = document.getElementById("speechLangSelect");
+      if (speechSel && document.activeElement !== speechSel) {
+        speechSel.value = state.speechLanguage || "auto";
+      }
     }
 
     function renderHappeningNow(notifs, activeCall) {
@@ -1003,6 +1020,7 @@
     document.getElementById("clearNotifsBtn").addEventListener("click", () => window.onebridgeApi.clearNotifications());
     document.getElementById("clipboardToggle").addEventListener("change", (e) => window.onebridgeApi.toggleClipboardSync(e.target.checked));
     document.getElementById("wakeToggle").addEventListener("change", (e) => window.onebridgeApi.toggleWakeWord(e.target.checked));
+    document.getElementById("speechLangSelect").addEventListener("change", (e) => window.onebridgeApi.setSpeechLanguage(e.target.value));
     document.getElementById("refreshPersBtn").addEventListener("click", loadPersonalization);
     document.getElementById("deleteAllPersBtn").addEventListener("click", async () => {
       if (confirm("Erase all assistant memory and personalization? This cannot be undone.")) {

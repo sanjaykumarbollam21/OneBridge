@@ -5,11 +5,12 @@
 const WebSocket = require("ws");
 
 class DesktopVoiceClient {
-  constructor(hubUrl, token, audioCapture, ttsPlayer) {
+  constructor(hubUrl, token, audioCapture, ttsPlayer, language = "auto") {
     this.hubUrl = (hubUrl || "").replace(/^http/, "ws");
     this.token = token || "";
     this.audioCapture = audioCapture;
     this.ttsPlayer = ttsPlayer;
+    this.language = this._normalizeLanguage(language);
     this.ws = null;
     this.inSession = false;
 
@@ -18,6 +19,15 @@ class DesktopVoiceClient {
         this.ws.send(chunk);
       }
     });
+  }
+
+  _normalizeLanguage(lang) {
+    const clean = String(lang || "auto").trim().toLowerCase();
+    return ["auto", "en", "hi", "te"].includes(clean) ? clean : "auto";
+  }
+
+  setLanguage(language) {
+    this.language = this._normalizeLanguage(language);
   }
 
   setCredentials(hubUrl, token) {
@@ -37,7 +47,7 @@ class DesktopVoiceClient {
     }
   }
 
-  async startSession(mode = "hotkey", tts = "client") {
+  async startSession(mode = "hotkey", tts = "client", language = null) {
     if (!this.hubUrl || !this.token) {
       console.warn("[VoiceClient] Cannot start voice session: device not registered.");
       this._emitVoiceError("not_registered", "Pair or register this PC with your Hub first.");
@@ -76,17 +86,20 @@ class DesktopVoiceClient {
     const wsUrl = `${this.hubUrl}/voice?ticket=${ticket}`;
     const socket = new WebSocket(wsUrl);
     this.ws = socket;
-    this._attachSocketHandlers(socket, mode, tts);
+    const sessionLang = this._normalizeLanguage(language || this.language);
+    this._attachSocketHandlers(socket, mode, tts, sessionLang);
   }
 
-  _attachSocketHandlers(socket, mode = "hotkey", tts = "client") {
+  _attachSocketHandlers(socket, mode = "hotkey", tts = "client", language = null) {
+    const sessionLang = this._normalizeLanguage(language || this.language);
     socket.on("open", () => {
       this.inSession = true;
       this.audioCapture.start();
       socket.send(JSON.stringify({
         type: "voice_start",
         mode: mode,
-        tts: tts
+        tts: tts,
+        language: sessionLang
       }));
     });
 

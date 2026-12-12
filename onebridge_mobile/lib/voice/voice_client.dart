@@ -38,8 +38,27 @@ class BeruVoiceClient {
 
   bool get inSession => _inSession;
 
+  static Map<String, dynamic> buildVoiceStartPayload({
+    String mode = 'push_to_talk',
+    String tts = 'client',
+    String language = 'auto',
+  }) {
+    final clean = language.trim().toLowerCase();
+    final normLang = (clean == 'en' || clean == 'hi' || clean == 'te') ? clean : 'auto';
+    return {
+      'type': 'voice_start',
+      'mode': mode,
+      'tts': tts,
+      'language': normLang,
+    };
+  }
+
   /// Acquires a single-use 30s ticket and opens /voice WebSocket session.
-  Future<void> startVoiceSession({String mode = 'push_to_talk', String tts = 'client'}) async {
+  Future<void> startVoiceSession({
+    String mode = 'push_to_talk',
+    String tts = 'client',
+    String language = 'auto',
+  }) async {
     _inSession = true;
     onStateChange?.call('connecting');
 
@@ -103,11 +122,11 @@ class BeruVoiceClient {
         return;
       }
 
-      _sendWsText(jsonEncode({
-        'type': 'voice_start',
-        'mode': mode,
-        'tts': tts,
-      }));
+      _sendWsText(jsonEncode(buildVoiceStartPayload(
+        mode: mode,
+        tts: tts,
+        language: language,
+      )));
     } catch (e) {
       _inSession = false;
       await audioCapture.stopRecording();
