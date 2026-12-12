@@ -129,6 +129,9 @@ class BeruHomePage extends StatefulWidget {
   final bool isDarkMode;
   final ValueChanged<bool>? onToggleTheme;
   final ValueChanged<String>? onChangeLocale;
+  final ValueNotifier<String>? connectionStatusNotifierForTest;
+  final List<Map<String, String>>? initialRecentTransfersForTest;
+  final ValueChanged<Map<String, String>>? onOpenTransferForTest;
 
   const BeruHomePage({
     super.key,
@@ -136,6 +139,9 @@ class BeruHomePage extends StatefulWidget {
     this.isDarkMode = true,
     this.onToggleTheme,
     this.onChangeLocale,
+    this.connectionStatusNotifierForTest,
+    this.initialRecentTransfersForTest,
+    this.onOpenTransferForTest,
   });
 
   @override
@@ -187,6 +193,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
   String _hubUrl = '';
   String _deviceToken = '';
   String _deviceId = '';
+  String _profileName = '';
+  String _localDeviceName = '';
   String _connectionStatus = 'offline'; // connected, reconnecting, offline
   bool _deviceRevoked = false;
   int _tabIndex = 0;
@@ -252,9 +260,24 @@ class _BeruHomePageState extends State<BeruHomePage> {
       sendWsMessage: (jsonMap) => _channel?.sink.add(jsonEncode(jsonMap)),
       deviceId: _deviceId,
     );
+    if (widget.initialRecentTransfersForTest != null) {
+      _recentTransfers.addAll(widget.initialRecentTransfersForTest!);
+    }
+    if (widget.connectionStatusNotifierForTest != null) {
+      _connectionStatus = widget.connectionStatusNotifierForTest!.value;
+      widget.connectionStatusNotifierForTest!
+          .addListener(_onTestConnectionStatusChanged);
+    }
     _loadStoredCredentials();
     _refreshPermissions();
     _nativeBridge.listenEvents(_handleNativeEvent);
+  }
+
+  void _onTestConnectionStatusChanged() {
+    if (!mounted || widget.connectionStatusNotifierForTest == null) return;
+    setState(() {
+      _connectionStatus = widget.connectionStatusNotifierForTest!.value;
+    });
   }
 
   Future<void> _refreshPermissions() async {
@@ -267,6 +290,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
   @override
   void dispose() {
     _disposing = true;
+    widget.connectionStatusNotifierForTest
+        ?.removeListener(_onTestConnectionStatusChanged);
     _shouldReconnect = false;
     _reconnectTimer?.cancel();
     _commandTimeoutTimer?.cancel();
@@ -294,6 +319,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       final savedToken = await _storage.read(key: 'device_token');
       final savedId = await _storage.read(key: 'device_id');
       final savedLang = await _storage.read(key: 'speech_language');
+      final savedProfileName = await _storage.read(key: 'profile_name');
 
       if (!mounted) return;
       setState(() {
@@ -301,6 +327,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
         _hubUrlController.text = _hubUrl;
         _deviceToken = savedToken?.trim() ?? '';
         _deviceId = savedId?.trim() ?? '';
+        _profileName = savedProfileName?.trim() ?? '';
         _speechLanguage = _normalizeSpeechLanguage(savedLang);
         _clipboardAction.deviceId = _deviceId;
         _handoverClient.deviceId = _deviceId;
@@ -309,8 +336,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
             _deviceToken.isEmpty ? BeruOrbState.disabled : BeruOrbState.idle;
       });
       _syncVoiceMode();
+      unawaited(_loadLocalDeviceName());
 
-      if (_deviceToken.isNotEmpty && _hubUrl.isNotEmpty) {
+      if (_deviceToken.isNotEmpty &&
+          _hubUrl.isNotEmpty &&
+          widget.connectionStatusNotifierForTest == null) {
         _shouldReconnect = true;
         _connectWebSocket();
         _fetchAlertsAndQuota();
@@ -331,6 +361,63 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _disconnectWebSocket();
       _shouldReconnect = true;
       _connectWebSocket();
+    }
+  }
+
+  Future<void> _loadLocalDeviceName() async {
+    final name = await _getDeviceName();
+    if (!mounted || name == 'Android Phone' || name.trim().isEmpty) return;
+    setState(() => _localDeviceName = name.trim());
+  }
+
+  String _resolveUsername() {
+    final profile = _profileName.trim();
+    if (profile.isNotEmpty) return profile;
+    if (_deviceId.isNotEmpty) {
+      final selfDev = _onlineDevices.firstWhere(
+        (d) => (d['id'] ?? '').toString() == _deviceId,
+        orElse: () => <String, dynamic>{},
+      );
+      final registeredName = (selfDev['name'] ?? '').toString().trim();
+      if (registeredName.isNotEmpty && registeredName != 'Android Phone') {
+        return registeredName;
+      }
+    }
+    final deviceName = _localDeviceName.trim();
+    if (deviceName.isNotEmpty && deviceName != 'Android Phone') {
+      return deviceName;
+    }
+    return '';
+  }
+
+  String _homeGreeting() {
+    final username = _resolveUsername();
+    return username.isNotEmpty ? 'Hello, $username' : 'Hello';
+  }
+
+  bool _hasLocalCopy(Map<String, String> transfer) {
+    final localPath = (transfer['path'] ?? '').trim();
+    if (localPath.isEmpty) return false;
+    if (localPath.startsWith('Download/')) return true;
+    try {
+      return File(localPath).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _openRecentTransfer(Map<String, String> transfer) async {
+    if (!_hasLocalCopy(transfer)) return;
+    if (widget.onOpenTransferForTest != null) {
+      widget.onOpenTransferForTest!(transfer);
+      return;
+    }
+    final opened = await _nativeBridge.openDownloadedFile(
+      fileName: (transfer['name'] ?? '').toString(),
+      filePath: transfer['path'],
+    );
+    if (!opened && mounted) {
+      _showSnack('Saved at ${transfer['path'] ?? 'Downloads/OneBridge'}');
     }
   }
 
@@ -818,6 +905,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
             'name': fileName,
             'status': 'Received',
             'detail': file.path,
+            'path': file.path,
           };
           if (idx >= 0) {
             _recentTransfers[idx] = entry;
@@ -936,6 +1024,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                     'name': fileName,
                     'status': 'Sent',
                     'detail': 'To $pcName · Verified',
+                    'path': pickedPath,
                   };
                 }
               });
@@ -1823,9 +1912,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
             ),
             const SizedBox(height: 2),
             Text(
-              pcDevice.isNotEmpty
-                  ? 'Everything is connected'
-                  : 'Ready on your network',
+              _homeGreeting(),
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 8),
@@ -2124,6 +2211,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   Widget _buildFilesTab(BeruPalette palette) {
     final bottomPad = BeruFloatingNavBar.totalBottomPadding(context);
+    final isOffline = _connectionStatus != 'connected';
     return RefreshIndicator(
       color: palette.accent,
       backgroundColor: palette.surface,
@@ -2138,76 +2226,124 @@ class _BeruHomePageState extends State<BeruHomePage> {
           Text('Shared files',
               style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(15),
-                  onTap: _pickAndUploadFileToPc,
-                  child: Container(
-                    height: 102,
-                    decoration: BoxDecoration(
-                      color: palette.isDark ? palette.elevated : palette.surface,
-                      border: Border.all(
-                        color: palette.isDark
-                            ? Colors.white.withValues(alpha: 0.16)
-                            : palette.border,
+          if (isOffline) ...[
+            Container(
+              key: const ValueKey('files_offline_banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: palette.isDark
+                    ? palette.elevated
+                    : const Color(0xFFF6EFE6),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: palette.isDark
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : palette.border,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_off_rounded,
+                    size: 18,
+                    color: palette.isDark
+                        ? palette.textPrimary
+                        : palette.amber,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'You are offline. You can’t send files.',
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
                       ),
-                      borderRadius: BorderRadius.circular(15),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.send_rounded, color: palette.accent),
-                        const SizedBox(height: 6),
-                        const Text('Send files',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 13)),
-                        Text('From this phone',
-                            style: TextStyle(
-                                fontSize: 11, color: palette.textSecondary)),
-                      ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          Opacity(
+            opacity: isOffline ? 0.45 : 1.0,
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: isOffline ? null : _pickAndUploadFileToPc,
+                    child: Container(
+                      height: 102,
+                      decoration: BoxDecoration(
+                        color:
+                            palette.isDark ? palette.elevated : palette.surface,
+                        border: Border.all(
+                          color: palette.isDark
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : palette.border,
+                        ),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.send_rounded, color: palette.accent),
+                          const SizedBox(height: 6),
+                          const Text('Send files',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13)),
+                          Text('From this phone',
+                              style: TextStyle(
+                                  fontSize: 11, color: palette.textSecondary)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(15),
-                  onTap: () {
-                    _commandController.text = 'Find files on PC';
-                    _submitTextCommand();
-                    setState(() => _tabIndex = 0);
-                  },
-                  child: Container(
-                    height: 102,
-                    decoration: BoxDecoration(
-                      color: palette.isDark ? palette.elevated : palette.surface,
-                      border: Border.all(
-                        color: palette.isDark
-                            ? Colors.white.withValues(alpha: 0.16)
-                            : palette.border,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: isOffline
+                        ? null
+                        : () {
+                            _commandController.text = 'Find files on PC';
+                            _submitTextCommand();
+                            setState(() => _tabIndex = 0);
+                          },
+                    child: Container(
+                      height: 102,
+                      decoration: BoxDecoration(
+                        color:
+                            palette.isDark ? palette.elevated : palette.surface,
+                        border: Border.all(
+                          color: palette.isDark
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : palette.border,
+                        ),
+                        borderRadius: BorderRadius.circular(15),
                       ),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.folder_open_rounded, color: palette.accent),
-                        const SizedBox(height: 6),
-                        const Text('Browse PC',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 13)),
-                        Text('Ask Windows PC',
-                            style: TextStyle(
-                                fontSize: 11, color: palette.textSecondary)),
-                      ],
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.folder_open_rounded,
+                              color: palette.accent),
+                          const SizedBox(height: 6),
+                          const Text('Browse PC',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13)),
+                          Text('Ask Windows PC',
+                              style: TextStyle(
+                                  fontSize: 11, color: palette.textSecondary)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 20),
           Text('Recent transfers',
@@ -2223,10 +2359,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 ),
               ),
             ),
-          ..._recentTransfers.map(
-            (t) => Card(
+          ..._recentTransfers.map((t) {
+            final hasLocal = _hasLocalCopy(t);
+            return Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
+                onTap: hasLocal ? () => _openRecentTransfer(t) : null,
                 leading: Container(
                   width: 40,
                   height: 40,
@@ -2245,19 +2383,32 @@ class _BeruHomePageState extends State<BeruHomePage> {
                     overflow: TextOverflow.ellipsis,
                     style:
                         TextStyle(fontSize: 11, color: palette.textSecondary)),
-                trailing: Text(
-                  (t['status'] ?? '').toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: t['status'] == 'Failed'
-                        ? palette.terracotta
-                        : palette.sage,
-                  ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      (t['status'] ?? '').toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: t['status'] == 'Failed'
+                            ? palette.terracotta
+                            : palette.sage,
+                      ),
+                    ),
+                    if (hasLocal) ...[
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.open_in_new_rounded,
+                        size: 15,
+                        color: palette.textSecondary,
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ),
-          ),
+            );
+          }),
         ],
       ),
     );

@@ -2,10 +2,12 @@ package com.onebridge.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -290,6 +292,11 @@ class MainActivity : FlutterActivity() {
                         val body = call.argument<String>("body") ?: ""
                         result.success(showFileTransferNotification(title, body))
                     }
+                    "openDownloadedFile" -> {
+                        val fileName = call.argument<String>("file_name") ?: ""
+                        val filePath = call.argument<String>("file_path")
+                        result.success(openDownloadedFile(fileName, filePath))
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -342,6 +349,55 @@ class MainActivity : FlutterActivity() {
             out.flush()
         }
         return destFile.absolutePath
+    }
+
+    private fun openDownloadedFile(rawName: String, filePath: String?): Boolean {
+        val fallbackName = if (!filePath.isNullOrBlank()) File(filePath).name else ""
+        val baseName = File(rawName.ifBlank { fallbackName }).name
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && baseName.isNotBlank()) {
+            try {
+                val projection = arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.MIME_TYPE,
+                )
+                contentResolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                    arrayOf(baseName),
+                    "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(0)
+                        val mime = cursor.getString(1) ?: "*/*"
+                        val contentUri = ContentUris.withAppendedId(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            id,
+                        )
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(contentUri, mime.ifBlank { "*/*" })
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(viewIntent)
+                        return true
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall back to opening the system Downloads view below.
+            }
+        }
+
+        return try {
+            val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(downloadsIntent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun showFileTransferNotification(title: String, body: String): Boolean {

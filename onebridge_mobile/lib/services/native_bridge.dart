@@ -146,6 +146,23 @@ class BeruNativeBridgeService {
     } catch (_) {}
   }
 
+  /// Opens a locally saved transfer via MediaStore Downloads or the Downloads app.
+  Future<bool> openDownloadedFile({
+    required String fileName,
+    String? filePath,
+  }) async {
+    if (!_useAndroid) return false;
+    try {
+      return (await _nativeChannel.invokeMethod<bool>('openDownloadedFile', {
+            'file_name': fileName,
+            if (filePath != null && filePath.isNotEmpty) 'file_path': filePath,
+          })) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> openUrl(String url) async {
     if (!_useAndroid) return true;
     try {

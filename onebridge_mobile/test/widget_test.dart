@@ -814,4 +814,151 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('6-CHARACTER CODE'), findsOneWidget);
   });
+
+  testWidgets('Home header greets user by local profile name or falls back to Hello',
+      (WidgetTester tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'hub_url': 'http://127.0.0.1:8000',
+      'device_token': 'tok-greeting-1',
+      'device_id': 'dev-greeting-1',
+    });
+    final statusNotifier = ValueNotifier<String>('connected');
+    addTearDown(statusNotifier.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: BeruHomePage(
+          connectionStatusNotifierForTest: statusNotifier,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    expect(find.text('Hello'), findsOneWidget);
+    expect(find.text('Everything is connected'), findsNothing);
+    expect(find.text('Ready on your network'), findsNothing);
+
+    FlutterSecureStorage.setMockInitialValues({
+      'hub_url': 'http://127.0.0.1:8000',
+      'device_token': 'tok-greeting-2',
+      'device_id': 'dev-greeting-2',
+      'profile_name': 'Sanjay',
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: BeruHomePage(
+          key: const ValueKey('home_with_profile_name'),
+          connectionStatusNotifierForTest: statusNotifier,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    expect(find.text('Hello, Sanjay'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Files tab shows offline message, disables send actions, keeps recent transfers tappable, and restores when online',
+      (WidgetTester tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'hub_url': 'http://127.0.0.1:8000',
+      'device_token': 'tok-files-1',
+      'device_id': 'dev-files-1',
+      'profile_name': 'Sanjay',
+    });
+    final statusNotifier = ValueNotifier<String>('offline');
+    addTearDown(statusNotifier.dispose);
+    Map<String, String>? openedTransfer;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: BeruHomePage(
+          connectionStatusNotifierForTest: statusNotifier,
+          initialRecentTransfersForTest: const [
+            {
+              'id': 'tr-local-1',
+              'name': 'report.pdf',
+              'status': 'Received',
+              'detail': 'Download/OneBridge/report.pdf',
+              'path': 'Download/OneBridge/report.pdf',
+            },
+            {
+              'id': 'tr-remote-only',
+              'name': 'notes.txt',
+              'status': 'Sent',
+              'detail': 'To Windows PC',
+            },
+          ],
+          onOpenTransferForTest: (t) => openedTransfer = t,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    // Switch to Files tab
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BeruFloatingNavBar),
+        matching: find.text('Files'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('You are offline. You can’t send files.'), findsOneWidget);
+    expect(find.text('Recent transfers'), findsOneWidget);
+    expect(find.text('report.pdf'), findsOneWidget);
+    expect(find.text('notes.txt'), findsOneWidget);
+
+    final sendInkWell = tester.widget<InkWell>(
+      find.ancestor(
+        of: find.text('Send files'),
+        matching: find.byType(InkWell),
+      ),
+    );
+    final browseInkWell = tester.widget<InkWell>(
+      find.ancestor(
+        of: find.text('Browse PC'),
+        matching: find.byType(InkWell),
+      ),
+    );
+    expect(sendInkWell.onTap, isNull);
+    expect(browseInkWell.onTap, isNull);
+
+    // Tapping disabled Browse PC stays on Files tab
+    await tester.tap(find.text('Browse PC'));
+    await tester.pump();
+    expect(find.text('Shared files'), findsOneWidget);
+
+    // Recent file with local copy remains tappable while offline
+    await tester.tap(find.text('report.pdf'));
+    await tester.pump();
+    expect(openedTransfer?['id'], 'tr-local-1');
+
+    // Back online -> offline banner disappears and actions restore
+    statusNotifier.value = 'connected';
+    await tester.pump();
+
+    expect(find.text('You are offline. You can’t send files.'), findsNothing);
+    final restoredSendInkWell = tester.widget<InkWell>(
+      find.ancestor(
+        of: find.text('Send files'),
+        matching: find.byType(InkWell),
+      ),
+    );
+    final restoredBrowseInkWell = tester.widget<InkWell>(
+      find.ancestor(
+        of: find.text('Browse PC'),
+        matching: find.byType(InkWell),
+      ),
+    );
+    expect(restoredSendInkWell.onTap, isNotNull);
+    expect(restoredBrowseInkWell.onTap, isNotNull);
+  });
 }
