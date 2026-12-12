@@ -30,14 +30,37 @@ class MobileTransferClient {
 
   String _deriveMime(String fileName) {
     final lower = fileName.toLowerCase();
+    if (lower.endsWith('.apk')) return 'application/vnd.android.package-archive';
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.webp')) return 'image/webp';
     if (lower.endsWith('.gif')) return 'image/gif';
     if (lower.endsWith('.pdf')) return 'application/pdf';
     if (lower.endsWith('.mp4')) return 'video/mp4';
+    if (lower.endsWith('.mp3')) return 'audio/mpeg';
+    if (lower.endsWith('.wav')) return 'audio/wav';
+    if (lower.endsWith('.m4a')) return 'audio/mp4';
     if (lower.endsWith('.zip')) return 'application/zip';
+    if (lower.endsWith('.txt')) return 'text/plain';
+    if (lower.endsWith('.json')) return 'application/json';
+    if (lower.endsWith('.csv')) return 'text/csv';
     return 'application/octet-stream';
+  }
+
+  File _resolveUniqueFile(Directory dir, String fileName) {
+    final safeName = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    final baseName = safeName.isEmpty ? 'onebridge_file' : safeName;
+    var candidate = File("${dir.path}/$baseName");
+    if (!candidate.existsSync()) return candidate;
+    final dot = baseName.lastIndexOf('.');
+    final stem = (dot > 0 && dot < baseName.length - 1) ? baseName.substring(0, dot) : baseName;
+    final ext = (dot > 0 && dot < baseName.length - 1) ? baseName.substring(dot) : '';
+    var counter = 1;
+    while (candidate.existsSync() && counter < 10000) {
+      candidate = File("${dir.path}/$stem ($counter)$ext");
+      counter++;
+    }
+    return candidate;
   }
 
   /// Uploads a file in chunks to Hub
@@ -132,7 +155,12 @@ class MobileTransferClient {
       throw Exception("Integrity check failed: SHA-256 mismatch!");
     }
 
-    final resolvedMime = mimeType ?? _deriveMime(fileName);
+    final derivedMime = _deriveMime(fileName);
+    final rawMime = (mimeType ?? '').trim();
+    final resolvedMime =
+        (rawMime.isEmpty || rawMime == 'application/octet-stream')
+            ? derivedMime
+            : rawMime;
     File destFile;
 
     if (nativeSaveOverride != null) {
@@ -157,7 +185,7 @@ class MobileTransferClient {
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);
       }
-      destFile = File("${dir.path}/$fileName");
+      destFile = _resolveUniqueFile(dir, fileName);
       await destFile.writeAsBytes(downloadedBytes);
     }
 

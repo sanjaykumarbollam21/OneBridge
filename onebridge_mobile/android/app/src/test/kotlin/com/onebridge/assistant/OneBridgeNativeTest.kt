@@ -118,4 +118,33 @@ class OneBridgeNativeTest {
         assertEquals("ended", inEnd?.state)
         assertEquals("incoming", inEnd?.direction)
     }
+
+    @Test
+    fun fileUtilsPreserveExtensionsOnDuplicatesAndResolveMime() {
+        val existing = setOf("app-debug.apk", "app-debug (1).apk", "README")
+        assertEquals(
+            "app-debug (2).apk",
+            OneBridgeFileUtils.nextUniqueFileName("app-debug.apk") { it in existing },
+        )
+        assertEquals(
+            "photo.png",
+            OneBridgeFileUtils.nextUniqueFileName("photo.png") { it in existing },
+        )
+        assertEquals(
+            "README (1)",
+            OneBridgeFileUtils.nextUniqueFileName("README") { it in existing },
+        )
+        assertEquals(
+            "application/vnd.android.package-archive",
+            OneBridgeFileUtils.resolveMimeType("app-debug.apk", "application/octet-stream"),
+        )
+        assertEquals(
+            "application/pdf",
+            OneBridgeFileUtils.resolveMimeType("notes.pdf", null),
+        )
+        assertEquals(
+            "image/png",
+            OneBridgeFileUtils.resolveMimeType("clip.bin", "image/png"),
+        )
+    }
 }

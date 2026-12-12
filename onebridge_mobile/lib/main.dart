@@ -417,7 +417,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
       filePath: transfer['path'],
     );
     if (!opened && mounted) {
-      _showSnack('Saved at ${transfer['path'] ?? 'Downloads/OneBridge'}');
+      _showSnack(
+        'Could not open ${transfer['name'] ?? 'file'}. Stored at ${transfer['path'] ?? 'Downloads/OneBridge'}',
+      );
     }
   }
 
@@ -896,13 +898,16 @@ class _BeruHomePageState extends State<BeruHomePage> {
         fileName: fileName,
         mimeType: msg['mime']?.toString(),
       );
+      final savedName = file.uri.pathSegments.isNotEmpty
+          ? file.uri.pathSegments.last
+          : fileName;
       if (mounted) {
         setState(() {
           final idx =
               _recentTransfers.indexWhere((t) => t['id'] == transferId);
           final entry = {
             'id': transferId,
-            'name': fileName,
+            'name': savedName,
             'status': 'Received',
             'detail': file.path,
             'path': file.path,
@@ -914,11 +919,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
           }
         });
       }
-      _addActivity('File Received', '$fileName saved to ${file.path}');
-      _showSnack('Received $fileName');
+      _addActivity('File Received', '$savedName saved to ${file.path}');
+      _showSnack('Received $savedName');
       await _nativeBridge.showFileNotification(
         title: 'File received',
-        body: '$fileName saved to Downloads/OneBridge',
+        body: '$savedName saved to Downloads/OneBridge',
       );
     } catch (e) {
       _handledTransferIds.remove(transferId);

@@ -20,6 +20,13 @@ const DesktopTransferClient = require("../files/transfer_client");
 const tempDownloadDir = path.join(os.tmpdir(), "onebridge_desktop_test_downloads");
 const transferClient = new DesktopTransferClient("http://127.0.0.1:8000", "test-token", tempDownloadDir);
 assert.strictEqual(transferClient.hubBaseUrl, "http://127.0.0.1:8000");
+assert.strictEqual(transferClient.deriveMime("app-debug.apk"), "application/vnd.android.package-archive");
+assert.strictEqual(transferClient.deriveMime("report.pdf"), "application/pdf");
+const dupSeed = path.join(tempDownloadDir, "app-debug.apk");
+fs.writeFileSync(dupSeed, "seed");
+const uniqueDup = transferClient.resolveUniquePath("app-debug.apk");
+assert.strictEqual(path.basename(uniqueDup), "app-debug (1).apk");
+fs.unlinkSync(dupSeed);
 console.log("PASS: DesktopTransferClient verified");
 
 // Test HandoverClient

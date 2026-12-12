@@ -22,6 +22,7 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -302,21 +303,44 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun mediaStoreDownloadExists(
+        resolver: android.content.ContentResolver,
+        displayName: String,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return try {
+            resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf(displayName, "${Environment.DIRECTORY_DOWNLOADS}/OneBridge%"),
+                null,
+            )?.use { cursor -> cursor.moveToFirst() } ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun saveDownloadedFileToDownloads(
         rawName: String,
         mimeType: String,
         bytes: ByteArray,
     ): String {
-        val baseName = File(rawName).name
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .ifBlank { "onebridge_file_${System.currentTimeMillis()}" }
+        val sanitized = OneBridgeFileUtils.sanitizeFileName(
+            rawName,
+            fallback = "onebridge_file_${System.currentTimeMillis()}",
+        )
+        val resolvedMime = OneBridgeFileUtils.resolveMimeType(sanitized, mimeType)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val resolver = contentResolver
+                val uniqueName = OneBridgeFileUtils.nextUniqueFileName(sanitized) { candidate ->
+                    mediaStoreDownloadExists(resolver, candidate)
+                }
                 val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, baseName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, resolvedMime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/OneBridge")
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
@@ -330,7 +354,14 @@ class MainActivity : FlutterActivity() {
                         values.clear()
                         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
-                        return "${Environment.DIRECTORY_DOWNLOADS}/OneBridge/$baseName"
+                        var actualName = uniqueName
+                        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val stored = c.getString(0)
+                                if (!stored.isNullOrBlank()) actualName = stored
+                            }
+                        }
+                        return "${Environment.DIRECTORY_DOWNLOADS}/OneBridge/$actualName"
                     } catch (e: Throwable) {
                         resolver.delete(uri, null, null)
                         throw e
@@ -343,7 +374,10 @@ class MainActivity : FlutterActivity() {
 
         val rootDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
         val targetDir = File(rootDir, "OneBridge").apply { mkdirs() }
-        val destFile = File(targetDir, baseName)
+        val uniqueLocalName = OneBridgeFileUtils.nextUniqueFileName(sanitized) { candidate ->
+            File(targetDir, candidate).exists()
+        }
+        val destFile = File(targetDir, uniqueLocalName)
         FileOutputStream(destFile).use { out ->
             out.write(bytes)
             out.flush()
@@ -351,12 +385,51 @@ class MainActivity : FlutterActivity() {
         return destFile.absolutePath
     }
 
-    private fun openDownloadedFile(rawName: String, filePath: String?): Boolean {
-        val fallbackName = if (!filePath.isNullOrBlank()) File(filePath).name else ""
-        val baseName = File(rawName.ifBlank { fallbackName }).name
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+    private fun tryStartViewIntent(uri: Uri, mimeType: String): Boolean {
+        val candidates = listOf(mimeType.ifBlank { "*/*" }, "*/*").distinct()
+        for (mime in candidates) {
+            try {
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(viewIntent)
+                return true
+            } catch (_: Throwable) {
+                // Try fallback MIME type or caller fallback.
+            }
+        }
+        return false
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && baseName.isNotBlank()) {
+    private fun openLocalFileWithProvider(file: File): Boolean {
+        if (!file.exists() || !file.isFile) return false
+        return try {
+            val contentUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file,
+            )
+            val mime = OneBridgeFileUtils.resolveMimeType(file.name, null)
+            tryStartViewIntent(contentUri, mime)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun openDownloadedFile(rawName: String, filePath: String?): Boolean {
+        if (!filePath.isNullOrBlank()) {
+            val directFile = File(filePath)
+            if (directFile.exists() && openLocalFileWithProvider(directFile)) {
+                return true
+            }
+        }
+
+        val candidateSource = if (!filePath.isNullOrBlank()) File(filePath).name else rawName
+        val lookupName = OneBridgeFileUtils.sanitizeFileName(candidateSource, fallback = "")
+        if (lookupName.isBlank()) return false
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val projection = arrayOf(
                     MediaStore.MediaColumns._ID,
@@ -366,38 +439,48 @@ class MainActivity : FlutterActivity() {
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                     projection,
                     "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
-                    arrayOf(baseName),
+                    arrayOf(lookupName),
                     "${MediaStore.MediaColumns.DATE_ADDED} DESC",
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val id = cursor.getLong(0)
-                        val mime = cursor.getString(1) ?: "*/*"
+                        val cursorMime = cursor.getString(1)
+                        val resolvedMime = OneBridgeFileUtils.resolveMimeType(lookupName, cursorMime)
                         val contentUri = ContentUris.withAppendedId(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                             id,
                         )
-                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(contentUri, mime.ifBlank { "*/*" })
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (tryStartViewIntent(contentUri, resolvedMime)) {
+                            return true
                         }
-                        startActivity(viewIntent)
-                        return true
+                        return try {
+                            val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(downloadsIntent)
+                            true
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
                 }
             } catch (_: Throwable) {
-                // Fall back to opening the system Downloads view below.
+                // Fall through to app-local directory lookup.
             }
         }
 
-        return try {
-            val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val fallbackDirs = listOfNotNull(
+            getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { File(it, "OneBridge") },
+            cacheDir,
+            filesDir,
+        )
+        for (dir in fallbackDirs) {
+            val candidate = File(dir, lookupName)
+            if (candidate.exists() && openLocalFileWithProvider(candidate)) {
+                return true
             }
-            startActivity(downloadsIntent)
-            true
-        } catch (_: Throwable) {
-            false
         }
+        return false
     }
 
     private fun showFileTransferNotification(title: String, body: String): Boolean {

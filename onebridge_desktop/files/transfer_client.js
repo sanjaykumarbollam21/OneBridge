@@ -24,6 +24,44 @@ class DesktopTransferClient {
     }
   }
 
+  deriveMime(fileName) {
+    const ext = path.extname(String(fileName || "")).toLowerCase();
+    const map = {
+      ".apk": "application/vnd.android.package-archive",
+      ".pdf": "application/pdf",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".webp": "image/webp",
+      ".gif": "image/gif",
+      ".mp4": "video/mp4",
+      ".mp3": "audio/mpeg",
+      ".wav": "audio/wav",
+      ".m4a": "audio/mp4",
+      ".zip": "application/zip",
+      ".txt": "text/plain",
+      ".json": "application/json",
+      ".csv": "text/csv"
+    };
+    return map[ext] || "application/octet-stream";
+  }
+
+  resolveUniquePath(fileName) {
+    const safeName = path.basename(String(fileName || "onebridge_file")).replace(/[\\/:*?"<>|]/g, "_").trim() || "onebridge_file";
+    let candidate = path.join(this.downloadDir, safeName);
+    if (!fs.existsSync(candidate)) {
+      return candidate;
+    }
+    const ext = path.extname(safeName);
+    const stem = ext ? safeName.slice(0, -ext.length) : safeName;
+    let counter = 1;
+    while (fs.existsSync(candidate) && counter < 10000) {
+      candidate = path.join(this.downloadDir, `${stem} (${counter})${ext}`);
+      counter++;
+    }
+    return candidate;
+  }
+
   async uploadFile(filePath, toDevice) {
     const fileBytes = fs.readFileSync(filePath);
     const fileSize = fileBytes.length;
@@ -43,7 +81,7 @@ class DesktopTransferClient {
         name: fileName,
         size: fileSize,
         sha256: sha256Hash,
-        mime: "application/octet-stream"
+        mime: this.deriveMime(fileName)
       })
     });
 
@@ -96,8 +134,8 @@ class DesktopTransferClient {
       throw new Error("Integrity check failed: SHA-256 mismatch!");
     }
 
-    // Save to Downloads/Beru/
-    const destinationPath = path.join(this.downloadDir, fileName);
+    // Save to Downloads/OneBridge/ preserving extension on duplicate filenames
+    const destinationPath = this.resolveUniquePath(fileName);
     fs.writeFileSync(destinationPath, buffer);
 
     // Send ACK to hub

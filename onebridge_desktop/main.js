@@ -570,12 +570,13 @@ async function handleIncomingFileReady(msg) {
   try {
     const client = new DesktopTransferClient(appState.hubUrl, token);
     const dest = await client.downloadAndVerifyFile(msg.transfer_id, msg.sha256, msg.name);
-    appState.transfers.unshift({ name: msg.name, status: "verified", path: dest });
-    addActivity("File Received", `${msg.name} saved to ${dest}`);
+    const savedName = path.basename(dest);
+    appState.transfers.unshift({ name: savedName, status: "verified", path: dest });
+    addActivity("File Received", `${savedName} saved to ${dest}`);
     if (Notification.isSupported()) {
       new Notification({
         title: "File received",
-        body: `${msg.name} saved to ${dest}`
+        body: `${savedName} saved to ${dest}`
       }).show();
     }
     pushStateToRenderer();
