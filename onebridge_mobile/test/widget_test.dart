@@ -377,13 +377,29 @@ void main() {
     expect(result, 'WB6K2T');
   });
 
-  test('BeruTheme configures subtle warm dividers', () {
+  test('BeruTheme configures subtle warm dividers and layered dark charcoal tokens', () {
     final lightDivider = BeruTheme.light().dividerTheme;
     final darkDivider = BeruTheme.dark().dividerTheme;
     expect(lightDivider.thickness, 0.75);
     expect(darkDivider.thickness, 0.75);
     expect(lightDivider.color, isNotNull);
     expect(darkDivider.color, isNotNull);
+
+    // Light mode preserved exactly
+    expect(BeruPalette.light.canvas, const Color(0xFFFBF8F2));
+    expect(BeruPalette.light.surface, const Color(0xFFFFFDF9));
+    expect(BeruPalette.light.accent, const Color(0xFFB8733E));
+
+    // Dark mode uses layered Warm Charcoal steps and readable secondary text
+    expect(BeruPalette.dark.canvas, const Color(0xFF1A1817));
+    expect(BeruPalette.dark.surface, const Color(0xFF24201E));
+    expect(BeruPalette.dark.elevated, const Color(0xFF2F2A27));
+    expect(BeruPalette.dark.surface.computeLuminance(),
+        greaterThan(BeruPalette.dark.canvas.computeLuminance()));
+    expect(BeruPalette.dark.elevated.computeLuminance(),
+        greaterThan(BeruPalette.dark.surface.computeLuminance()));
+    expect(BeruPalette.dark.textSecondary.computeLuminance(),
+        greaterThan(0.50));
   });
 
   testWidgets('AppPermissionsScreen lists only OneBridge-used permissions',

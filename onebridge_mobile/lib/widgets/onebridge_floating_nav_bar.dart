@@ -53,8 +53,13 @@ class BeruFloatingNavBar extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + bottomInset),
       decoration: BoxDecoration(
-        color: palette.surface.withValues(alpha: 0.95),
-        border: Border(top: BorderSide(color: palette.border, width: 1)),
+        color: palette.surface.withValues(alpha: palette.isDark ? 0.97 : 0.95),
+        border: Border(
+          top: BorderSide(
+            color: palette.border.withValues(alpha: palette.isDark ? 0.65 : 1.0),
+            width: 1,
+          ),
+        ),
       ),
       child: SizedBox(
         height: 62,
@@ -77,11 +82,17 @@ class BeruFloatingNavBar extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: centerOrbListening
                               ? palette.accent
-                              : palette.saddle,
-                          border: Border.all(color: palette.canvas, width: 4),
+                              : (palette.isDark
+                                  ? palette.elevated
+                                  : palette.saddle),
+                          border: Border.all(
+                            color: palette.canvas,
+                            width: 4,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.22),
+                              color: Colors.black
+                                  .withValues(alpha: palette.isDark ? 0.36 : 0.22),
                               blurRadius: 16,
                               offset: const Offset(0, 6),
                             ),
@@ -91,7 +102,11 @@ class BeruFloatingNavBar extends StatelessWidget {
                           centerOrbListening
                               ? Icons.graphic_eq_rounded
                               : Icons.mic_none_rounded,
-                          color: Colors.white,
+                          color: palette.isDark
+                              ? (centerOrbListening
+                                  ? palette.onAccent
+                                  : palette.accent)
+                              : Colors.white,
                           size: 24,
                         ),
                       ),

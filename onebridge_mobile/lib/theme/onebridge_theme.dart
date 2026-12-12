@@ -2,24 +2,27 @@ import 'package:material_ui/material_ui.dart';
 
 /// Warm Sand / Caramel / Espresso palette from the OneBridge Figma redesign.
 class BeruColors {
-  // Dark Theme Tokens
-  static const Color darkCanvas = Color(0xFF181411);
-  static const Color darkSurface = Color(0xFF231D19);
-  static const Color darkElevated = Color(0xFF302721);
-  static const Color darkSaddle = Color(0xFF271B16);
-  static const Color darkCaramel = Color(0xFFB8733E);
-  static const Color darkTextPrimary = Color(0xFFF6EFE7);
-  static const Color darkTextSecondary = Color(0xFFB9ADA4);
-  static const Color darkTextMuted = Color(0xFF8C7662);
-  static const Color darkBorder = Color(0xFF493D35);
-  static const Color darkSage = Color(0xFF78A36E);
-  static const Color darkAmber = Color(0xFFDE8F3A);
-  static const Color darkTerracotta = Color(0xFFDE725B);
+  // Dark Theme Tokens (Refined Warm Charcoal + Soft Caramel)
+  static const Color darkCanvas = Color(0xFF1A1817);
+  static const Color darkSurface = Color(0xFF24201E);
+  static const Color darkElevated = Color(0xFF2F2A27);
+  static const Color darkSaddle = Color(0xFF3A312C);
+  static const Color darkCaramel = Color(0xFFC99268);
+  static const Color darkOnAccent = Color(0xFF1B1714);
+  static const Color darkTextPrimary = Color(0xFFF5EFE8);
+  static const Color darkTextSecondary = Color(0xFFCFC4B9);
+  static const Color darkTextMuted = Color(0xFFA29487);
+  static const Color darkBorder = Color(0xFF3C3531);
+  static const Color darkSage = Color(0xFF83AA80);
+  static const Color darkAmber = Color(0xFFD59D5C);
+  static const Color darkTerracotta = Color(0xFFD67E6C);
 
-  // Light Theme Tokens (Figma mobile-app.css / desktop-app.css)
+  // Light Theme Tokens (Figma mobile-app.css / desktop-app.css — preserved)
   static const Color lightCanvas = Color(0xFFFBF8F2);
   static const Color lightSurface = Color(0xFFFFFDF9);
   static const Color lightElevated = Color(0xFFF1E9DF);
+  static const Color lightSaddle = Color(0xFF271B16);
+  static const Color lightCaramel = Color(0xFFB8733E);
   static const Color lightTextPrimary = Color(0xFF2B2521);
   static const Color lightTextSecondary = Color(0xFF7E7269);
   static const Color lightTextMuted = Color(0xFF9A8B7F);
@@ -68,7 +71,7 @@ class BeruPalette extends ThemeExtension<BeruPalette> {
     elevated: BeruColors.darkElevated,
     saddle: BeruColors.darkSaddle,
     accent: BeruColors.darkCaramel,
-    onAccent: BeruColors.darkTextPrimary,
+    onAccent: BeruColors.darkOnAccent,
     textPrimary: BeruColors.darkTextPrimary,
     textSecondary: BeruColors.darkTextSecondary,
     textMuted: BeruColors.darkTextMuted,
@@ -83,8 +86,8 @@ class BeruPalette extends ThemeExtension<BeruPalette> {
     canvas: BeruColors.lightCanvas,
     surface: BeruColors.lightSurface,
     elevated: BeruColors.lightElevated,
-    saddle: BeruColors.darkSaddle,
-    accent: BeruColors.darkCaramel,
+    saddle: BeruColors.lightSaddle,
+    accent: BeruColors.lightCaramel,
     onAccent: BeruColors.lightSurface,
     textPrimary: BeruColors.lightTextPrimary,
     textSecondary: BeruColors.lightTextSecondary,
@@ -194,18 +197,22 @@ class BeruTheme {
       brightness: p.isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: p.canvas,
       colorScheme: scheme,
-      dividerColor: p.border.withValues(alpha: p.isDark ? 0.4 : 0.55),
+      dividerColor: p.border.withValues(alpha: p.isDark ? 0.65 : 0.55),
       dividerTheme: DividerThemeData(
-        color: p.border.withValues(alpha: p.isDark ? 0.4 : 0.55),
+        color: p.border.withValues(alpha: p.isDark ? 0.65 : 0.55),
         thickness: 0.75,
         space: 1,
       ),
       cardTheme: CardThemeData(
         color: p.surface,
-        elevation: 0,
+        elevation: p.isDark ? 1.5 : 0,
+        shadowColor: p.isDark ? Colors.black.withValues(alpha: 0.36) : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.border, width: 1),
+          side: BorderSide(
+            color: p.border.withValues(alpha: p.isDark ? 0.72 : 1.0),
+            width: 1,
+          ),
         ),
       ),
       appBarTheme: AppBarTheme(

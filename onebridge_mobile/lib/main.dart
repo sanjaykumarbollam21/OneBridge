@@ -1609,8 +1609,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: Chip(
-                backgroundColor: palette.surface,
-                side: BorderSide(color: palette.border),
+                backgroundColor:
+                    palette.isDark ? palette.elevated : palette.surface,
+                side: BorderSide(
+                  color: palette.border
+                      .withValues(alpha: palette.isDark ? 0.78 : 1.0),
+                ),
                 avatar: CircleAvatar(backgroundColor: statusColor, radius: 5),
                 label: Text(
                   _connectionStatus == 'connected'
@@ -1688,7 +1692,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           center: const Alignment(0, -0.38),
           radius: 0.92,
           colors: [
-            palette.accent.withValues(alpha: palette.isDark ? 0.14 : 0.09),
+            palette.accent.withValues(alpha: palette.isDark ? 0.08 : 0.09),
             palette.canvas,
           ],
         ),
@@ -1752,6 +1756,19 @@ class _BeruHomePageState extends State<BeruHomePage> {
               onTap: () => _openVoiceMode(startListening: true),
               onLongPress: () => _openVoiceMode(startListening: true),
               child: Card(
+                color: palette.isDark ? palette.elevated : palette.surface,
+                elevation: palette.isDark ? 2 : 0,
+                shadowColor:
+                    palette.isDark ? Colors.black.withValues(alpha: 0.42) : null,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                    color: palette.isDark
+                        ? palette.accent.withValues(alpha: 0.28)
+                        : palette.border,
+                    width: 1,
+                  ),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 14, vertical: 12),
@@ -1865,8 +1882,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   _quickChip(palette, 'Lock PC'),
                   const SizedBox(width: 8),
                   ActionChip(
-                    backgroundColor: palette.surface,
-                    side: BorderSide(color: palette.border),
+                    backgroundColor:
+                        palette.isDark ? palette.elevated : palette.surface,
+                    side: BorderSide(
+                      color: palette.border
+                          .withValues(alpha: palette.isDark ? 0.75 : 1.0),
+                    ),
                     label: Text('Sync Clipboard',
                         style: TextStyle(
                             color: palette.textPrimary, fontSize: 12)),
@@ -1890,8 +1911,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 const SizedBox(width: 8),
                 IconButton.filled(
                   style: IconButton.styleFrom(
-                    backgroundColor: palette.saddle,
-                    foregroundColor: Colors.white,
+                    backgroundColor:
+                        palette.isDark ? palette.accent : palette.saddle,
+                    foregroundColor:
+                        palette.isDark ? palette.onAccent : Colors.white,
                     minimumSize: const Size(48, 48),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -1980,8 +2003,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   Widget _quickChip(BeruPalette palette, String text) {
     return ActionChip(
-      backgroundColor: palette.surface,
-      side: BorderSide(color: palette.border),
+      backgroundColor: palette.isDark ? palette.elevated : palette.surface,
+      side: BorderSide(
+        color: palette.border.withValues(alpha: palette.isDark ? 0.75 : 1.0),
+      ),
       label: Text(text, style: TextStyle(color: palette.textPrimary)),
       onPressed: () {
         _commandController.text = text;
@@ -2702,6 +2727,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
       decoration: BoxDecoration(
         color: palette.elevated,
         borderRadius: BorderRadius.circular(10),
+        border: palette.isDark
+            ? Border.all(color: palette.border.withValues(alpha: 0.65))
+            : null,
       ),
       child: Icon(icon, size: 18, color: palette.accent),
     );
@@ -2805,12 +2833,14 @@ class _BeruHomePageState extends State<BeruHomePage> {
             child: ListTile(
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              leading: const CircleAvatar(
+              leading: CircleAvatar(
                 radius: 22,
-                backgroundColor: Color(0xFF855D49),
+                backgroundColor: palette.isDark
+                    ? palette.elevated
+                    : const Color(0xFF855D49),
                 child: Text('OB',
                     style: TextStyle(
-                        color: Colors.white,
+                        color: palette.isDark ? palette.accent : Colors.white,
                         fontWeight: FontWeight.w700,
                         fontSize: 13)),
               ),

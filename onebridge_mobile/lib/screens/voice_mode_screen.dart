@@ -203,7 +203,7 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                 center: const Alignment(0, -0.18),
                 radius: 0.95,
                 colors: [
-                  palette.accent.withValues(alpha: palette.isDark ? 0.16 : 0.11),
+                  palette.accent.withValues(alpha: palette.isDark ? 0.10 : 0.11),
                   palette.canvas,
                 ],
               ),
@@ -243,9 +243,14 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: palette.surface,
+                                color: palette.isDark
+                                    ? palette.elevated
+                                    : palette.surface,
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: palette.border),
+                                border: Border.all(
+                                  color: palette.border.withValues(
+                                      alpha: palette.isDark ? 0.78 : 1.0),
+                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -271,9 +276,15 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: palette.surface.withValues(alpha: 0.72),
+                                color: (palette.isDark
+                                        ? palette.elevated
+                                        : palette.surface)
+                                    .withValues(alpha: 0.85),
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: palette.border),
+                                border: Border.all(
+                                  color: palette.border.withValues(
+                                      alpha: palette.isDark ? 0.78 : 1.0),
+                                ),
                               ),
                               child: Text(
                                 view.languageLabel,
