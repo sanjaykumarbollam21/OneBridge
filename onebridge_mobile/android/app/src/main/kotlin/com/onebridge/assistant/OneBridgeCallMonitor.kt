@@ -12,12 +12,59 @@ import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import java.util.UUID
 
+data class CallTransition(
+    val callId: String,
+    val state: String,
+    val direction: String,
+)
+
+class CallStateTracker {
+    private var currentCallId: String? = null
+    private var currentDirection: String? = null
+
+    fun onTelephonyState(
+        state: Int,
+        newId: () -> String = { "call-${UUID.randomUUID().toString().take(8)}" },
+    ): CallTransition? {
+        val mapped = when (state) {
+            TelephonyManager.CALL_STATE_RINGING -> "ringing"
+            TelephonyManager.CALL_STATE_OFFHOOK -> "active"
+            else -> "ended"
+        }
+
+        if (mapped == "ended") {
+            val activeId = currentCallId ?: return null
+            val activeDirection = currentDirection ?: "incoming"
+            currentCallId = null
+            currentDirection = null
+            return CallTransition(
+                callId = activeId,
+                state = "ended",
+                direction = activeDirection,
+            )
+        }
+
+        if (currentCallId == null) {
+            currentCallId = newId()
+            currentDirection = if (mapped == "ringing") "incoming" else "outgoing"
+        }
+
+        val callId = currentCallId!!
+        val direction = currentDirection ?: if (mapped == "ringing") "incoming" else "outgoing"
+        return CallTransition(
+            callId = callId,
+            state = mapped,
+            direction = direction,
+        )
+    }
+}
+
 class OneBridgeCallMonitor(private val context: Context) {
     private val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
     private var telephonyCallback: TelephonyCallback? = null
     @Suppress("DEPRECATION")
     private var legacyListener: PhoneStateListener? = null
-    private var currentCallId: String? = null
+    private val tracker = CallStateTracker()
     private var registered = false
 
     fun start() {
@@ -64,34 +111,19 @@ class OneBridgeCallMonitor(private val context: Context) {
     }
 
     private fun dispatchState(state: Int, incomingNumber: String?) {
-        val mapped = when (state) {
-            TelephonyManager.CALL_STATE_RINGING -> "ringing"
-            TelephonyManager.CALL_STATE_OFFHOOK -> "active"
-            else -> "ended"
-        }
-
-        if (mapped == "ringing" && currentCallId == null) {
-            currentCallId = "call-${UUID.randomUUID().toString().take(8)}"
-        } else if (mapped == "ended" && currentCallId == null) {
-            return
-        }
-
-        val callId = currentCallId ?: "call-${UUID.randomUUID().toString().take(8)}"
+        val transition = tracker.onTelephonyState(state) ?: return
         val contactName = if (!incomingNumber.isNullOrBlank()) lookupContactName(incomingNumber) else null
 
         OneBridgeNativeBridge.emitEvent(
             "call_state",
             mapOf(
-                "call_id" to callId,
-                "state" to mapped,
+                "call_id" to transition.callId,
+                "state" to transition.state,
+                "direction" to transition.direction,
                 "contact_name" to contactName,
                 "phone_number" to incomingNumber,
             )
         )
-
-        if (mapped == "ended") {
-            currentCallId = null
-        }
     }
 
     private fun lookupContactName(number: String): String? {

@@ -2,6 +2,7 @@ package com.onebridge.assistant
 
 import android.content.Intent
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -79,5 +80,42 @@ class OneBridgeNativeTest {
         assertEquals("com.whatsapp", OneBridgeTelephonyActions.resolveKnownPackage("WhatsApp"))
         assertEquals("com.google.android.youtube", OneBridgeTelephonyActions.resolveKnownPackage("youtube"))
         assertNull(OneBridgeTelephonyActions.resolveKnownPackage("some_custom_app"))
+    }
+
+    @Test
+    fun callStateTrackerDistinguishesOutgoingAndIncomingCalls() {
+        val tracker = CallStateTracker()
+
+        // Spurious IDLE while idle should emit nothing
+        assertNull(tracker.onTelephonyState(TelephonyManager.CALL_STATE_IDLE))
+
+        // Outgoing call: IDLE -> OFFHOOK -> IDLE
+        val outStart = tracker.onTelephonyState(TelephonyManager.CALL_STATE_OFFHOOK) { "call-out-1" }
+        assertNotNull(outStart)
+        assertEquals("call-out-1", outStart?.callId)
+        assertEquals("active", outStart?.state)
+        assertEquals("outgoing", outStart?.direction)
+
+        val outEnd = tracker.onTelephonyState(TelephonyManager.CALL_STATE_IDLE)
+        assertNotNull(outEnd)
+        assertEquals("call-out-1", outEnd?.callId)
+        assertEquals("ended", outEnd?.state)
+        assertEquals("outgoing", outEnd?.direction)
+        assertNull(tracker.onTelephonyState(TelephonyManager.CALL_STATE_IDLE))
+
+        // Incoming call: IDLE -> RINGING -> OFFHOOK -> IDLE
+        val inRing = tracker.onTelephonyState(TelephonyManager.CALL_STATE_RINGING) { "call-in-1" }
+        assertEquals("ringing", inRing?.state)
+        assertEquals("incoming", inRing?.direction)
+
+        val inAnswer = tracker.onTelephonyState(TelephonyManager.CALL_STATE_OFFHOOK)
+        assertEquals("call-in-1", inAnswer?.callId)
+        assertEquals("active", inAnswer?.state)
+        assertEquals("incoming", inAnswer?.direction)
+
+        val inEnd = tracker.onTelephonyState(TelephonyManager.CALL_STATE_IDLE)
+        assertEquals("call-in-1", inEnd?.callId)
+        assertEquals("ended", inEnd?.state)
+        assertEquals("incoming", inEnd?.direction)
     }
 }

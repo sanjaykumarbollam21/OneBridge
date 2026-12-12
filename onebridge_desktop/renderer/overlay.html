@@ -76,12 +76,23 @@
       const priBtn = document.getElementById("ovPrimaryBtn");
 
       if (current.activeCall) {
-        stateEl.innerText = "INCOMING CALL";
+        const callLabel = (
+          current.activeCall.label ||
+          (current.activeCall.direction === "outgoing"
+            ? "Outgoing Call"
+            : current.activeCall.state === "active"
+              ? "Ongoing Call"
+              : "Incoming Call")
+        ).toUpperCase();
+        const isRingingIncoming =
+          current.activeCall.state === "ringing" &&
+          current.activeCall.direction !== "outgoing";
+        stateEl.innerText = callLabel;
         textEl.innerText = current.activeCall.callerDisplay;
         actionsEl.style.display = "flex";
-        secBtn.innerText = "Decline";
+        secBtn.innerText = isRingingIncoming ? "Decline" : "End Call";
         priBtn.innerText = "Answer";
-        priBtn.style.display = current.activeCall.state === "ringing" ? "inline-block" : "none";
+        priBtn.style.display = isRingingIncoming ? "inline-block" : "none";
         secBtn.onclick = () => window.onebridgeApi.callAction("reject");
         priBtn.onclick = () => window.onebridgeApi.callAction("answer");
       } else if (current.pendingConfirm) {

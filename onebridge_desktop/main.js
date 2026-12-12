@@ -459,7 +459,11 @@ function handleWsMessage(raw) {
       pushStateToRenderer();
     } else if (type === "call_state") {
       callOverlay.handleCallState(msg);
-      if (msg.state === "ringing") {
+      const isIncomingRinging =
+        msg.state === "ringing" &&
+        callOverlay.activeCall &&
+        callOverlay.activeCall.direction !== "outgoing";
+      if (isIncomingRinging) {
         showOverlayWindow();
         if (Notification.isSupported()) {
           new Notification({

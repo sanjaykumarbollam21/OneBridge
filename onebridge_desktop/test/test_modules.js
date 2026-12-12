@@ -217,8 +217,34 @@ console.log("PASS: PersonalizationViewController verified");
   const callCtrl = new DesktopCallOverlayController();
   callCtrl.handleCallState({ call_id: "c1", state: "ringing", caller_display: "Mom ••••• 4321", last4: "4321" });
   assert.strictEqual(callCtrl.activeCall.callerDisplay, "Mom ••••• 4321");
+  assert.strictEqual(callCtrl.activeCall.direction, "incoming");
+  assert.strictEqual(callCtrl.activeCall.label, "Incoming Call");
+  callCtrl.handleCallState({ call_id: "c1", state: "active", caller_display: "Mom ••••• 4321", last4: "4321" });
+  assert.strictEqual(callCtrl.activeCall.direction, "incoming");
+  assert.strictEqual(callCtrl.activeCall.label, "Ongoing Call");
   callCtrl.handleCallActionStatus({ call_id: "c1", error: "CALL_ENDED" });
   assert.strictEqual(callCtrl.activeCall, null);
+
+  // Outgoing call (OFFHOOK without prior RINGING) must never show Incoming Call
+  callCtrl.handleCallState({ call_id: "c-out", state: "active", direction: "outgoing", caller_display: "Alex ••••• 1234", last4: "1234" });
+  assert.strictEqual(callCtrl.activeCall.direction, "outgoing");
+  assert.strictEqual(callCtrl.activeCall.label, "Outgoing Call");
+  callCtrl.handleCallState({ call_id: "c-out", state: "ended", direction: "outgoing" });
+  assert.strictEqual(callCtrl.activeCall, null);
+
+  // Fallback inference if direction field omitted on direct OFFHOOK -> active
+  callCtrl.handleCallState({ call_id: "c-out-2", state: "active", caller_display: "Caller ••••• unknown", last4: "unknown" });
+  assert.strictEqual(callCtrl.activeCall.direction, "outgoing");
+  assert.strictEqual(callCtrl.activeCall.label, "Outgoing Call");
+  callCtrl.handleCallState({ call_id: "c-out-2", state: "ended" });
+  assert.strictEqual(callCtrl.activeCall, null);
+
+  const fs = require("fs");
+  const path = require("path");
+  const indexHtml = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8");
+  const overlayHtml = fs.readFileSync(path.join(__dirname, "..", "renderer", "overlay.html"), "utf8");
+  assert.ok(indexHtml.includes("Outgoing Call") && indexHtml.includes("End Call"));
+  assert.ok(overlayHtml.includes("Outgoing Call") && overlayHtml.includes("End Call"));
 
   console.log("PASS: DesktopSkillExecutor, NotificationClient, and CallOverlayController verified");
 

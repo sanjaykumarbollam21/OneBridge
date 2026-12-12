@@ -25,6 +25,7 @@ class CallStateRecord:
     state: str  # "ringing", "active", "ended"
     caller_display: str
     last4: str
+    direction: str = "incoming"  # "incoming" or "outgoing"
     updated_at: float = field(default_factory=time.time)
 
 
@@ -69,6 +70,17 @@ class CallRelay:
         if state not in ("ringing", "active", "ended"):
             state = "ended"
 
+        existing = self._active_calls.get(user_id)
+        raw_direction = str(payload.get("direction") or "").strip().lower()
+        if raw_direction in ("incoming", "outgoing"):
+            direction = raw_direction
+        elif existing and existing.call_id == call_id and existing.direction in ("incoming", "outgoing"):
+            direction = existing.direction
+        elif state == "active":
+            direction = "outgoing"
+        else:
+            direction = "incoming"
+
         contact_name = payload.get("contact_name")
         phone_number = payload.get("phone_number") or payload.get("number")
         caller_display, last4 = self.resolve_caller_display(user_id, contact_name, phone_number)
@@ -80,6 +92,7 @@ class CallRelay:
             state=state,
             caller_display=caller_display,
             last4=last4,
+            direction=direction,
         )
 
         if state == "ended":
@@ -87,7 +100,7 @@ class CallRelay:
         else:
             self._active_calls[user_id] = record
 
-        logger.info("Call state updated user=%s state=%s last4=%s", user_id, state, last4)
+        logger.info("Call state updated user=%s state=%s direction=%s last4=%s", user_id, state, direction, last4)
 
         await self._broadcast_to_other_devices(
             user_id=user_id,
@@ -96,6 +109,7 @@ class CallRelay:
                 "type": "call_state",
                 "call_id": call_id,
                 "state": state,
+                "direction": direction,
                 "caller_display": caller_display,
                 "last4": last4,
                 "timestamp": record.updated_at,
@@ -190,6 +204,7 @@ async def get_active_call_endpoint(
         "call": {
             "call_id": active.call_id,
             "state": active.state,
+            "direction": active.direction,
             "caller_display": active.caller_display,
             "last4": active.last4,
             "updated_at": active.updated_at,

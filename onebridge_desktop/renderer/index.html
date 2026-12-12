@@ -89,10 +89,10 @@
           </div>
         </div>
 
-        <!-- Incoming Call Banner -->
-        <div class="alert-banner" id="callBanner" style="display:none;" role="alertdialog" aria-label="Incoming Call">
+        <!-- Call Banner -->
+        <div class="alert-banner" id="callBanner" style="display:none;" role="alertdialog" aria-label="Call status">
           <div>
-            <small>Incoming Call</small>
+            <small id="callBannerLabel">Incoming Call</small>
             <b id="callerDisplay">Unknown Caller</b>
           </div>
           <div class="alert-banner-actions">
@@ -619,9 +619,22 @@
       // Call banner
       const callBanner = document.getElementById("callBanner");
       if (state.activeCall) {
+        const callLabel =
+          state.activeCall.label ||
+          (state.activeCall.direction === "outgoing"
+            ? "Outgoing Call"
+            : state.activeCall.state === "active"
+              ? "Ongoing Call"
+              : "Incoming Call");
+        const isRingingIncoming =
+          state.activeCall.state === "ringing" &&
+          state.activeCall.direction !== "outgoing";
         callBanner.style.display = "flex";
+        callBanner.setAttribute("aria-label", callLabel);
+        document.getElementById("callBannerLabel").innerText = callLabel;
         document.getElementById("callerDisplay").innerText = state.activeCall.callerDisplay;
-        document.getElementById("answerCallBtn").style.display = state.activeCall.state === "ringing" ? "inline-flex" : "none";
+        document.getElementById("declineCallBtn").innerText = isRingingIncoming ? "Decline" : "End Call";
+        document.getElementById("answerCallBtn").style.display = isRingingIncoming ? "inline-flex" : "none";
       } else {
         callBanner.style.display = "none";
       }
@@ -694,15 +707,27 @@
       }
 
       if (activeCall) {
+        const callHeading = (
+          activeCall.label ||
+          (activeCall.direction === "outgoing"
+            ? "Outgoing Call"
+            : activeCall.state === "active"
+              ? "Ongoing Call"
+              : "Incoming Call")
+        ).toUpperCase();
+        const isRingingIncoming =
+          activeCall.state === "ringing" &&
+          activeCall.direction !== "outgoing";
+        const endTitle = isRingingIncoming ? "Decline" : "End Call";
         html += `
           <div class="desktop-call">
             <span>${svgIcon("phone", 15)}</span>
             <div>
-              <small>INCOMING CALL · ${escapeHtml((activeCall.state || "ringing").toUpperCase())}</small>
+              <small>${escapeHtml(callHeading)} · ${escapeHtml((activeCall.state || "ringing").toUpperCase())}</small>
               <b>${escapeHtml(activeCall.callerDisplay)}</b>
             </div>
-            <button onclick="window.onebridgeApi.callAction('reject')" title="Decline">${svgIcon("x", 14)}</button>
-            ${activeCall.state === "ringing" ? `<button class="accept" onclick="window.onebridgeApi.callAction('answer')" title="Answer">${svgIcon("phone", 14)}</button>` : ""}
+            <button onclick="window.onebridgeApi.callAction('reject')" title="${endTitle}">${svgIcon("x", 14)}</button>
+            ${isRingingIncoming ? `<button class="accept" onclick="window.onebridgeApi.callAction('answer')" title="Answer">${svgIcon("phone", 14)}</button>` : ""}
           </div>
         `;
       }

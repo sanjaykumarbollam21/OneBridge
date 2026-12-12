@@ -311,3 +311,24 @@ async def test_read_notifications_and_allowlist_persistence(client):
     assert res["status"] == "ok"
     assert res["data"]["count"] == 1
     assert "WhatsApp" in res["data"]["summary"]
+
+
+@pytest.mark.asyncio
+async def test_outgoing_call_direction_preserved_and_cleared_on_end():
+    call_relay._active_calls.clear()
+    rec = await call_relay.handle_call_state(
+        user_id="user-out-1",
+        source_device_id="phone-1",
+        payload={"call_id": "call-out-1", "state": "active", "contact_name": "Alex", "phone_number": "+919876500001"},
+    )
+    assert rec.state == "active"
+    assert rec.direction == "outgoing"
+    assert call_relay.get_active_call("user-out-1").direction == "outgoing"
+
+    end_rec = await call_relay.handle_call_state(
+        user_id="user-out-1",
+        source_device_id="phone-1",
+        payload={"call_id": "call-out-1", "state": "ended", "direction": "outgoing"},
+    )
+    assert end_rec.direction == "outgoing"
+    assert call_relay.get_active_call("user-out-1") is None

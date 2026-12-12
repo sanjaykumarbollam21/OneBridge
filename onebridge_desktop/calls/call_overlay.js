@@ -9,6 +9,17 @@ class DesktopCallOverlayController {
     this.statusNotice = "";
   }
 
+  static getCallLabel(call) {
+    if (!call) return "";
+    if (String(call.direction || "").toLowerCase() === "outgoing") {
+      return "Outgoing Call";
+    }
+    if (String(call.state || "").toLowerCase() === "active") {
+      return "Ongoing Call";
+    }
+    return "Incoming Call";
+  }
+
   handleCallState(msg) {
     if (!msg) return;
     const state = String(msg.state || "ended").toLowerCase();
@@ -17,13 +28,29 @@ class DesktopCallOverlayController {
       this.statusNotice = "";
       return;
     }
-    this.activeCall = {
+    const rawDir = String(msg.direction || "").trim().toLowerCase();
+    const prev = this.activeCall;
+    let direction;
+    if (rawDir === "incoming" || rawDir === "outgoing") {
+      direction = rawDir;
+    } else if (prev && prev.callId === msg.call_id && (prev.direction === "incoming" || prev.direction === "outgoing")) {
+      direction = prev.direction;
+    } else if (state === "active") {
+      direction = "outgoing";
+    } else {
+      direction = "incoming";
+    }
+
+    const nextCall = {
       callId: msg.call_id,
       state,
+      direction,
       callerDisplay: msg.caller_display || `Caller ••••• ${msg.last4 || "unknown"}`,
       last4: msg.last4 || "unknown",
       timestamp: msg.timestamp || Date.now() / 1000
     };
+    nextCall.label = DesktopCallOverlayController.getCallLabel(nextCall);
+    this.activeCall = nextCall;
     this.statusNotice = "";
   }
 
