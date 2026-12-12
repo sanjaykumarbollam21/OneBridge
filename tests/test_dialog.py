@@ -55,7 +55,7 @@ async def test_slot_filling_and_expiration():
     turn1 = await dialog_manager.process_user_text(user_id=user_id, text="send a message")
     assert turn1.type == "clarify"
     assert "recipient" in turn1.missing_slots
-    assert "Who would you like to send the message to?" in turn1.question
+    assert turn1.question == "Send to whom?"
 
     # Step 2: User responds with recipient: "Alice saying I am on my way"
     turn2 = await dialog_manager.process_user_text(user_id=user_id, text="Alice saying I am on my way")

@@ -119,8 +119,34 @@ def extract_explicit_target(text: str) -> tuple[str | None, str]:
     return target, cleaned
 
 
+def _normalize_spoken_command_noise(text: str) -> str:
+    """Normalize common multilingual ASR phonetic slips inside command phrases."""
+    out = re.sub(r"[.!?,;]+$", "", text.strip()).strip()
+    if not out:
+        return ""
+
+    # Normalize Tenglish/Hinglish verb inflections when paired with command actions (e.g. "open chai" -> "open chey")
+    out = re.sub(
+        r"\b(open|close|lock|call|send|play|pause|stop|mute|unmute|on|off|search|check|set|show|restart|sleep)\s+(?:cheyyi|cheyandi|cheyi|chai|chay|che)\b",
+        r"\1 chey",
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # Whisper frequently hears "WhatsApp" in mixed-language speech as "What's up" / "wats up"
+    if re.search(r"\b(?:open|launch|start|send|message|chey|karo|kholo|teruvu|pampu|bhejo|lo|pe|par)\b", out, re.IGNORECASE):
+        out = re.sub(
+            r"\b(?:what'?s\s+up|whats\s+up|wats\s*up|wats\s*app)\b",
+            "WhatsApp",
+            out,
+            flags=re.IGNORECASE,
+        )
+
+    return re.sub(r"\s+", " ", out).strip()
+
+
 def match_rules(text: str) -> RuleMatch | None:
-    raw_text = re.sub(r"[.!?]+$", "", text.strip()).strip()
+    raw_text = _normalize_spoken_command_noise(text)
     if not raw_text:
         return None
 
@@ -150,9 +176,9 @@ def match_rules(text: str) -> RuleMatch | None:
     if vol_plain:
         return RuleMatch("set_volume", {}, explicit_target, 0.85)
 
-    # 3. open_app (EN + Hinglish/Tenglish e.g. "WhatsApp open chey", "Spotify kholo")
+    # 3. open_app (EN + Hinglish/Tenglish e.g. "WhatsApp open chey", "WhatsApp open cheyyi", "Spotify kholo")
     open_match = re.search(
-        r"^(?:(?:open|launch|start)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s]+)|([a-zA-Z0-9_\-\.\s]+?)\s+(?:app\s+)?(?:open\s+chey|open\s+karo|teruvu|kholo))$",
+        r"^(?:(?:open|launch|start)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s]+?)(?:\s+(?:chey|cheyyi|cheyandi|karo))?|([a-zA-Z0-9_\-\.\s]+?)\s+(?:app\s+)?(?:open\s+(?:chey|cheyyi|cheyandi|cheyi|chai|chay|karo)|teruvu|kholo))$",
         cleaned,
         re.IGNORECASE,
     )

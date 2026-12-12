@@ -666,14 +666,17 @@ class _BeruHomePageState extends State<BeruHomePage> {
             if (status != 'ok') {
               replyText = err ?? 'Command $status';
             } else if (lastStepData?['opened_whatsapp'] == true) {
-              replyText = 'Opened WhatsApp chat. Tap send on your phone.';
+              replyText = 'Message is ready, tap send.';
             } else if (lastStepData?['status_text'] == 'opened panel') {
               replyText =
                   'Opened ${lastStepData?['setting'] ?? 'settings'} panel.';
             } else if (lastStepData?['summary'] != null) {
               replyText = lastStepData!['summary'].toString();
+            } else if (lastStepData?['opened_app'] == true &&
+                lastStepData?['app_name'] != null) {
+              replyText = 'Opening ${lastStepData!['app_name']}.';
             } else {
-              replyText = 'Action completed.';
+              replyText = 'Done.';
             }
             setState(() {
               _orbState =
@@ -1066,7 +1069,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 st.startsWith('error:') ? st.substring(6).trim() : '';
             _assistantReply = detail.isNotEmpty
                 ? detail
-                : 'I didn\'t catch that. Please tap and try again.';
+                : 'Didn\'t catch that.';
           } else {
             _orbState = BeruOrbState.idle;
           }

@@ -24,21 +24,22 @@ _LANGUAGE_ALIASES: dict[str, LanguageHint] = {
 
 _LANGUAGE_PROMPTS: dict[LanguageHint, str] = {
     "auto": (
-        "Hey OneBridge, OneBridge, open WhatsApp, call Mom, Wi-Fi on chey, "
-        "timer pettu, DND band karo, alarm lagao, screenshot teeyi, battery entha, "
-        "Bluetooth on karo, mobile data off chey, English Hindi Telugu voice commands."
+        "Hey OneBridge, OneBridge, open WhatsApp, WhatsApp open chey, YouTube open chey, "
+        "Settings open chey, call Mom, Wi-Fi on chey, timer pettu, DND band karo, "
+        "alarm lagao, screenshot teeyi, battery entha, Bluetooth on karo, mobile data off chey."
     ),
     "en": (
-        "Hey OneBridge, open WhatsApp, call Mom, set a timer for 5 minutes, "
+        "Hey OneBridge, open WhatsApp, open YouTube, call Mom, set a timer for 5 minutes, "
         "turn on Wi-Fi, turn off mobile data, take a screenshot, lock my PC."
     ),
     "hi": (
-        "Hey OneBridge, Mom ko call karo, WhatsApp bhejo, 10 minutes ka timer lagao, "
+        "Hey OneBridge, WhatsApp kholo, Mom ko call karo, WhatsApp bhejo, 10 minutes ka timer lagao, "
         "DND band karo, Wi-Fi on karo, torch jalao, screenshot lo, PC lock karo."
     ),
     "te": (
-        "Hey OneBridge, Amma ki call chey, WhatsApp pampu, timer pettu, "
-        "Wi-Fi on chey, mobile data off chey, DND pettu, screenshot teeyi, PC lock chey."
+        "Hey OneBridge, WhatsApp open chey, YouTube open chey, Amma ki call chey, "
+        "WhatsApp pampu, timer pettu, Wi-Fi on chey, mobile data off chey, DND pettu, "
+        "screenshot teeyi, PC lock chey."
     ),
 }
 

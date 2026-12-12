@@ -60,6 +60,10 @@ MULTILINGUAL_EVAL_CASES: list[EvalCase] = [
     EvalCase("te", "స్క్రీన్‌షాట్ తీసుకో", "android", "pc_file_and_system", {"operation": "screenshot"}, "windows", "none"),
     EvalCase("te", "బ్యాటరీ ఎంత ఉంది", "android", "pc_file_and_system", {"operation": "battery_status"}, "windows", "none"),
     EvalCase("te", "వాల్యూమ్ 45 పెట్టు", "windows", "set_volume", {"level": 45}, "windows", "none"),
+    # Tenglish & common Whisper phonetic slips for open_app
+    EvalCase("tenglish", "WhatsApp open chey", "android", "open_app", {"app_name": "WhatsApp"}, "android", "none"),
+    EvalCase("tenglish", "WhatsApp open cheyyi", "android", "open_app", {"app_name": "WhatsApp"}, "android", "none"),
+    EvalCase("tenglish", "What's up open chai?", "android", "open_app", {"app_name": "WhatsApp"}, "android", "none"),
 ]
 
 

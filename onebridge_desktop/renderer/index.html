@@ -598,9 +598,9 @@
       };
       document.getElementById("orbStateHeading").innerText = headings[orbState] || "Ready";
       document.getElementById("orbStateText").innerText =
-        orbState === "listening"
-          ? "Speak now across your devices"
-          : `Say "Hey OneBridge" or press ${state.hotkeyLabel || "Super+Alt+B"}`;
+        orbState === "idle"
+          ? `Say "Hey OneBridge" or press ${state.hotkeyLabel || "Super+Alt+B"}`
+          : (orbState === "listening" ? "Listening..." : "");
       document.getElementById("sideMicLabel").innerText = orbState === "listening" ? "Microphone active" : "Microphone ready";
       document.getElementById("liveReplyBox").innerText = state.lastReply || state.lastTranscript || "";
       document.getElementById("actionStatusText").innerText = state.commandStatus ? `Status: ${state.commandStatus}` : "";

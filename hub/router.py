@@ -194,10 +194,11 @@ class CommandRouter:
                 ]
             items = items[:limit]
             if not items:
-                summary = "You have no mirrored notifications."
+                summary = "No notifications."
             else:
                 parts = [f"{n.app_name} from {n.title or 'notification'}" for n in items]
-                summary = f"You have {len(items)} notification(s): " + "; ".join(parts) + "."
+                noun = "notification" if len(items) == 1 else "notifications"
+                summary = f"{len(items)} {noun}: " + "; ".join(parts) + "."
             return {
                 "command_id": cmd_id,
                 "status": "ok",

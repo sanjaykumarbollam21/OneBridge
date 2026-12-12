@@ -247,4 +247,11 @@ async def test_make_call_emergency_forces_dialer_only_and_whatsapp_reply_wording
         confirmed=True,
     )
     assert "executed successfully" not in done_reply.lower()
-    assert done_reply.startswith("Done.")
+    assert done_reply == "Done."
+
+    open_app_reply = format_execution_reply(
+        "open_app",
+        "android",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "done", "data": {"status": "done", "opened_app": True, "app_name": "WhatsApp"}}}]},
+    )
+    assert open_app_reply == "Opening WhatsApp."

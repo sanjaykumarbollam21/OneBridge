@@ -54,18 +54,18 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
 
     if outcome == "permission_missing":
         what = str(missing).strip() if missing else "required permission"
-        return f"Cannot complete {skill_name}: missing permission ({what})."
+        return f"Missing {what} permission."
 
     if outcome == "unsupported":
         what = str(missing).strip() if missing and str(missing).lower() != "unsupported" else skill_name
         if "whatsapp" in what.lower() or (skill_name == "send_whatsapp" and last_data.get("whatsapp_installed") is False):
-            return "WhatsApp is not installed on your phone."
-        return f"{skill_name} is unsupported: {what} is missing or unavailable."
+            return "WhatsApp is not installed."
+        return f"{skill_name} unsupported ({what})."
 
     if outcome == "failed" or exec_res.get("status") != "ok":
         if err and "whatsapp" in str(err).lower() and "not installed" in str(err).lower():
-            return "WhatsApp is not installed on your phone."
-        return f"Command failed: {err or 'unknown error'}."
+            return "WhatsApp is not installed."
+        return str(err).rstrip(".") + "." if err else "Command failed."
 
     if last_data.get("dialer_only") or last_data.get("action_mode") == "open_dialer_only":
         return "Opened the dialer. Tap call to confirm."
@@ -81,7 +81,7 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
         return f"Opened the {label} panel, tap to switch."
 
     if outcome == "opened_ui":
-        return f"Opened {skill_name} on {target_device}. Tap to finish."
+        return "Opened. Tap to finish."
 
     if skill_name == "read_notifications" and last_data.get("summary"):
         return str(last_data["summary"])
@@ -92,13 +92,17 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
     if last_data.get("summary"):
         return str(last_data["summary"])
 
+    if last_data.get("opened_app") or last_data.get("launched"):
+        app_label = str(last_data.get("app_name") or last_data.get("launched") or "").strip()
+        return f"Opening {app_label}." if app_label else "Opened."
+
     if "volume" in last_data:
-        return f"Done. Volume set to {last_data['volume']}% on {target_device}."
+        return f"Done. Volume {last_data['volume']}%."
 
     if last_data.get("locked") is True:
         return f"Locked {target_device}."
 
-    return f"Done. Executed {skill_name} on {target_device}."
+    return "Done."
 
 
 @router.websocket("/voice")
@@ -241,7 +245,7 @@ async def voice_websocket_endpoint(
                         confirmed=True,
                     )
                 else:
-                    reply_msg = f"Could not confirm: {msg}"
+                    reply_msg = f"{msg}."
                 session.clear_pending()
                 await send_spoken_reply(reply_msg, expect_reply=False)
                 return
@@ -256,7 +260,7 @@ async def voice_websocket_endpoint(
                 # Unclear response
                 session.reprompt_count += 1
                 if session.reprompt_count == 1:
-                    reprompt_msg = "I didn't catch that. Please say yes to confirm or no to cancel."
+                    reprompt_msg = "Say yes or no."
                     await send_spoken_reply(reprompt_msg, expect_reply=True, action="confirm")
                     session.start_listening()
                     await websocket.send_json({"type": "listening"})
@@ -264,7 +268,7 @@ async def voice_websocket_endpoint(
                 else:
                     confirmation_gate.cancel(session.pending_confirmation_id, user_id)
                     session.clear_pending()
-                    await send_spoken_reply("Action cancelled due to unclear response.", expect_reply=False)
+                    await send_spoken_reply("Cancelled.", expect_reply=False)
                     return
 
         # Route through Phase 2 dialog & intent pipeline
@@ -320,14 +324,11 @@ async def voice_websocket_endpoint(
                 return
 
         elif turn_result.type == "error":
-            await send_spoken_reply(f"Error: {turn_result.error}", expect_reply=False)
+            await send_spoken_reply(str(turn_result.error or "Failed."), expect_reply=False)
             return
 
         else:
-            await send_spoken_reply(
-                f"Sorry, {settings.ASSISTANT_NAME} didn't understand that command.",
-                expect_reply=False
-            )
+            await send_spoken_reply("Didn't catch that.", expect_reply=False)
             return
 
     try:

@@ -96,7 +96,7 @@
       } else {
         actionsEl.style.display = "none";
         stateEl.innerText = (current.orbState || "idle").toUpperCase();
-        textEl.innerText = current.lastReply || current.lastTranscript || "Speak your command...";
+        textEl.innerText = current.lastReply || current.lastTranscript || "Listening...";
       }
     }
     document.getElementById("closeOvBtn").addEventListener("click", () => window.onebridgeApi.hideOverlay());

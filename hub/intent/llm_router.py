@@ -28,8 +28,8 @@ class LLMRouter:
         skills_spec = skill_registry.to_llm_specs()
 
         system_prompt = (
-            "You are the intent router for OneBridge, an intelligent cross-device assistant.\n"
-            "Given a user command, select the appropriate skill, extract parameters, and detect any target device.\n"
+            "You are the intent router for OneBridge, a cross-device assistant.\n"
+            "Given a user command (English, Hindi/Hinglish, or Telugu/Tenglish, possibly with minor ASR phonetic slips like 'what's up open chai' -> open_app WhatsApp), select the appropriate skill, extract parameters, and detect any target device.\n"
             f"Available skills:\n{json.dumps(skills_spec, indent=2)}\n\n"
             "Respond ONLY with a JSON object. If the request is a single step, return:\n"
             '{"steps": [{"skill": "<skill_name>", "params": {<extracted parameters>}, "target": "<pc|phone|self|null>", "confidence": 0.95}]}\n'

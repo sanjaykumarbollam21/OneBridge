@@ -135,22 +135,20 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
   String _stateSubtitle(BeruOrbState s) {
     switch (s) {
       case BeruOrbState.idle:
-        return 'Tap the orb or pick a quick command below';
+        return 'Tap orb or pick a command';
       case BeruOrbState.listening:
-        return 'Speak naturally across English, Hindi, or Telugu';
+        return 'English · Hindi · Telugu';
       case BeruOrbState.transcribing:
       case BeruOrbState.thinking:
-        return 'Resolving across your connected devices';
       case BeruOrbState.speaking:
-        return 'Tap the orb anytime to interrupt';
       case BeruOrbState.executing:
-        return 'Action completed across your devices';
+        return '';
       case BeruOrbState.confirming:
-        return 'Say yes or tap Confirm to continue';
+        return 'Confirm or say yes';
       case BeruOrbState.error:
-        return 'Tap the orb to try again';
+        return 'Tap orb to retry';
       case BeruOrbState.disabled:
-        return 'Reconnect to your OneBridge Hub to use voice';
+        return 'Hub offline';
     }
   }
 
@@ -358,15 +356,17 @@ class _VoiceModeScreenState extends State<VoiceModeScreen> {
                                     .headlineMedium
                                     ?.copyWith(fontWeight: FontWeight.w700),
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                _stateSubtitle(view.orbState),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: palette.textSecondary,
-                                  fontSize: 13,
+                              if (_stateSubtitle(view.orbState).isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  _stateSubtitle(view.orbState),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: palette.textSecondary,
+                                    fontSize: 13,
+                                  ),
                                 ),
-                              ),
+                              ],
                               const SizedBox(height: 20),
                               if (view.pendingConfirm != null)
                                 ConfirmationCard(

@@ -509,8 +509,10 @@ function handleWsMessage(raw) {
           replyText = `Opened ${lastStepData.setting || "settings"} panel.`;
         } else if (lastStepData.summary) {
           replyText = String(lastStepData.summary);
+        } else if (lastStepData.launched || lastStepData.app_name) {
+          replyText = `Opening ${lastStepData.app_name || lastStepData.launched}.`;
         } else {
-          replyText = "Action completed.";
+          replyText = "Done.";
         }
         appState.orbState = ok ? "executing" : "error";
         appState.lastReply = replyText;

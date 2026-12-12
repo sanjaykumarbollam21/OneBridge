@@ -10,23 +10,23 @@ from hub.intent.resolver import ResolvedIntent, intent_resolver
 logger = logging.getLogger(__name__)
 
 SLOT_QUESTIONS = {
-    "recipient": "Who would you like to send the message to?",
-    "message": "What would you like the message to say?",
-    "text": "What would you like the SMS to say?",
-    "reply_text": "What reply would you like to send?",
-    "level": "What volume level (0 to 100) would you like to set?",
-    "time": "What time would you like to set it for?",
-    "duration": "How long should I set the timer for?",
-    "title": "What should the reminder be for?",
-    "app_name": "Which app would you like to open?",
-    "destination": "Where would you like to navigate to?",
-    "query": "What would you like me to search for?",
+    "recipient": "Send to whom?",
+    "message": "What's the message?",
+    "text": "What should the SMS say?",
+    "reply_text": "What's the reply?",
+    "level": "What volume (0–100)?",
+    "time": "What time?",
+    "duration": "For how long?",
+    "title": "What's the reminder?",
+    "app_name": "Which app?",
+    "destination": "Where to?",
+    "query": "Search for what?",
 }
 
 
 def build_contact_disambiguation_prompt(contact_name: str, number: str) -> str:
     from hub.skills.sms import format_last4
-    return f"Did you mean {contact_name} (ending in {format_last4(number)})? Say yes or no."
+    return f"{contact_name} (ending in {format_last4(number)})? Say yes or no."
 
 @dataclass
 class DialogTurnResult:
@@ -159,7 +159,7 @@ class DialogManager:
         )
 
         if not resolved_plan:
-            msg = "I didn't understand that command."
+            msg = "Didn't catch that."
             state.add_turn("assistant", msg)
             return DialogTurnResult(type="unknown", message=msg)
 
