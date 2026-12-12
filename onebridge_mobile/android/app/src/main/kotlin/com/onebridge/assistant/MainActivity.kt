@@ -88,6 +88,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "requestPermissions" -> requestCorePermissions(result)
                     "requestMicrophonePermission" -> requestMicrophonePermission(result)
+                    "requestCameraPermission" -> requestCameraPermission(result)
                     "checkPermissionStatus" -> result.success(getPermissionStatusMap())
                     "openNotificationListenerSettings" -> {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -326,9 +327,18 @@ class MainActivity : FlutterActivity() {
         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 102)
     }
 
+    private fun requestCameraPermission(result: MethodChannel.Result) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            result.success(true)
+            return
+        }
+        pendingPermResult = result
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 104)
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101 || requestCode == 102) {
+        if (requestCode == 101 || requestCode == 102 || requestCode == 104) {
             if (requestCode == 101) {
                 callMonitor?.start()
             }

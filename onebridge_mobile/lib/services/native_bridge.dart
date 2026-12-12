@@ -64,6 +64,18 @@ class BeruNativeBridgeService {
     }
   }
 
+  /// Requests Android CAMERA permission only when needed (e.g. pairing QR scanner).
+  Future<bool> requestCameraPermission() async {
+    if (!_useAndroid) return true;
+    try {
+      final res = await _permChannel.invokeMethod<bool>('requestCameraPermission');
+      return res ?? false;
+    } catch (e) {
+      debugPrint('[NativeBridge] requestCameraPermission error: $e');
+      return false;
+    }
+  }
+
   Future<Map<String, bool>> checkPermissionStatus() async {
     if (!_useAndroid) {
       return {

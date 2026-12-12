@@ -16,6 +16,7 @@ import 'package:onebridge_mobile/files/transfer_client.dart';
 import 'package:onebridge_mobile/handover/handover_client.dart';
 import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/screens/onboarding_screen.dart';
+import 'package:onebridge_mobile/screens/pairing_scanner_screen.dart';
 import 'package:onebridge_mobile/screens/voice_mode_screen.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
 import 'package:onebridge_mobile/settings/app_permissions_screen.dart';
@@ -30,7 +31,6 @@ import 'package:onebridge_mobile/widgets/onebridge_loaders.dart';
 import 'package:onebridge_mobile/widgets/onebridge_orb.dart';
 import 'package:onebridge_mobile/widgets/confirmation_card.dart';
 import 'package:onebridge_mobile/widgets/onebridge_brand.dart';
-import 'package:onebridge_mobile/widgets/pair_device_sheet.dart';
 
 class QrPairingPayload {
   final String code;
@@ -386,7 +386,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
     return false;
   }
 
-  Future<bool> _pairWithCode(String hubUrl, String code) async {
+  Future<PairingAttemptResult> _pairWithCodeOutcome(
+      String hubUrl, String code) async {
     try {
       final devName = await _getDeviceName();
       final res = await http
@@ -406,16 +407,30 @@ class _BeruHomePageState extends State<BeruHomePage> {
         final data = jsonDecode(res.body);
         await _persistAuth(
             hubUrl, data['token'].toString(), data['device_id'].toString());
-        return true;
+        return const PairingAttemptResult.success(
+            'Connected to OneBridge Hub');
       }
+      final detail = _extractHubError(res.body, res.statusCode);
       if (res.statusCode == 409) {
-        _showSnack(_extractHubError(res.body, res.statusCode));
-        return false;
+        return PairingAttemptResult.alreadyPaired(detail);
       }
-      _showSnack(_extractHubError(res.body, res.statusCode));
-    } catch (e) {
-      _showSnack('Pairing failed: $e');
+      if (res.statusCode == 404 ||
+          detail.toLowerCase().contains('expired')) {
+        return const PairingAttemptResult.expiredCode();
+      }
+      return PairingAttemptResult.invalidQr(detail);
+    } catch (_) {
+      return const PairingAttemptResult.networkError(
+          'Could not reach OneBridge Hub on your Wi-Fi network.');
     }
+  }
+
+  Future<bool> _pairWithCode(String hubUrl, String code) async {
+    final result = await _pairWithCodeOutcome(hubUrl, code);
+    if (result.status == PairingScanState.success) {
+      return true;
+    }
+    _showSnack(result.detail ?? 'Pairing failed');
     return false;
   }
 
@@ -441,11 +456,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
   }
 
   Future<String?> _scanQr() async {
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const PairDeviceSheet(),
+    return Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => PairingScannerScreen(
+          nativeBridge: _nativeBridge,
+        ),
+      ),
     );
   }
 
@@ -1302,15 +1318,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
     }));
   }
 
-  Future<void> _pairViaQrScanner() async {
-    final scanned = await _scanQr();
-    if (scanned == null || scanned.trim().isEmpty) return;
-
-    final parsed = parseQrPairingPayload(scanned, _hubUrl);
+  Future<PairingAttemptResult> _submitPairingPayload(String raw) async {
+    final parsed = parseQrPairingPayload(raw, _hubUrl);
     final targetHub = parsed.hubUrl.isNotEmpty ? parsed.hubUrl : _hubUrl;
     if (targetHub.isEmpty) {
-      _showSnack('Set a valid Hub URL in Settings before pairing.');
-      return;
+      return const PairingAttemptResult.networkError(
+          'Set a valid Hub URL in Settings before pairing.');
     }
 
     if (parsed.hostDeviceId.isNotEmpty && _deviceToken.isNotEmpty) {
@@ -1320,8 +1333,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
       );
       if (alreadyPairedHost.isNotEmpty) {
         final hostName = (alreadyPairedHost['name'] ?? 'Windows PC').toString();
-        _showSnack('Already paired with $hostName.');
-        return;
+        return PairingAttemptResult.alreadyPaired(
+            'Already paired with $hostName.');
       }
     }
 
@@ -1333,8 +1346,8 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
     if (sessionToFulfill.isNotEmpty) {
       if (_deviceToken.isEmpty) {
-        _showSnack('Register this phone first, then scan Desktop QR.');
-        return;
+        return const PairingAttemptResult.invalidQr(
+            'Register this phone first, then scan Desktop QR.');
       }
       try {
         final res = await http
@@ -1346,32 +1359,48 @@ class _BeruHomePageState extends State<BeruHomePage> {
               },
               body: jsonEncode({'session_id': sessionToFulfill}),
             )
-            .timeout(const Duration(seconds: 5));
+            .timeout(const Duration(seconds: 6));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
           final name = (data['device_name'] ?? 'Windows PC').toString();
-          _showSnack('Paired with $name!');
-        } else if (res.statusCode == 409) {
-          _showSnack(_extractHubError(res.body, res.statusCode));
-        } else {
-          _showSnack(
-              'Pairing failed: ${_extractHubError(res.body, res.statusCode)}');
+          return PairingAttemptResult.success('Connected to $name');
         }
-      } catch (e) {
-        _showSnack('Could not pair desktop: $e');
+        final detail = _extractHubError(res.body, res.statusCode);
+        if (res.statusCode == 409) {
+          return PairingAttemptResult.alreadyPaired(detail);
+        }
+        if (res.statusCode == 404 ||
+            detail.toLowerCase().contains('expired')) {
+          return const PairingAttemptResult.expiredCode();
+        }
+        return PairingAttemptResult.invalidQr(detail);
+      } catch (_) {
+        return const PairingAttemptResult.networkError(
+            'Could not reach OneBridge Hub on your Wi-Fi network.');
       }
-      return;
     }
 
-    if (parsed.code.isNotEmpty) {
-      final ok = await _pairWithCode(targetHub, parsed.code);
-      if (ok) {
-        _showSnack('Paired with Desktop successfully!');
-      }
-      return;
+    final code = parsed.code.trim().toUpperCase();
+    if (RegExp(r'^[A-Z0-9]{4,16}$').hasMatch(code)) {
+      return _pairWithCodeOutcome(targetHub, code);
     }
 
-    _showSnack('Unrecognized QR code. Scan the QR shown on OneBridge Desktop.');
+    return const PairingAttemptResult.invalidQr(
+        'Scan the OneBridge QR shown on your Windows PC.');
+  }
+
+  Future<void> _pairViaQrScanner() async {
+    final paired = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PairingScannerScreen(
+          nativeBridge: _nativeBridge,
+          onSubmitPairing: _submitPairingPayload,
+        ),
+      ),
+    );
+    if (paired == true && mounted) {
+      _refreshAll();
+    }
   }
 
   Future<void> _fetchAlertsAndQuota() async {
@@ -3036,12 +3065,6 @@ class QrScannerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: 0.6),
-      body: const Align(
-        alignment: Alignment.bottomCenter,
-        child: PairDeviceSheet(),
-      ),
-    );
+    return const PairingScannerScreen();
   }
 }

@@ -7,6 +7,7 @@ import 'package:onebridge_mobile/files/send_files_screen.dart';
 import 'package:onebridge_mobile/l10n/onebridge_localizations.dart';
 import 'package:onebridge_mobile/main.dart';
 import 'package:onebridge_mobile/screens/onboarding_screen.dart';
+import 'package:onebridge_mobile/screens/pairing_scanner_screen.dart';
 import 'package:onebridge_mobile/screens/voice_mode_screen.dart';
 import 'package:onebridge_mobile/services/native_bridge.dart';
 import 'package:onebridge_mobile/settings/app_permissions_screen.dart';
@@ -635,5 +636,157 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(VoiceModeScreen), findsNothing);
     expect(find.text('Pair a new device'), findsOneWidget);
+  });
+
+  testWidgets(
+      'PairingScannerScreen renders clean OneBridge layout, status lifecycle, manual fallback, and error states',
+      (WidgetTester tester) async {
+    Future<PairingAttemptResult> Function(String)? responder;
+    bool? popResult;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  popResult = await Navigator.of(ctx).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => PairingScannerScreen(
+                        initialCameraPermissionGranted: true,
+                        successAutoPopDelay: const Duration(milliseconds: 100),
+                        scannerBuilder: (onDetect) => Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton(
+                                onPressed: () => onDetect('BAD-QR'),
+                                child: const Text('Sim Invalid'),
+                              ),
+                              TextButton(
+                                onPressed: () => onDetect('NET-ERR'),
+                                child: const Text('Sim Network'),
+                              ),
+                              TextButton(
+                                onPressed: () => onDetect('EXPIRED-QR'),
+                                child: const Text('Sim Expired'),
+                              ),
+                              TextButton(
+                                onPressed: () => onDetect('VALID-QR'),
+                                child: const Text('Sim Valid'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onSubmitPairing: (payload) => responder!(payload),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Launch Scanner'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Launch Scanner'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pair device'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.text('Scan the QR code on your PC'), findsOneWidget);
+    expect(
+      find.text('Open OneBridge on your Windows PC and show the pairing QR'),
+      findsOneWidget,
+    );
+    expect(find.text('Looking for QR code…'), findsOneWidget);
+    expect(find.text('Enter code instead'), findsOneWidget);
+    expect(
+      find.text('Both devices must be on the same Wi-Fi network'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('4.0'), findsNothing);
+    expect(find.textContaining('absent'), findsNothing);
+
+    // Invalid QR state + Scan again reset
+    responder = (_) async => const PairingAttemptResult.invalidQr();
+    await tester.tap(find.text('Sim Invalid'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid QR'), findsOneWidget);
+    await tester.tap(find.text('Scan again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Looking for QR code…'), findsOneWidget);
+
+    // Network error state
+    responder = (_) async => const PairingAttemptResult.networkError();
+    await tester.tap(find.text('Sim Network'));
+    await tester.pumpAndSettle();
+    expect(find.text('Network error'), findsOneWidget);
+    await tester.tap(find.text('Scan again'));
+    await tester.pumpAndSettle();
+
+    // Expired code state
+    responder = (_) async => const PairingAttemptResult.expiredCode();
+    await tester.tap(find.text('Sim Expired'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Code expired – generate a new one on PC'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Scan again'));
+    await tester.pumpAndSettle();
+
+    // Toggle manual code entry and back
+    await tester.tap(find.text('Enter code instead'));
+    await tester.pumpAndSettle();
+    expect(find.text('6-CHARACTER CODE'), findsOneWidget);
+    expect(find.text('Scan QR code instead'), findsOneWidget);
+    await tester.tap(find.text('Scan QR code instead'));
+    await tester.pumpAndSettle();
+    expect(find.text('Looking for QR code…'), findsOneWidget);
+
+    // Connecting -> Paired successfully -> auto-navigate back
+    final completer = Completer<PairingAttemptResult>();
+    responder = (_) => completer.future;
+    await tester.tap(find.text('Sim Valid'));
+    await tester.pump();
+    expect(find.text('QR detected – connecting…'), findsOneWidget);
+
+    completer.complete(const PairingAttemptResult.success('SanjayKumar (PC)'));
+    await tester.pump();
+    expect(find.text('Paired successfully'), findsOneWidget);
+    expect(find.text('SanjayKumar (PC)'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    expect(popResult, isTrue);
+    expect(find.text('Launch Scanner'), findsOneWidget);
+  });
+
+  testWidgets(
+      'PairingScannerScreen handles camera permission denied and manual fallback',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.dark(),
+        home: const PairingScannerScreen(
+          initialCameraPermissionGranted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Camera access needed'), findsOneWidget);
+    expect(find.text('Allow camera'), findsOneWidget);
+    expect(find.text('Open settings'), findsOneWidget);
+    expect(find.text('Enter code instead'), findsOneWidget);
+
+    await tester.tap(find.text('Enter code instead'));
+    await tester.pumpAndSettle();
+    expect(find.text('6-CHARACTER CODE'), findsOneWidget);
   });
 }
