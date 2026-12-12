@@ -89,15 +89,19 @@ def extract_explicit_target(text: str) -> tuple[str | None, str]:
     target = None
     cleaned = text
 
-    # PC / Laptop / Windows
-    pc_match = re.search(r"\b(?:(?:on|to)\s+(?:my\s+)?(?:laptop|pc|computer|desktop|windows))\b", cleaned, re.IGNORECASE)
+    # PC / Laptop / Windows (EN + Hinglish/Tenglish suffixes)
+    pc_match = re.search(
+        r"\b(?:(?:on|to)\s+(?:my\s+)?(?:laptop|pc|computer|desktop|windows)|(?:(?:my|naa|mere)\s+)?(?:laptop|pc|computer|desktop|windows)\s+(?:lo|pe|par|mein))\b",
+        cleaned,
+        re.IGNORECASE,
+    )
     if pc_match:
         target = "pc"
         cleaned = cleaned[:pc_match.start()] + cleaned[pc_match.end():]
 
     # Phone / Mobile / Android (avoid matching "on mobile data" / "on mobile hotspot")
     phone_match = re.search(
-        r"\b(?:(?:on|to)\s+(?:my\s+)?(?:phone|mobile|android))\b(?!\s+(?:data|hotspot)\b)",
+        r"\b(?:(?:on|to)\s+(?:my\s+)?(?:phone|mobile|android)(?!\s+(?:data|hotspot)\b)|(?:(?:my|naa|mere)\s+)?(?:phone|mobile|android)\s+(?:lo|pe|par|mein))\b",
         cleaned,
         re.IGNORECASE,
     )
@@ -146,10 +150,15 @@ def match_rules(text: str) -> RuleMatch | None:
     if vol_plain:
         return RuleMatch("set_volume", {}, explicit_target, 0.85)
 
-    # 3. open_app
-    open_match = re.search(r"^(?:open|launch|start)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s]+)$", cleaned, re.IGNORECASE)
+    # 3. open_app (EN + Hinglish/Tenglish e.g. "WhatsApp open chey", "Spotify kholo")
+    open_match = re.search(
+        r"^(?:(?:open|launch|start)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s]+)|([a-zA-Z0-9_\-\.\s]+?)\s+(?:app\s+)?(?:open\s+chey|open\s+karo|teruvu|kholo))$",
+        cleaned,
+        re.IGNORECASE,
+    )
     if open_match:
-        app_name = re.sub(r"[.!?,;:]+$", "", open_match.group(1)).strip()
+        raw_app = open_match.group(1) or open_match.group(2) or ""
+        app_name = re.sub(r"[.!?,;:]+$", "", raw_app).strip()
         if app_name and app_name.lower() not in ["flashlight", "alarm", "reminder"]:
             return RuleMatch("open_app", {"app_name": app_name}, explicit_target, 0.92)
 

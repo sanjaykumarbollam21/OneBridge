@@ -1,4 +1,4 @@
-# Declarative English + Hinglish rule patterns for Beru Intent Router (Phase 7 & 8)
+# Declarative English + Hinglish + Telugu/Tenglish rule patterns for OneBridge Intent Router
 # Patterns are evaluated with named regex groups mapped into skill parameters.
 
 rules:
@@ -9,6 +9,8 @@ rules:
     patterns:
       - '^(?:please\s+)?(?:answer|pick\s+up|accept)\s+(?:the\s+|incoming\s+)?(?:call|phone)$'
       - '^(?:call|phone)\s+uthao$'
+      - '^(?:call|phone)\s+(?:ettandi|ettu|teeyi)$'
+      - '^(?:కాల్|ఫోన్)\s+(?:ఎత్తు|ఎత్తండి|తీయి)$'
 
   - skill: reject_call
     target: phone
@@ -16,6 +18,8 @@ rules:
     patterns:
       - '^(?:please\s+)?(?:reject|decline|dismiss|end|hang\s+up)\s+(?:the\s+|incoming\s+|current\s+)?(?:call|phone)?$'
       - '^(?:call|phone)\s+(?:kaat\s+do|band\s+karo)$'
+      - '^(?:call|phone)\s+(?:cut\s+chey|aapu|aapandi|band\s+chey)$'
+      - '^(?:కాల్|ఫోన్)\s+(?:కట్\s+చెయ్|ఆపు|బంద్\s+చెయ్)$'
 
   # --- Phase 8: Outgoing Calls ---
   - skill: make_call
@@ -24,6 +28,8 @@ rules:
     patterns:
       - '^(?:please\s+)?(?:call|dial|ring)\s+(?P<recipient>.+)$'
       - '^(?P<recipient>.+?)\s+ko\s+(?:call|phone)\s+(?:karo|laga\s+do|lagao)$'
+      - '^(?P<recipient>.+?)\s+(?:ki|ku)\s+(?:call|phone)\s+(?:chey|cheyyi|cheyandi|kottu)$'
+      - '^(?P<recipient>.+?)\s+(?:కి|కు)\s+(?:కాల్|ఫోన్)\s+(?:చెయ్|చెయ్యి|కొట్టు)$'
 
   # --- Phase 7: SMS ---
   - skill: send_sms
@@ -33,6 +39,7 @@ rules:
       - '^send\s+(?:an?\s+)?sms\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\s]+?)\s+(?:saying|that|:)\s+(?P<text>.+)$'
       - '^sms\s+(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:saying\s+)?(?P<text>.+)$'
       - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+ko\s+sms\s+(?:bhejo|karo)\s+(?P<text>.+)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:ki|ku)\s+sms\s+(?:pampu|pampinchu|chey)\s+(?P<text>.+)$'
       - '^send\s+(?:an?\s+)?sms(?:\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+]+))?$'
 
   # --- Phase 8: WhatsApp ---
@@ -42,6 +49,7 @@ rules:
     patterns:
       - '^send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\s]+?)\s+(?:saying|that|:)\s+(?P<message>.+)$'
       - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+ko\s+whatsapp\s+(?:pe|par)\s+(?P<message>.+?)\s+(?:bhejo|likho)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:ki|ku)\s+whatsapp(?:\s+lo)?\s+(?P<message>.+?)\s+(?:pampu|pampinchu|cheppu)$'
 
   # --- Phase 7: Notifications ---
   - skill: read_notifications
@@ -51,6 +59,8 @@ rules:
       - '^(?:read|check|show|list)\s+(?:my\s+)?(?:unread\s+)?(?:phone\s+)?notifications(?:\s+from\s+(?P<app_name>[a-zA-Z0-9_\-\s]+))?$'
       - '^(?:mere\s+)?notifications\s+(?:padho|sunao|dikhao)$'
       - '^kya\s+notifications\s+aaye\s+hain$'
+      - '^(?:naa\s+)?notifications\s+(?:chaduvu|chupinchu|cheppu)$'
+      - '^(?:నా\s+)?నోటిఫికేషన్స్\s+(?:చదువు|చూపించు|చెప్పు)$'
 
   - skill: reply_to_notification
     target: phone
@@ -58,6 +68,7 @@ rules:
     patterns:
       - '^reply\s+to\s+(?:the\s+)?(?:(?P<app_name>[a-zA-Z0-9_\-]+)\s+)?notification\s+(?:saying|with)\s+(?P<reply_text>.+)$'
       - '^notification\s+(?:ka|pe)\s+reply\s+(?:karo|bhejo)\s+(?P<reply_text>.+)$'
+      - '^notification\s+(?:ki|ku)\s+reply\s+(?:chey|pampu)\s+(?P<reply_text>.+)$'
 
   - skill: clear_notifications
     target: phone
@@ -65,6 +76,7 @@ rules:
     patterns:
       - '^(?:clear|dismiss)\s+all\s+(?:my\s+)?notifications$'
       - '^(?:sab|saare)\s+notifications\s+(?:hatao|clear\s+karo)$'
+      - '^(?:anni\s+)?notifications\s+(?:clear\s+chey|teesesey)$'
 
   - skill: dismiss_notification
     target: phone
@@ -79,6 +91,8 @@ rules:
     patterns:
       - '^(?:set\s+(?:a\s+)?)?timer\s+(?:for|of)\s+(?P<duration>.+?)(?:\s+(?:for|named|called)\s+(?P<label>.+))?$'
       - '^(?P<duration>\d+\s*(?:sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours))\s+ka\s+timer\s+(?:lagao|set\s+karo)$'
+      - '^(?P<duration>\d+\s*(?:sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours))\s+(?:ki\s+)?timer\s+(?:pettu|pettandi|set\s+chey)$'
+      - '^(?P<duration>\d+\s*(?:నిమిషాలు|నిమిషాల|సెకన్లు|సెకన్ల|గంట|గంటల))\s+టైమర్\s+(?:పెట్టు|సెట్\s+చెయ్)$'
 
   # --- Phase 8: DND ---
   - skill: toggle_dnd
@@ -89,6 +103,7 @@ rules:
     patterns:
       - '^(?:turn\s+on|enable|start)\s+(?:dnd|do\s+not\s+disturb)(?:\s+mode)?$'
       - '^(?:dnd|silent\s+mode)\s+(?:on|chalu)\s+karo$'
+      - '^(?:dnd|silent\s+mode)\s+(?:on\s+chey|on\s+cheyyi|pettu)$'
 
   - skill: toggle_dnd
     target: phone
@@ -98,6 +113,7 @@ rules:
     patterns:
       - '^(?:turn\s+off|disable|stop)\s+(?:dnd|do\s+not\s+disturb)(?:\s+mode)?$'
       - '^(?:dnd|silent\s+mode)\s+(?:off|band)\s+karo$'
+      - '^(?:dnd|silent\s+mode)\s+(?:off\s+chey|aapu|teesesey)$'
 
   - skill: toggle_dnd
     target: phone
@@ -117,6 +133,8 @@ rules:
     patterns:
       - '^(?:turn\s+on|enable)\s+wi-?fi$'
       - '^wi-?fi\s+(?:on|chalu)\s+karo$'
+      - '^wi-?fi\s+(?:on\s+chey|on\s+cheyyi)$'
+      - '^వైఫై\s+(?:ఆన్\s+చెయ్|ఆన్\s+చెయ్యి)$'
 
   - skill: quick_settings
     target: phone
@@ -127,6 +145,8 @@ rules:
     patterns:
       - '^(?:turn\s+off|disable)\s+wi-?fi$'
       - '^wi-?fi\s+(?:off|band)\s+karo$'
+      - '^wi-?fi\s+(?:off\s+chey|aapu|band\s+chey)$'
+      - '^వైఫై\s+(?:ఆఫ్\s+చెయ్|ఆపు)$'
 
   - skill: quick_settings
     target: phone
@@ -137,6 +157,8 @@ rules:
     patterns:
       - '^(?:turn\s+on|enable)\s+bluetooth$'
       - '^bluetooth\s+(?:on|chalu)\s+karo$'
+      - '^bluetooth\s+(?:on\s+chey|on\s+cheyyi)$'
+      - '^బ్లూటూత్\s+ఆన్\s+చెయ్$'
 
   - skill: quick_settings
     target: phone
@@ -147,6 +169,8 @@ rules:
     patterns:
       - '^(?:turn\s+off|disable)\s+bluetooth$'
       - '^bluetooth\s+(?:off|band)\s+karo$'
+      - '^bluetooth\s+(?:off\s+chey|aapu)$'
+      - '^బ్లూటూత్\s+ఆఫ్\s+చెయ్$'
 
   - skill: quick_settings
     target: phone
@@ -156,6 +180,7 @@ rules:
       state: "on"
     patterns:
       - '^(?:turn\s+on|enable)\s+(?:mobile\s+)?hotspot$'
+      - '^(?:mobile\s+)?hotspot\s+(?:on\s+chey|on\s+cheyyi)$'
 
   - skill: quick_settings
     target: phone
@@ -165,6 +190,7 @@ rules:
       state: "off"
     patterns:
       - '^(?:turn\s+off|disable)\s+(?:mobile\s+)?hotspot$'
+      - '^(?:mobile\s+)?hotspot\s+(?:off\s+chey|aapu)$'
 
   - skill: quick_settings
     target: phone
@@ -175,6 +201,8 @@ rules:
     patterns:
       - '^(?:turn\s+on|enable)\s+(?:mobile\s+)?data$'
       - '^(?:mobile\s+)?data\s+(?:on|chalu)\s+karo$'
+      - '^(?:mobile\s+)?data\s+(?:on\s+chey|on\s+cheyyi)$'
+      - '^మొబైల్\s+డేటా\s+ఆన్\s+చెయ్$'
 
   - skill: quick_settings
     target: phone
@@ -185,6 +213,8 @@ rules:
     patterns:
       - '^(?:turn\s+off|disable)\s+(?:mobile\s+)?data$'
       - '^(?:mobile\s+)?data\s+(?:off|band)\s+karo$'
+      - '^(?:mobile\s+)?data\s+(?:off\s+chey|aapu)$'
+      - '^మొబైల్\s+డేటా\s+ఆఫ్\s+చెయ్$'
 
   - skill: quick_settings
     target: phone
@@ -193,6 +223,7 @@ rules:
       setting: brightness
     patterns:
       - '^(?:set\s+)?brightness\s+(?:to\s+)?(?P<value>\d+)(?:%)?$'
+      - '^brightness\s+(?P<value>\d+)\s+(?:pettu|set\s+chey)$'
 
   # --- Phase 8: Media Control ---
   - skill: media_control
@@ -203,6 +234,8 @@ rules:
     patterns:
       - '^(?:pause|stop)\s+(?:the\s+)?(?:music|media|song|playback|video)$'
       - '^gaana\s+(?:roko|pause\s+karo)$'
+      - '^(?:music|song|paata)\s+(?:aapu|pause\s+chey)$'
+      - '^(?:పాట|మ్యూజిక్)\s+ఆపు$'
 
   - skill: media_control
     target: null
@@ -212,6 +245,8 @@ rules:
     patterns:
       - '^(?:play|resume)\s+(?:the\s+)?(?:music|media|song|playback)$'
       - '^gaana\s+(?:bajao|chalao)$'
+      - '^(?:music|song|paata)\s+(?:play\s+chey|pettu|pettandi)$'
+      - '^(?:పాట|మ్యూజిక్)\s+(?:ప్లే\s+చెయ్|పెట్టు)$'
 
   - skill: media_control
     target: null
@@ -221,6 +256,7 @@ rules:
     patterns:
       - '^(?:next|skip)\s+(?:song|track|music)$'
       - '^(?:agla\s+gaana|gaana\s+badlo)$'
+      - '^(?:next\s+(?:song|paata)|tarvata\s+paata|paata\s+maarchu)$'
 
   - skill: media_control
     target: null
@@ -230,6 +266,7 @@ rules:
     patterns:
       - '^(?:previous|last)\s+(?:song|track|music)$'
       - '^pichla\s+gaana$'
+      - '^(?:mundu\s+paata|venaka\s+paata)$'
 
   - skill: media_control
     target: null
@@ -238,6 +275,7 @@ rules:
       command: mute
     patterns:
       - '^mute(?:\s+(?:the\s+)?(?:audio|sound|volume|media))?$'
+      - '^(?:sound|audio|volume)\s+mute\s+chey$'
 
   - skill: media_control
     target: null
@@ -246,6 +284,7 @@ rules:
       command: unmute
     patterns:
       - '^unmute(?:\s+(?:the\s+)?(?:audio|sound|volume|media))?$'
+      - '^(?:sound|audio|volume)\s+unmute\s+chey$'
 
   # --- Phase 8: Calendar Event ---
   - skill: add_calendar_event
@@ -254,6 +293,7 @@ rules:
     patterns:
       - '^(?:add|create|schedule)\s+(?:a\s+)?(?:calendar\s+)?(?:event|meeting)\s+(?P<title>.+?)\s+(?:at|on|for)\s+(?P<start_time>.+)$'
       - '^(?P<start_time>.+?)\s+(?:ko|pe)\s+(?P<title>.+?)\s+(?:calendar\s+mein\s+add\s+karo|schedule\s+karo)$'
+      - '^(?P<start_time>.+?)\s+(?:ki\s+)?(?P<title>.+?)\s+calendar\s+lo\s+(?:add\s+chey|pettu)$'
 
   # --- Phase 8: Navigation ---
   - skill: navigate_to
@@ -262,6 +302,7 @@ rules:
     patterns:
       - '^(?:navigate|directions|route|take\s+me)\s+to\s+(?P<destination>.+)$'
       - '^(?P<destination>.+?)\s+(?:ka\s+rasta\s+dikhao|le\s+chalo)$'
+      - '^(?P<destination>.+?)\s+(?:ki\s+)?(?:route|directions|map|daari)\s+(?:pettu|chupinchu)$'
 
   # --- Phase 8: Web Search ---
   - skill: web_search
@@ -270,6 +311,7 @@ rules:
     patterns:
       - '^(?:search|google)\s+(?:(?P<engine>google|youtube|duckduckgo|bing)\s+)?(?:for\s+)?(?!(?:the\s+)?file\b)(?P<query>.+)$'
       - '^(?:(?P<engine>google|youtube)|web)\s+(?:pe|par)\s+(?P<query>.+?)\s+search\s+karo$'
+      - '^(?:(?P<engine>google|youtube)\s+)?(?:lo\s+)?(?P<query>.+?)\s+search\s+chey$'
 
   # --- Phase 8: PC File & System ---
   - skill: pc_file_and_system
@@ -280,6 +322,8 @@ rules:
     patterns:
       - '^(?:take\s+(?:a\s+)?)?screenshot$'
       - '^screenshot\s+(?:lo|le\s+lo)$'
+      - '^screenshot\s+(?:teeyi|teesko)$'
+      - '^స్క్రీన్[‌\s-]?షాట్\s+(?:తీయి|తీసుకో)$'
 
   - skill: pc_file_and_system
     target: pc
@@ -288,6 +332,7 @@ rules:
       operation: shutdown
     patterns:
       - '^(?:shut\s*down|power\s+off)\s+(?:the\s+|my\s+)?(?:pc|computer|laptop)?$'
+      - '^(?:pc|laptop)\s+(?:shut\s*down|off)\s+chey$'
 
   - skill: pc_file_and_system
     target: pc
@@ -296,6 +341,7 @@ rules:
       operation: restart
     patterns:
       - '^(?:restart|reboot)\s+(?:the\s+|my\s+)?(?:pc|computer|laptop)?$'
+      - '^(?:pc|laptop)\s+restart\s+chey$'
 
   - skill: pc_file_and_system
     target: pc
@@ -320,6 +366,8 @@ rules:
       operation: battery_status
     patterns:
       - '^(?:check\s+)?(?:battery\s+(?:status|level)|kitni\s+battery\s+hai)$'
+      - '^battery\s+(?:entha\s+undi|entha|check\s+chey)$'
+      - '^బ్యాటరీ\s+ఎంత\s+ఉంది$'
 
   - skill: pc_file_and_system
     target: pc
@@ -328,19 +376,24 @@ rules:
       operation: open_folder
     patterns:
       - '^open\s+(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?$'
+      - '^(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?\s+(?:open\s+chey|teruvu)$'
 
-  # --- Hinglish aliases for Phase 2 skills ---
+  # --- Hinglish & Tenglish aliases for Phase 2 skills ---
   - skill: lock_device
     target: pc
     confidence: 0.95
     patterns:
       - '^(?:pc|laptop|phone|screen)\s+lock\s+karo$'
+      - '^(?:pc|laptop|phone|screen)\s+lock\s+chey$'
+      - '^(?:పీసీ|లాప్‌టాప్|ఫోన్)\s+లాక్\s+చెయ్$'
 
   - skill: set_volume
     target: null
     confidence: 0.94
     patterns:
       - '^volume\s+(?P<level>\d+)\s+karo$'
+      - '^volume\s+(?P<level>\d+)\s+(?:pettu|set\s+chey)$'
+      - '^వాల్యూమ్\s+(?P<level>\d+)\s+పెట్టు$'
 
   - skill: toggle_flashlight
     target: phone
@@ -349,6 +402,8 @@ rules:
       state: "on"
     patterns:
       - '^(?:torch|flashlight)\s+(?:on\s+karo|jalao)$'
+      - '^(?:torch|flashlight)\s+(?:on\s+chey|veliginchu)$'
+      - '^(?:టార్చ్|ఫ్లాష్[‌\s-]?లైట్)\s+ఆన్\s+చెయ్$'
 
   - skill: toggle_flashlight
     target: phone
@@ -357,9 +412,12 @@ rules:
       state: "off"
     patterns:
       - '^(?:torch|flashlight)\s+(?:off\s+karo|band\s+karo|bujhao)$'
+      - '^(?:torch|flashlight)\s+(?:off\s+chey|aapu|aapesey)$'
+      - '^(?:టార్చ్|ఫ్లాష్[‌\s-]?లైట్)\s+ఆఫ్\s+చెయ్$'
 
   - skill: set_alarm
     target: phone
     confidence: 0.94
     patterns:
       - '^(?P<time>.+?)\s+ka\s+alarm\s+(?:lagao|set\s+karo)$'
+      - '^(?P<time>.+?)\s+(?:ki\s+)?alarm\s+(?:pettu|set\s+chey)$'
