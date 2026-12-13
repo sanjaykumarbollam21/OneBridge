@@ -97,6 +97,14 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
         app_label = str(last_data.get("app_name") or last_data.get("launched") or "").strip()
         return f"Opening {app_label}." if app_label else "Opened."
 
+    if skill_name == "get_battery" or "battery_pct" in last_data:
+        pct = last_data.get("battery_pct")
+        if pct is None:
+            return "Phone battery is unavailable."
+        charging_note = " and charging" if last_data.get("charging") else ""
+        wifi_note = " on Wi-Fi" if last_data.get("wifi_connected") is True else ""
+        return f"Phone battery is {pct}%{charging_note}{wifi_note}."
+
     if "volume" in last_data:
         return f"Done. Volume {last_data['volume']}%."
 

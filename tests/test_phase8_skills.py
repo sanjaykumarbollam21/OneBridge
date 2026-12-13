@@ -255,3 +255,85 @@ async def test_make_call_emergency_forces_dialer_only_and_whatsapp_reply_wording
         {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "done", "data": {"status": "done", "opened_app": True, "app_name": "WhatsApp"}}}]},
     )
     assert open_app_reply == "Opening WhatsApp."
+
+
+@pytest.mark.asyncio
+async def test_get_battery_skill_patterns_telemetry_and_reply():
+    from unittest.mock import AsyncMock
+
+    from hub.registry import DeviceRegistry
+    from hub.voice.ws_voice import format_execution_reply
+
+    bat_skill = skill_registry.get("get_battery")
+    assert bat_skill is not None
+    assert bat_skill.default_target == "phone"
+    assert bat_skill.confirmation == "none"
+    assert bat_skill.supported_platforms == ["android"]
+
+    for phrase in (
+        "phone battery",
+        "check my phone battery",
+        "what is my phone battery percentage",
+        "phone ki battery kitni hai",
+        "phone battery entha",
+        "get battery",
+    ):
+        matched = match_rules(phrase)
+        assert matched is not None, f"Expected match for {phrase}"
+        assert matched.skill_name == "get_battery"
+
+    # Existing PC battery pattern remains intact
+    pc_bat = match_rules("check battery status")
+    assert pc_bat is not None
+    assert pc_bat.skill_name == "pc_file_and_system"
+    assert pc_bat.params.get("operation") == "battery_status"
+
+    resolved = await intent_resolver.resolve("phone battery", sender_platform="windows")
+    assert len(resolved) == 1
+    assert resolved[0].skill.name == "get_battery"
+    assert resolved[0].target_platform == "android"
+
+    reply = format_execution_reply(
+        "get_battery",
+        "phone",
+        {
+            "status": "ok",
+            "completed_steps": [
+                {
+                    "result": {
+                        "status": "ok",
+                        "outcome": "done",
+                        "data": {"status": "done", "battery_pct": 82, "charging": True, "wifi_connected": True},
+                    }
+                }
+            ],
+        },
+    )
+    assert reply == "Phone battery is 82% and charging on Wi-Fi."
+
+    unavailable = format_execution_reply(
+        "get_battery",
+        "phone",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"battery_pct": None}}}]},
+    )
+    assert unavailable == "Phone battery is unavailable."
+
+    # Registry telemetry update broadcasts live telemetry inside online devices payload
+    reg = DeviceRegistry()
+    ws_phone = AsyncMock()
+    ws_pc = AsyncMock()
+    await reg.register("dev-phone", "u1", "My Phone", "android", ["get_battery"], ws_phone)
+    await reg.register("dev-pc", "u1", "My PC", "windows", ["lock_device"], ws_pc)
+    ws_pc.send_json.reset_mock()
+
+    await reg.update_telemetry(
+        "dev-phone",
+        {"battery_pct": 76, "charging": False, "wifi_connected": True},
+        broadcast=True,
+    )
+    ws_pc.send_json.assert_awaited()
+    payload = ws_pc.send_json.call_args.args[0]
+    assert payload["type"] == "devices"
+    phone_entry = next(d for d in payload["online"] if d["id"] == "dev-phone")
+    assert phone_entry["telemetry"]["battery_pct"] == 76
+    assert phone_entry["telemetry"]["wifi_connected"] is True

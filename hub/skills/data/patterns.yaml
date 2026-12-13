@@ -369,6 +369,16 @@ rules:
       - '^battery\s+(?:entha\s+undi|entha|check\s+chey)$'
       - '^బ్యాటరీ\s+ఎంత\s+ఉంది$'
 
+  - skill: get_battery
+    target: phone
+    confidence: 0.96
+    patterns:
+      - '^(?:check\s+|what(?:''s|\s+is)\s+)?(?:the\s+|my\s+)?(?:phone|mobile)(?:''s)?\s+battery(?:\s+(?:status|level|percentage|percent))?$'
+      - '^(?:phone|mobile)\s+(?:ka|ki)\s+battery(?:\s+(?:kitni\s+hai|status|check\s+karo))?$'
+      - '^(?:phone|mobile)\s+battery\s+(?:entha\s+undi|entha|check\s+chey)$'
+      - '^ఫోన్\s+బ్యాటరీ\s+ఎంత(?:\s+ఉంది)?$'
+      - '^(?:get_battery|get\s+battery)$'
+
   - skill: pc_file_and_system
     target: pc
     confidence: 0.93

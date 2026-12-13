@@ -216,6 +216,23 @@ class BeruNativeBridgeService {
     return (await _nativeChannel.invokeMethod<bool>('clearNotifications')) ?? false;
   }
 
+  Future<Map<String, dynamic>> getDeviceTelemetry() async {
+    if (!_useAndroid) {
+      return {
+        'battery_pct': 85,
+        'charging': false,
+        'wifi_connected': true,
+      };
+    }
+    try {
+      final res = await _nativeChannel.invokeMapMethod<String, dynamic>('getDeviceTelemetry');
+      return Map<String, dynamic>.from(res ?? {});
+    } catch (e) {
+      debugPrint('[NativeBridge] getDeviceTelemetry error: $e');
+      return {};
+    }
+  }
+
   Future<Map<String, dynamic>> executeSkillAction(String action, Map<String, dynamic> params) async {
     if (!_useAndroid) {
       if (action == 'make_call') {
@@ -297,6 +314,17 @@ class BeruNativeBridgeService {
           'status': 'ok',
           'outcome': 'done',
           'result': {'status': 'done', 'opened_app': true, 'app_name': appName},
+        };
+      }
+      if (action == 'get_battery') {
+        final telemetry = await getDeviceTelemetry();
+        return {
+          'status': 'ok',
+          'outcome': 'done',
+          'result': {
+            'status': 'done',
+            ...telemetry,
+          },
         };
       }
       if (action == 'lock' || action == 'lock_device') {
@@ -516,6 +544,21 @@ class BeruNativeBridgeService {
         case 'clear_notifications':
           final ok = await clearNotifications();
           return {'status': ok ? 'ok' : 'error'};
+        case 'get_battery':
+          final telemetry = await getDeviceTelemetry();
+          if (telemetry['battery_pct'] == null) {
+            return {
+              'status': 'error',
+              'outcome': 'failed',
+              'error': 'Battery status unavailable',
+              'result': {'status': 'failed'},
+            };
+          }
+          return {
+            'status': 'ok',
+            'outcome': 'done',
+            'result': {'status': 'done', ...telemetry},
+          };
         default:
           return {
             'status': 'error',

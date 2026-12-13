@@ -368,6 +368,18 @@ async def websocket_endpoint(
                 await registry.update_heartbeat(device_id)
                 asyncio.create_task(call_relay.handle_call_action_result(user_id, data))
 
+            elif msg_type == "device_telemetry":
+                raw_tel = data.get("telemetry") if isinstance(data.get("telemetry"), dict) else data
+                clean_tel: dict = {}
+                pct = raw_tel.get("battery_pct")
+                if isinstance(pct, (int, float)) and not isinstance(pct, bool):
+                    clean_tel["battery_pct"] = max(0, min(100, int(pct)))
+                if "charging" in raw_tel:
+                    clean_tel["charging"] = bool(raw_tel.get("charging"))
+                if "wifi_connected" in raw_tel:
+                    clean_tel["wifi_connected"] = bool(raw_tel.get("wifi_connected"))
+                await registry.update_telemetry(device_id, clean_tel, broadcast=True)
+
             else:
                 logger.debug(f"Unknown message type '{msg_type}' from {device_id}")
 

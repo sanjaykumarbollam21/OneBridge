@@ -147,4 +147,40 @@ class OneBridgeNativeTest {
             OneBridgeFileUtils.resolveMimeType("clip.bin", "image/png"),
         )
     }
+
+    @Test
+    fun dynamicAppPackageMatchingAndBatteryCalculation() {
+        val candidates = listOf(
+            "WhatsApp" to "com.whatsapp",
+            "YT Music" to "com.google.android.apps.youtube.music",
+            "YouTubeMusic" to "com.custom.ytm",
+            "PhonePe" to "com.phonepe.app",
+            "Google Calendar" to "com.google.android.calendar",
+            "Calculator" to "com.android.calculator2",
+        )
+        assertEquals(
+            "com.whatsapp",
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("whatsapp", candidates),
+        )
+        assertEquals(
+            "com.phonepe.app",
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("Phone Pe", candidates),
+        )
+        assertEquals(
+            "com.google.android.calendar",
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("Calendar", candidates),
+        )
+        assertEquals(
+            "com.custom.ytm",
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("youtube music", candidates),
+        )
+        assertNull(
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("nonexistent-app-xyz", candidates),
+        )
+
+        assertEquals(84, OneBridgeTelephonyActions.computeBatteryPct(84, 100))
+        assertEquals(50, OneBridgeTelephonyActions.computeBatteryPct(1, 2))
+        assertEquals(-1, OneBridgeTelephonyActions.computeBatteryPct(50, 0))
+        assertEquals(100, OneBridgeTelephonyActions.computeBatteryPct(120, 100))
+    }
 }

@@ -234,6 +234,9 @@ class MainActivity : FlutterActivity() {
                         val appName = call.argument<String>("app_name") ?: ""
                         result.success(OneBridgeTelephonyActions.openApp(this, appName))
                     }
+                    "getDeviceTelemetry" -> {
+                        result.success(OneBridgeTelephonyActions.getDeviceTelemetry(this))
+                    }
                     "pickFile" -> {
                         if (pendingFileResult != null) {
                             result.success(null)

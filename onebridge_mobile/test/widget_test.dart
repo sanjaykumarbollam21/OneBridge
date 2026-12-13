@@ -1039,4 +1039,13 @@ void main() {
     await tester.pump();
     expect(orbState.isAnimatingRotation, isFalse);
   });
+
+  test('BeruNativeBridgeService get_battery returns telemetry payload', () async {
+    final bridge = BeruNativeBridgeService();
+    final res = await bridge.executeSkillAction('get_battery', {});
+    expect(res['status'], 'ok');
+    expect(res['outcome'], 'done');
+    expect(res['result']['battery_pct'], isA<int>());
+    expect(res['result']['wifi_connected'], isA<bool>());
+  });
 }

@@ -609,10 +609,13 @@
       // Sidebar phone indicator & hero
       const devices = state.onlineDevices || [];
       const phoneDev = devices.find(d => d.platform === "android");
+      const phoneTelText = phoneDev ? formatDeviceTelemetryText(phoneDev) : "";
       const sideDevEl = document.getElementById("sideDevicePill");
       sideDevEl.classList.toggle("online", !!phoneDev);
       document.getElementById("sideDeviceName").innerText = phoneDev ? phoneDev.name : "No phone online";
-      document.getElementById("sideDeviceMeta").innerText = phoneDev ? "Connected · Local" : (status === "connected" ? "PC connected" : "Offline");
+      document.getElementById("sideDeviceMeta").innerText = phoneDev
+        ? (phoneTelText ? `Connected · ${phoneTelText}` : "Connected · Local")
+        : (status === "connected" ? "PC connected" : "Offline");
       document.getElementById("heroHeadline").innerText = phoneDev ? "Your devices are in sync." : "Connect your Android device.";
       document.getElementById("dropTitle").innerText = phoneDev ? `Drop files to send to ${phoneDev.name}` : "Drop files to send to phone";
       document.getElementById("mirrorDeviceName").innerText = `${phoneDev ? phoneDev.name : "Phone"} · Screen mirror`;
@@ -744,6 +747,21 @@
       }
     };
 
+    function formatDeviceTelemetryText(dev) {
+      if (dev && typeof dev.telemetrySummary === "string" && dev.telemetrySummary.trim()) {
+        return dev.telemetrySummary.trim();
+      }
+      const tel = (dev && dev.telemetry) || {};
+      const parts = [];
+      if (typeof tel.battery_pct === "number" && Number.isFinite(tel.battery_pct)) {
+        const pct = Math.max(0, Math.min(100, Math.round(tel.battery_pct)));
+        parts.push(tel.charging === true ? `Battery ${pct}% Charging` : `Battery ${pct}%`);
+      }
+      if (tel.wifi_connected === true) parts.push("Wi-Fi");
+      else if (tel.wifi_connected === false) parts.push("Mobile/No Wi-Fi");
+      return parts.join(" · ");
+    }
+
     function renderDevices(devices) {
       document.getElementById("devCount").innerText = devices.length;
       const el = document.getElementById("deviceList");
@@ -754,12 +772,14 @@
       el.innerHTML = devices.map(dev => {
         const isSelf = dev.id === state.deviceId;
         const iconName = dev.platform === "windows" ? "monitor" : "phone";
+        const telText = formatDeviceTelemetryText(dev);
         return `
           <div class="desktop-list-row">
             <div class="desktop-list-icon">${svgIcon(iconName, 17)}</div>
             <div style="flex:1;">
               <b style="font-size:13px;">${escapeHtml(dev.name)} ${isSelf ? '<span style="color:var(--d-caramel);">(This PC)</span>' : ''}</b>
               <div style="font-size:11px; color:var(--d-muted);">${escapeHtml(dev.platform)} · ${escapeHtml(dev.id.slice(0, 8))}</div>
+              ${telText ? `<div class="device-telemetry-pill" style="margin-top:4px; display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--d-text); border:1px solid var(--d-border); border-radius:999px; padding:2px 8px;">${escapeHtml(telText)}</div>` : ''}
             </div>
             ${!isSelf ? `
               <div class="field-row">

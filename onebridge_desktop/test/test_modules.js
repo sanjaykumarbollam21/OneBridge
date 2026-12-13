@@ -527,5 +527,25 @@ console.log("PASS: PersonalizationViewController verified");
   assert(htmlSrc.includes('id="speechLangSelect"'));
   console.log("PASS: Desktop 3D Acoustic Stage markup and tokens verified");
 
+  // Phone battery & Wi-Fi telemetry formatting and Desktop Devices surface
+  const { formatDeviceTelemetry, enrichOnlineDevices } = require("../device_telemetry");
+  const chargingTel = formatDeviceTelemetry({
+    id: "dev-phone",
+    platform: "android",
+    telemetry: { battery_pct: 84, charging: true, wifi_connected: true }
+  });
+  assert.strictEqual(chargingTel.batteryText, "84% Charging");
+  assert.strictEqual(chargingTel.wifiText, "Wi-Fi");
+  assert.strictEqual(chargingTel.badgeText, "Battery 84% Charging · Wi-Fi");
+
+  const enriched = enrichOnlineDevices([
+    { id: "dev-phone", name: "Phone", platform: "android", telemetry: { battery_pct: 52, charging: false, wifi_connected: false } },
+    { id: "dev-pc", name: "PC", platform: "windows" }
+  ]);
+  assert.strictEqual(enriched[0].telemetrySummary, "Battery 52% · Mobile/No Wi-Fi");
+  assert.strictEqual(enriched[1].telemetrySummary, "");
+  assert(htmlSrc.includes("device-telemetry-pill"));
+  console.log("PASS: Desktop phone telemetry formatting and Devices card badge verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

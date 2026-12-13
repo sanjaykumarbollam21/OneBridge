@@ -11,7 +11,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -44,6 +47,106 @@ object OneBridgeTelephonyActions {
     fun resolveKnownPackage(appName: String): String? {
         val key = appName.trim().lowercase()
         return KNOWN_APP_PACKAGES[key]
+    }
+
+    private val appNormRegex = Regex("[^a-z0-9]+")
+
+    fun normalizeAppToken(raw: String): String =
+        raw.trim().lowercase().replace(appNormRegex, "")
+
+    fun selectBestLaunchablePackage(
+        rawQuery: String,
+        candidates: List<Pair<String, String>>,
+    ): String? {
+        val raw = rawQuery.trim()
+        if (raw.isEmpty() || candidates.isEmpty()) return null
+        val lower = raw.lowercase()
+        val normQuery = normalizeAppToken(raw)
+
+        val knownPkg = resolveKnownPackage(raw)
+        if (knownPkg != null) {
+            val knownCandidate = candidates.firstOrNull { it.second.equals(knownPkg, ignoreCase = true) }
+            if (knownCandidate != null) return knownCandidate.second
+        }
+
+        // 1. Exact case-insensitive label or package name
+        candidates.firstOrNull { (label, pkg) ->
+            label.trim().lowercase() == lower || pkg.lowercase() == lower
+        }?.let { return it.second }
+
+        if (normQuery.isEmpty()) return null
+
+        // 2. Normalized exact match on label (handles spaces, hyphens, CamelCase spacing)
+        candidates.firstOrNull { (label, _) ->
+            normalizeAppToken(label) == normQuery
+        }?.let { return it.second }
+
+        // 3. Normalized label prefix match
+        candidates.firstOrNull { (label, _) ->
+            val nl = normalizeAppToken(label)
+            nl.isNotEmpty() && nl.startsWith(normQuery)
+        }?.let { return it.second }
+
+        // 4. Normalized substring containment (either direction for >=2 char tokens)
+        if (normQuery.length >= 2) {
+            candidates.firstOrNull { (label, pkg) ->
+                val nl = normalizeAppToken(label)
+                val np = normalizeAppToken(pkg)
+                nl.contains(normQuery) || (nl.length >= 2 && normQuery.contains(nl)) || np.contains(normQuery)
+            }?.let { return it.second }
+        }
+
+        return null
+    }
+
+    fun computeBatteryPct(level: Int, scale: Int): Int {
+        if (scale <= 0 || level < 0) return -1
+        return ((level * 100f) / scale).toInt().coerceIn(0, 100)
+    }
+
+    fun getDeviceTelemetry(context: Context): Map<String, Any?> {
+        var batteryPct: Int? = null
+        var charging = false
+        try {
+            val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (batteryIntent != null) {
+                val level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+                val pct = computeBatteryPct(level, scale)
+                if (pct >= 0) {
+                    batteryPct = pct
+                }
+                val status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                val plugged = batteryIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    (status == BatteryManager.BATTERY_STATUS_FULL && plugged > 0) ||
+                    plugged > 0
+            }
+        } catch (_: Throwable) {
+        }
+
+        var wifiConnected = false
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+                    wifiConnected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                } else {
+                    @Suppress("DEPRECATION")
+                    val info = cm.activeNetworkInfo
+                    @Suppress("DEPRECATION")
+                    wifiConnected = info?.isConnected == true && info.type == ConnectivityManager.TYPE_WIFI
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        return mapOf(
+            "battery_pct" to batteryPct,
+            "charging" to charging,
+            "wifi_connected" to wifiConnected,
+        )
     }
 
     fun normalizeNumber(raw: String): String {
@@ -534,17 +637,12 @@ object OneBridgeTelephonyActions {
 
         val launcherQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val candidates = pm.queryIntentActivities(launcherQuery, 0)
-        val exactMatch = candidates.firstOrNull { info ->
-            val label = info.loadLabel(pm)?.toString()?.trim()?.lowercase() ?: ""
-            val pkg = info.activityInfo?.packageName?.lowercase() ?: ""
-            label == lower || pkg == lower
+        val candidatePairs = candidates.mapNotNull { info ->
+            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+            val label = info.loadLabel(pm)?.toString() ?: ""
+            label to pkg
         }
-        val fuzzyMatch = exactMatch ?: candidates.firstOrNull { info ->
-            val label = info.loadLabel(pm)?.toString()?.trim()?.lowercase() ?: ""
-            val pkg = info.activityInfo?.packageName?.lowercase() ?: ""
-            label.contains(lower) || pkg.contains(lower)
-        }
-        val matchedPkg = fuzzyMatch?.activityInfo?.packageName
+        val matchedPkg = selectBestLaunchablePackage(raw, candidatePairs)
         if (matchedPkg != null) {
             val launchIntent = pm.getLaunchIntentForPackage(matchedPkg)
             if (launchIntent != null) {

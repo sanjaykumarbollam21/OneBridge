@@ -99,8 +99,23 @@ class PCFileAndSystemSkill(Skill):
         return "none"
 
 
+class GetBatteryParams(BaseModel):
+    pass
+
+
+class GetBatterySkill(Skill):
+    name = "get_battery"
+    description = "Get read-only battery percentage, charging status, and Wi-Fi state from the phone"
+    parameters = GetBatteryParams
+    supported_platforms = ["android"]
+    default_target = "phone"
+    confirmation = "none"
+    action = "get_battery"
+
+
 def register_device_control_skills() -> None:
     skill_registry.register(ToggleDNDSkill())
     skill_registry.register(QuickSettingsSkill())
     skill_registry.register(MediaControlSkill())
     skill_registry.register(PCFileAndSystemSkill())
+    skill_registry.register(GetBatterySkill())

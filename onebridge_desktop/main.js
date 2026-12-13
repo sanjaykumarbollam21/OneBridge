@@ -15,6 +15,7 @@ const QRCode = require("qrcode");
 
 const { DesktopLifecycleManager } = require("./updater");
 const { resolveHubUrlEnv } = require("./env_config");
+const { enrichOnlineDevices } = require("./device_telemetry");
 const {
   normalizeHubUrl,
   testHubHealth,
@@ -437,7 +438,7 @@ function handleWsMessage(raw) {
     const type = msg.type;
 
     if (type === "devices") {
-      appState.onlineDevices = msg.online || [];
+      appState.onlineDevices = enrichOnlineDevices(msg.online || []);
       if (appState.pairingCode) clearPairingState();
       pushStateToRenderer();
     } else if (type === "notification_snapshot") {

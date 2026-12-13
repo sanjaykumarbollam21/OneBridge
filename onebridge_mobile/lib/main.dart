@@ -186,6 +186,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
     'continue_on_device',
     'find_file',
     'send_file',
+    'get_battery',
   ];
 
   // Credentials & state
@@ -235,6 +236,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
   bool _shouldReconnect = false;
   int _reconnectAttempts = 0;
   Timer? _reconnectTimer;
+  Timer? _telemetryTimer;
 
   final TextEditingController _commandController = TextEditingController();
   final TextEditingController _hubUrlController = TextEditingController();
@@ -293,6 +295,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
         ?.removeListener(_onTestConnectionStatusChanged);
     _shouldReconnect = false;
     _reconnectTimer?.cancel();
+    _telemetryTimer?.cancel();
     _commandTimeoutTimer?.cancel();
     _channel?.sink.close();
     if (_voiceClient != null) {
@@ -627,6 +630,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
       final uri = Uri.parse('$wsBase/ws?ticket=$ticket&protocol_version=2.0');
 
       _channel = WebSocketChannel.connect(uri);
+      _startTelemetryTimer();
       _channel!.stream.listen(
         (data) {
           _reconnectAttempts = 0;
@@ -637,6 +641,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                 _orbState = BeruOrbState.idle;
               }
             });
+            _pushDeviceTelemetry();
           }
           _handleWsMessage(data);
         },
@@ -673,6 +678,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   void _handleWsDisconnect() {
     if (!mounted) return;
+    _telemetryTimer?.cancel();
     setState(() {
       _connectionStatus = _shouldReconnect ? 'reconnecting' : 'offline';
     });
@@ -691,8 +697,31 @@ class _BeruHomePageState extends State<BeruHomePage> {
   void _disconnectWebSocket() {
     _shouldReconnect = false;
     _reconnectTimer?.cancel();
+    _telemetryTimer?.cancel();
     _channel?.sink.close();
     setState(() => _connectionStatus = 'offline');
+  }
+
+  void _startTelemetryTimer() {
+    _telemetryTimer?.cancel();
+    _telemetryTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (_connectionStatus == 'connected') {
+        _pushDeviceTelemetry();
+      }
+    });
+  }
+
+  Future<void> _pushDeviceTelemetry() async {
+    if (_connectionStatus != 'connected' || _channel == null) return;
+    try {
+      final telemetry = await _nativeBridge.getDeviceTelemetry();
+      if (telemetry.isNotEmpty) {
+        _channel?.sink.add(jsonEncode({
+          'type': 'device_telemetry',
+          'telemetry': telemetry,
+        }));
+      }
+    } catch (_) {}
   }
 
   void _handleWsMessage(dynamic raw) {
@@ -799,6 +828,10 @@ class _BeruHomePageState extends State<BeruHomePage> {
                   'Opened ${lastStepData?['setting'] ?? 'settings'} panel.';
             } else if (lastStepData?['summary'] != null) {
               replyText = lastStepData!['summary'].toString();
+            } else if (lastStepData?['battery_pct'] != null) {
+              final pct = lastStepData!['battery_pct'];
+              final charging = lastStepData['charging'] == true ? ' (charging)' : '';
+              replyText = 'Phone battery is $pct%$charging.';
             } else if (lastStepData?['opened_app'] == true &&
                 lastStepData?['app_name'] != null) {
               replyText = 'Opening ${lastStepData!['app_name']}.';

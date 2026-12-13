@@ -1,6 +1,7 @@
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from starlette.websockets import WebSocket, WebSocketState
 
@@ -16,6 +17,7 @@ class OnlineDevice:
     capabilities: list[str]
     websocket: WebSocket
     last_heartbeat: float
+    telemetry: dict[str, Any] = field(default_factory=dict)
 
 class DeviceRegistry:
     def __init__(self):
@@ -83,6 +85,18 @@ class DeviceRegistry:
             if device_id in self._devices:
                 self._devices[device_id].last_heartbeat = time.time()
 
+    async def update_telemetry(self, device_id: str, telemetry: dict[str, Any], broadcast: bool = True) -> str | None:
+        user_id: str | None = None
+        async with self._lock:
+            if device_id in self._devices:
+                dev = self._devices[device_id]
+                dev.last_heartbeat = time.time()
+                dev.telemetry = dict(telemetry)
+                user_id = dev.user_id
+        if broadcast and user_id:
+            await self.broadcast_devices(user_id)
+        return user_id
+
     async def get_device(self, device_id: str) -> OnlineDevice | None:
         async with self._lock:
             return self._devices.get(device_id)
@@ -142,7 +156,8 @@ class DeviceRegistry:
                         "id": d.device_id,
                         "name": d.name,
                         "platform": d.platform,
-                        "capabilities": d.capabilities
+                        "capabilities": d.capabilities,
+                        "telemetry": dict(d.telemetry),
                     }
                     for d in devices
                 ]
