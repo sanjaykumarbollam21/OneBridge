@@ -16,6 +16,7 @@ from hub.voice.stt import (
     stt_orchestrator,
 )
 from hub.voice.stt.base import MockSTTProvider, STTProvider, pcm_to_wav_bytes
+from hub.voice.stt.local_whisper import resolve_compute_type
 
 
 def test_pcm_to_wav_bytes():
@@ -173,6 +174,7 @@ async def test_local_whisper_model_presets_and_language_forwarding():
     assert res_auto == "Amma ki call chey"
     assert calls[-1]["language"] is None
     assert "Hey OneBridge" in calls[-1]["initial_prompt"]
+    assert calls[-1]["condition_on_previous_text"] is False
 
     assert SUPPORTED_LOCAL_WHISPER_MODELS == ("large-v3-turbo", "large-v3", "medium")
     quality = LocalWhisperSTTProvider(model_size="quality")
@@ -201,3 +203,16 @@ async def test_stt_orchestrator_forwards_language_hint():
     )
     assert out == "Amma ki call chey"
     assert mock.last_language == "te"
+
+
+def test_local_whisper_resolve_compute_type_fallbacks():
+    class FakeCT2:
+        def __init__(self, supported):
+            self._supported = supported
+
+        def get_supported_compute_types(self, device: str):
+            return self._supported
+
+    assert resolve_compute_type("cpu", "int8", ctranslate2_module=FakeCT2({"int8", "float32"})) == "int8"
+    assert resolve_compute_type("cuda", "float16", ctranslate2_module=FakeCT2({"int8", "float32"})) == "int8"
+    assert resolve_compute_type("cpu", "int8", ctranslate2_module=FakeCT2({"float32"})) == "float32"

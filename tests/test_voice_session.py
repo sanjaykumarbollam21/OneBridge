@@ -7,7 +7,11 @@ from hub.config import settings
 from hub.db import Base, engine
 from hub.main import app
 from hub.skills import init_skills
-from hub.voice.session import classify_spoken_confirmation, strip_wake_phrase
+from hub.voice.session import (
+    classify_spoken_confirmation,
+    is_stt_hallucination,
+    strip_wake_phrase,
+)
 from hub.voice.stt import MockSTTProvider, stt_orchestrator
 from hub.voice.tts import MockTTSProvider, tts_orchestrator
 
@@ -279,3 +283,34 @@ def test_voice_ws_language_hint_forwarded_to_stt(client):
         _ = ws_voice.receive_json()  # done
 
     assert stt_orchestrator.mock_provider.last_language == "te"
+
+
+def test_is_stt_hallucination_filters_artifacts_but_keeps_commands():
+    assert is_stt_hallucination("") is True
+    assert is_stt_hallucination("...") is True
+    assert is_stt_hallucination("Thank you.") is True
+    assert is_stt_hallucination("Thanks for watching!") is True
+    assert is_stt_hallucination("you") is True
+    assert is_stt_hallucination("bye") is True
+
+    assert is_stt_hallucination("okay") is False
+    assert is_stt_hallucination("lock my pc") is False
+    assert is_stt_hallucination("Wi-Fi on chey") is False
+
+
+def test_voice_ws_ignores_whisper_hallucination_on_silence(client):
+    phone, _ = register_user_phone_and_pc(client)
+    stt_orchestrator.mock_provider.set_transcript("Thank you.")
+
+    tkt_phone = get_ticket(client, phone["token"])
+    with client.websocket_connect(f"/voice?ticket={tkt_phone}") as ws_voice:
+        ws_voice.send_json({"type": "voice_start", "mode": "wake_word", "tts": "client"})
+        assert ws_voice.receive_json()["type"] == "listening"
+
+        ws_voice.send_bytes(generate_pcm_sine(duration_sec=0.2))
+        ws_voice.send_json({"type": "voice_end"})
+
+        assert ws_voice.receive_json()["type"] == "thinking"
+        assert ws_voice.receive_json()["type"] == "final_transcript"
+        # No bogus LLM error reply or TTS self-trigger: ends directly with done
+        assert ws_voice.receive_json()["type"] == "done"

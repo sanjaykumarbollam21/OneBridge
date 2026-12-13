@@ -11,6 +11,7 @@ from hub.personalization.store import preference_store
 from hub.router import command_router
 from hub.voice.session import (
     classify_spoken_confirmation,
+    is_stt_hallucination,
     strip_wake_phrase,
     voice_session_manager,
 )
@@ -221,7 +222,11 @@ async def voice_websocket_endpoint(
         })
 
         text = strip_wake_phrase(raw_transcript)
-        if not text:
+        if not text or (
+            not session.waiting_for_confirmation
+            and not session.waiting_for_clarification
+            and is_stt_hallucination(text)
+        ):
             session.state = "idle"
             await websocket.send_json({"type": "done"})
             return

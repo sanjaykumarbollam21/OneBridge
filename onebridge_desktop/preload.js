@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("onebridgeApi", {
   hideOverlay: () => ipcRenderer.invoke("onebridge:hide-overlay"),
   sendAudioChunk: (pcmArrayBuffer) => ipcRenderer.send("onebridge:audio-chunk", pcmArrayBuffer),
   reportAudioError: (errDetail) => ipcRenderer.send("onebridge:audio-error", errDetail),
+  reportTtsState: (active) => ipcRenderer.send("onebridge:tts-state", !!active),
   toggleClipboardSync: (enabled) => ipcRenderer.invoke("onebridge:toggle-clipboard", enabled),
   toggleWakeWord: (enabled) => ipcRenderer.invoke("onebridge:toggle-wake-word", enabled),
   setSpeechLanguage: (language) => ipcRenderer.invoke("onebridge:set-speech-language", language),

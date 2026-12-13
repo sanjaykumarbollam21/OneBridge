@@ -52,22 +52,44 @@ assert.strictEqual(sentMsgs.length, 1);
 assert.strictEqual(sentMsgs[0].type, "handover_accept");
 console.log("PASS: DesktopHandoverClient verified");
 
-// Test WakeWord & WakeClaimClient (including PCM frame scoring)
+// Test WakeWord & WakeClaimClient (pre-roll ring buffer, noise adaptation, TTS ducking)
 const { DesktopWakeWordDetector } = require("../wake/wake_word");
 let wakeEvents = 0;
+let fakeNowMs = 1000;
 const wakeWord = new DesktopWakeWordDetector({
   enabled: false,
+  preRollMaxBytes: 128,
+  nowFn: () => fakeNowMs,
   detectorFn: (_chunk, level) => (level > 0.1 ? 0.91 : 0.1),
   onDetected: () => { wakeEvents++; }
 });
 assert.strictEqual(wakeWord.enabled, false);
 wakeWord.setEnabled(true);
 assert.strictEqual(wakeWord.enabled, true);
+
+// Feed quiet chunk first -> enters pre-roll and adapts noiseFloor gently
+const quietBuf = Buffer.alloc(64);
+for (let i = 0; i < quietBuf.length; i += 2) quietBuf.writeInt16LE(120, i);
+assert.strictEqual(wakeWord.processAudioChunk(quietBuf), null);
+
+// Loud chunk triggers wake and carries capped pre-roll PCM
 const pcmBuf = Buffer.alloc(64);
 for (let i = 0; i < pcmBuf.length; i += 2) pcmBuf.writeInt16LE(12000, i);
 const wakeRes = wakeWord.processAudioChunk(pcmBuf);
 assert(wakeRes && wakeRes.detectorScore >= 0.9);
+assert(Buffer.isBuffer(wakeRes.preRollAudio) && wakeRes.preRollAudio.length === 128);
 assert.strictEqual(wakeEvents, 1);
+
+// TTS playback active + cooldown ducks wake detector completely
+wakeWord.setPlaybackActive(true, 600);
+assert.strictEqual(wakeWord.processAudioChunk(pcmBuf), null);
+wakeWord.setPlaybackActive(false, 600);
+fakeNowMs += 300;
+assert.strictEqual(wakeWord.processAudioChunk(pcmBuf), null);
+fakeNowMs += 400;
+const wakeAfterCooldown = wakeWord.processAudioChunk(pcmBuf);
+assert(wakeAfterCooldown && wakeAfterCooldown.detectorScore >= 0.9);
+assert.strictEqual(wakeEvents, 2);
 
 const { DesktopWakeClaimClient } = require("../wake/wake_claim_client");
 const wakeClaimClient = new DesktopWakeClaimClient({
@@ -89,6 +111,9 @@ const ttsPlayer = new TTSPlayer({ onSpeak: (t) => { spokenText = t; } });
 assert.strictEqual(ttsPlayer.isPlaying, false);
 ttsPlayer.speak("Hello");
 assert.strictEqual(spokenText, "Hello");
+assert.strictEqual(ttsPlayer.isActivePlayback, true);
+ttsPlayer.stop();
+assert.strictEqual(ttsPlayer.isActivePlayback, false);
 console.log("PASS: AudioCapture and TTSPlayer verified");
 
 // Test HotkeyManager: primary succeeds, fallback succeeds, and both fail (user-visible warning)
@@ -318,6 +343,41 @@ console.log("PASS: PersonalizationViewController verified");
   voiceClient.handleControlMessage({ type: "error", code: "stt_failed", message: "boom" });
   assert.strictEqual(audioStoppedCount, 2);
   assert.strictEqual(sockClosedCount, 1);
+
+  // Anti-echo TTS ducking + pre-roll forwarding on DesktopVoiceClient
+  let vcNow = 5000;
+  const sentFrames = [];
+  const echoCapture = new AudioCapture();
+  const echoTts = new TTSPlayer({ onSpeak: () => {} });
+  const echoClient = new DesktopVoiceClient("http://192.168.88.10:8000", "tok-echo", echoCapture, echoTts, "auto", {
+    echoCooldownMs: 450,
+    nowFn: () => vcNow
+  });
+  const echoSock = new EventEmitter();
+  echoSock.readyState = 1;
+  echoSock.send = (frame) => sentFrames.push(frame);
+  echoClient.ws = echoSock;
+  echoClient._pendingPreRoll = Buffer.from([1, 2, 3, 4]);
+  echoClient._attachSocketHandlers(echoSock, "wake_word");
+  echoSock.emit("open");
+  // Expect voice_start JSON + pre-roll binary
+  assert.strictEqual(sentFrames.length, 2);
+  assert.ok(Buffer.isBuffer(sentFrames[1]) && sentFrames[1].length === 4);
+
+  // While TTS speaks, mic PCM chunks are suppressed
+  echoTts.speak("Confirm action?");
+  echoCapture.pushChunk(Buffer.from([5, 6]));
+  assert.strictEqual(sentFrames.length, 2);
+  // Cooldown right after TTS stops also blocks tail echo
+  echoTts.setSpeechActive(false);
+  vcNow += 200;
+  echoCapture.pushChunk(Buffer.from([7, 8]));
+  assert.strictEqual(sentFrames.length, 2);
+  // After cooldown expires, mic frames stream again
+  vcNow += 300;
+  echoCapture.pushChunk(Buffer.from([9, 10]));
+  assert.strictEqual(sentFrames.length, 3);
+  echoTts.stop();
   console.log("PASS: DesktopVoiceClient 403/error safety, AudioCapture lifecycle events & credential sync verified");
 
   // Desktop registration_client URL normalization, timeouts, and error extraction

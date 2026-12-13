@@ -22,6 +22,21 @@ def strip_wake_phrase(text: str, assistant_name: str = settings.ASSISTANT_NAME) 
             cleaned = re.sub(p, "", cleaned, flags=re.IGNORECASE).strip()
     return cleaned
 
+
+_STT_HALLUCINATION_RE = re.compile(
+    r"^(?:[\W_]+|thank\s+you(?:\s+for\s+watching)?|thanks(?:\s+for\s+watching)?|"
+    r"you|bye|subtitles?\s+by.*|amara\.org)$",
+    re.IGNORECASE,
+)
+
+
+def is_stt_hallucination(phrase: str) -> bool:
+    """Return True for empty, punctuation-only, or known Whisper silence artifacts."""
+    cleaned = re.sub(r"[\.\!\?,;:]+$", "", (phrase or "").strip()).strip()
+    if not cleaned:
+        return True
+    return bool(_STT_HALLUCINATION_RE.match(cleaned))
+
 def classify_spoken_confirmation(text: str) -> bool | None:
     lower = text.strip().lower()
     yes_phrases = ("go ahead", "do it", "theek hai", "thik hai", "kar do", "bhej do")

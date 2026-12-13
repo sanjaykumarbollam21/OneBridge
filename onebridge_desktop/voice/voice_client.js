@@ -5,20 +5,40 @@
 const WebSocket = require("ws");
 
 class DesktopVoiceClient {
-  constructor(hubUrl, token, audioCapture, ttsPlayer, language = "auto") {
+  constructor(hubUrl, token, audioCapture, ttsPlayer, language = "auto", options = {}) {
     this.hubUrl = (hubUrl || "").replace(/^http/, "ws");
     this.token = token || "";
     this.audioCapture = audioCapture;
     this.ttsPlayer = ttsPlayer;
     this.language = this._normalizeLanguage(language);
+    this.echoCooldownMs = options.echoCooldownMs ?? 450;
+    this._now = options.nowFn || (() => Date.now());
+    this._duckUntilMs = 0;
+    this._pendingPreRoll = null;
     this.ws = null;
     this.inSession = false;
 
+    if (this.ttsPlayer && typeof this.ttsPlayer.addPlaybackListener === "function") {
+      this.ttsPlayer.addPlaybackListener((active) => {
+        if (!active && this.echoCooldownMs > 0) {
+          this._duckUntilMs = this._now() + this.echoCooldownMs;
+        }
+      });
+    }
+
     this.audioCapture.on("data", (chunk) => {
+      if (this.isMicDucked()) return;
       if (this.inSession && this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(chunk);
       }
     });
+  }
+
+  isMicDucked() {
+    if (this.ttsPlayer && this.ttsPlayer.isActivePlayback) {
+      return true;
+    }
+    return this._now() < this._duckUntilMs;
   }
 
   _normalizeLanguage(lang) {
@@ -47,12 +67,13 @@ class DesktopVoiceClient {
     }
   }
 
-  async startSession(mode = "hotkey", tts = "client", language = null) {
+  async startSession(mode = "hotkey", tts = "client", language = null, preRollAudio = null) {
     if (!this.hubUrl || !this.token) {
       console.warn("[VoiceClient] Cannot start voice session: device not registered.");
       this._emitVoiceError("not_registered", "Pair or register this PC with your Hub first.");
       return;
     }
+    this._pendingPreRoll = preRollAudio && preRollAudio.length ? preRollAudio : null;
 
     let ticket = null;
     try {
@@ -101,6 +122,10 @@ class DesktopVoiceClient {
         tts: tts,
         language: sessionLang
       }));
+      if (this._pendingPreRoll && this._pendingPreRoll.length) {
+        socket.send(this._pendingPreRoll);
+        this._pendingPreRoll = null;
+      }
     });
 
     socket.on("message", (data, isBinary) => {

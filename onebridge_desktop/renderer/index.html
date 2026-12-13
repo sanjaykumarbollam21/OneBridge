@@ -1172,10 +1172,17 @@
       else stopMicCapture();
     });
 
+    let activePcmPlaybackCount = 0;
+
     window.onebridgeApi.onSpeakTts((textVal) => {
       if (window.speechSynthesis && textVal) {
         window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(textVal));
+        const utt = new SpeechSynthesisUtterance(textVal);
+        utt.onstart = () => window.onebridgeApi.reportTtsState(true);
+        utt.onend = () => window.onebridgeApi.reportTtsState(false);
+        utt.onerror = () => window.onebridgeApi.reportTtsState(false);
+        window.onebridgeApi.reportTtsState(true);
+        window.speechSynthesis.speak(utt);
       }
     });
 
@@ -1190,7 +1197,15 @@
         const src = playCtx.createBufferSource();
         src.buffer = buffer;
         src.connect(playCtx.destination);
-        src.onended = () => playCtx.close().catch(() => {});
+        activePcmPlaybackCount += 1;
+        window.onebridgeApi.reportTtsState(true);
+        src.onended = () => {
+          activePcmPlaybackCount = Math.max(0, activePcmPlaybackCount - 1);
+          if (activePcmPlaybackCount === 0) {
+            window.onebridgeApi.reportTtsState(false);
+          }
+          playCtx.close().catch(() => {});
+        };
         src.start();
       } catch (_) {}
     });

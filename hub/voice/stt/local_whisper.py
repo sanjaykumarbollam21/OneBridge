@@ -39,6 +39,42 @@ def resolve_local_whisper_model(model_size: str | None) -> str:
     return "large-v3-turbo"
 
 
+def resolve_compute_type(device: str, requested: str | None, ctranslate2_module=None) -> str:
+    """Resolve a CTranslate2 compute type supported by the active device."""
+    req = (requested or "int8").strip() or "int8"
+    ct2 = ctranslate2_module
+    if ct2 is None:
+        try:
+            import ctranslate2 as ct2  # type: ignore[no-redef]
+        except ImportError:
+            return req
+
+    try:
+        supported = set(ct2.get_supported_compute_types(device))
+    except Exception:
+        return req
+
+    if req in supported:
+        return req
+
+    preferences = (
+        ("int8", "float32", "int8_float32", "int16")
+        if req == "float16"
+        else ("float32", "int8", "int8_float32", "int16")
+    )
+    fallback = next((cand for cand in preferences if cand in supported), None)
+    if fallback is None:
+        return req
+
+    logger.warning(
+        "CTranslate2 compute_type '%s' unsupported on device '%s'; using '%s'.",
+        req,
+        device,
+        fallback,
+    )
+    return fallback
+
+
 class LocalWhisperSTTProvider(STTProvider):
     name = "local_whisper"
 
@@ -58,16 +94,18 @@ class LocalWhisperSTTProvider(STTProvider):
             try:
                 from faster_whisper import WhisperModel
 
+                resolved_compute = resolve_compute_type(self.device, self.compute_type)
+                self.compute_type = resolved_compute
                 self._model = WhisperModel(
                     self.model_size,
                     device=self.device,
-                    compute_type=self.compute_type,
+                    compute_type=resolved_compute,
                 )
                 logger.info(
                     "faster-whisper model loaded (model=%s, device=%s, compute_type=%s).",
                     self.model_size,
                     self.device,
-                    self.compute_type,
+                    resolved_compute,
                 )
             except ImportError as exc:
                 raise RuntimeError("faster-whisper is not installed for local STT") from exc
@@ -81,6 +119,7 @@ class LocalWhisperSTTProvider(STTProvider):
             language=None if norm_lang == "auto" else norm_lang,
             initial_prompt=build_stt_prompt(norm_lang),
             vad_filter=True,
+            condition_on_previous_text=False,
         )
         return " ".join(seg.text.strip() for seg in segments if getattr(seg, "text", "").strip()).strip()
 

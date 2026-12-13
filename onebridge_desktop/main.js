@@ -120,6 +120,7 @@ let voiceClient = null;
 let hotkeyManager = null;
 let wakeWordDetector = null;
 let wakeClaimClient = null;
+let pendingWakePreRoll = null;
 
 function getAuthFilePath() {
   return path.join(app.getPath("userData"), "onebridge_auth.enc");
@@ -557,7 +558,11 @@ function handleWsMessage(raw) {
         pushStateToRenderer();
       }
     } else if (type === "wake_win") {
-      if (voiceClient) voiceClient.startSession("wake_word");
+      if (voiceClient) {
+        const pre = pendingWakePreRoll;
+        pendingWakePreRoll = null;
+        voiceClient.startSession("wake_word", "client", null, pre);
+      }
     }
   } catch (e) {
     console.error("[WS] Message routing error:", e);
@@ -1016,6 +1021,12 @@ ipcMain.on("onebridge:audio-error", (_event, errDetail) => {
   pushStateToRenderer();
 });
 
+ipcMain.on("onebridge:tts-state", (_event, active) => {
+  if (ttsPlayer) {
+    ttsPlayer.setSpeechActive(!!active);
+  }
+});
+
 ipcMain.on("onebridge:audio-chunk", (event, arrayBuffer) => {
   if (audioCapture && arrayBuffer) {
     const buf = Buffer.from(arrayBuffer);
@@ -1142,6 +1153,11 @@ app.whenReady().then(() => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send("onebridge:play-pcm", chunk);
       }
+    },
+    onPlaybackStateChange: (active) => {
+      if (wakeWordDetector) {
+        wakeWordDetector.setPlaybackActive(active, 600);
+      }
     }
   });
 
@@ -1199,7 +1215,11 @@ app.whenReady().then(() => {
   });
   wakeWordDetector = new DesktopWakeWordDetector({
     enabled: false,
-    onDetected: (ev) => wakeClaimClient.onWakeWordDetected(ev)
+    onDetected: (ev) => {
+      if (voiceClient && voiceClient.inSession) return;
+      pendingWakePreRoll = ev && ev.preRollAudio ? ev.preRollAudio : null;
+      wakeClaimClient.onWakeWordDetected(ev);
+    }
   });
 
   // Poll desktop clipboard every 2s for cross-device sync (loop-prevented)
