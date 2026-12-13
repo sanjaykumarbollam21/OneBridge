@@ -46,10 +46,46 @@ class DesktopSkillExecutor {
     return `powershell -NoProfile -Command "${ps}"`;
   }
 
-  constructor({ fileIndex = null, openExternal = null, onNotify = null } = {}) {
+  static WINDOW_CONTROL_OPS = new Set([
+    "show_desktop",
+    "minimize_window",
+    "maximize_window",
+    "snap_left",
+    "snap_right",
+    "sleep_display"
+  ]);
+
+  static buildWindowControlCommand(op) {
+    const cleanOp = String(op || "").toLowerCase();
+    const user32Sig = '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr wParam, IntPtr lParam);';
+    const wrapUser32 = (body) => {
+      const ps = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class OBWin { ${user32Sig} }'; ${body}`;
+      return `powershell -NoProfile -Command "${ps}"`;
+    };
+
+    switch (cleanOp) {
+      case "show_desktop":
+        return `powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()"`;
+      case "minimize_window":
+        return wrapUser32("$h = [OBWin]::GetForegroundWindow(); if ($h -ne [IntPtr]::Zero) { [OBWin]::ShowWindow($h, 6) | Out-Null }");
+      case "maximize_window":
+        return wrapUser32("$h = [OBWin]::GetForegroundWindow(); if ($h -ne [IntPtr]::Zero) { [OBWin]::ShowWindow($h, 3) | Out-Null }");
+      case "snap_left":
+        return wrapUser32("Add-Type -AssemblyName System.Windows.Forms; $h = [OBWin]::GetForegroundWindow(); if ($h -ne [IntPtr]::Zero) { $wa = [System.Windows.Forms.Screen]::FromHandle($h).WorkingArea; $w = [int]($wa.Width / 2); [OBWin]::ShowWindow($h, 9) | Out-Null; [OBWin]::SetWindowPos($h, [IntPtr]::Zero, $wa.Left, $wa.Top, $w, $wa.Height, 0x0044) | Out-Null }");
+      case "snap_right":
+        return wrapUser32("Add-Type -AssemblyName System.Windows.Forms; $h = [OBWin]::GetForegroundWindow(); if ($h -ne [IntPtr]::Zero) { $wa = [System.Windows.Forms.Screen]::FromHandle($h).WorkingArea; $half = [int]($wa.Width / 2); $w = $wa.Width - $half; [OBWin]::ShowWindow($h, 9) | Out-Null; [OBWin]::SetWindowPos($h, [IntPtr]::Zero, ($wa.Left + $half), $wa.Top, $w, $wa.Height, 0x0044) | Out-Null }");
+      case "sleep_display":
+        return wrapUser32("[OBWin]::SendMessage([IntPtr]0xffff, 0x0112, [IntPtr]0xF170, [IntPtr]2) | Out-Null");
+      default:
+        return null;
+    }
+  }
+
+  constructor({ fileIndex = null, openExternal = null, onNotify = null, execFn = null } = {}) {
     this.fileIndex = fileIndex;
     this.openExternal = openExternal;
     this.onNotify = onNotify;
+    this.execFn = execFn || exec;
     this.dndEnabled = false;
     this.activeTimers = [];
   }
@@ -214,6 +250,14 @@ class DesktopSkillExecutor {
       case "pc_file_and_system":
         return this._handlePcSystem(params);
 
+      case "show_desktop":
+      case "minimize_window":
+      case "maximize_window":
+      case "snap_left":
+      case "snap_right":
+      case "sleep_display":
+        return this._handlePcSystem({ operation: action });
+
       default:
         return { status: "error", outcome: "unsupported", error: "unsupported", result: { status: "unsupported", missing: action } };
     }
@@ -261,6 +305,18 @@ class DesktopSkillExecutor {
         const ps = "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10 Name,CPU | ConvertTo-Json";
         return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { operation: op });
       }
+      case "show_desktop":
+      case "minimize_window":
+      case "maximize_window":
+      case "snap_left":
+      case "snap_right":
+      case "sleep_display": {
+        const winCmd = DesktopSkillExecutor.buildWindowControlCommand(op);
+        if (!winCmd) {
+          return { status: "error", outcome: "unsupported", error: `Unsupported window operation: ${op}` };
+        }
+        return this._execCmd(winCmd, { operation: op });
+      }
       default:
         return { status: "error", error: `Unsupported pc operation: ${op}` };
     }
@@ -268,7 +324,7 @@ class DesktopSkillExecutor {
 
   _execCmd(cmd, okData) {
     return new Promise((resolve) => {
-      exec(cmd, { timeout: 8000 }, (err, stdout) => {
+      this.execFn(cmd, { timeout: 8000 }, (err, stdout) => {
         if (err) {
           resolve({ status: "error", outcome: "failed", error: err.message, result: { status: "failed", error: err.message } });
         } else {

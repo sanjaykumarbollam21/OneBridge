@@ -79,7 +79,13 @@ class PCFileAndSystemParams(BaseModel):
         "disk_usage",
         "battery_status",
         "list_processes",
-    ] = Field(..., description="Windows PC system or file utility operation")
+        "show_desktop",
+        "minimize_window",
+        "maximize_window",
+        "snap_left",
+        "snap_right",
+        "sleep_display",
+    ] = Field(..., description="Windows PC system, window, or file utility operation")
     path: str | None = Field(None, description="Folder name or path (e.g. 'downloads', 'documents')")
 
 

@@ -388,6 +388,65 @@ rules:
       - '^open\s+(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?$'
       - '^(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?\s+(?:open\s+chey|teruvu)$'
 
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: show_desktop
+    patterns:
+      - '^(?:show|go\s+to)\s+(?:the\s+)?desktop$'
+      - '^(?:minimize|hide)\s+all\s+windows$'
+      - '^desktop\s+(?:dikhao|chupinchu)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: minimize_window
+    patterns:
+      - '^(?:minimize|hide)\s+(?:this\s+|the\s+|current\s+|active\s+)?window$'
+      - '^minimize$'
+      - '^window\s+minimize\s+(?:karo|chey)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: maximize_window
+    patterns:
+      - '^maximize\s+(?:this\s+|the\s+|current\s+|active\s+)?window$'
+      - '^maximize$'
+      - '^window\s+maximize\s+(?:karo|chey)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: snap_left
+    patterns:
+      - '^snap\s+(?:this\s+|the\s+|current\s+|active\s+)?window\s+(?:to\s+(?:the\s+)?)?left$'
+      - '^snap\s+left$'
+      - '^window\s+left\s+(?:side\s+)?(?:snap|karo|pettu)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: snap_right
+    patterns:
+      - '^snap\s+(?:this\s+|the\s+|current\s+|active\s+)?window\s+(?:to\s+(?:the\s+)?)?right$'
+      - '^snap\s+right$'
+      - '^window\s+right\s+(?:side\s+)?(?:snap|karo|pettu)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.95
+    static_params:
+      operation: sleep_display
+    patterns:
+      - '^(?:sleep\s+(?:the\s+)?(?:display|monitor|screen)|turn\s+off\s+(?:the\s+)?(?:pc\s+)?(?:display|monitor|screen)|display\s+off)$'
+      - '^(?:monitor|display|screen)\s+(?:band\s+karo|off\s+karo|off\s+chey)$'
+
   # --- Hinglish & Tenglish aliases for Phase 2 skills ---
   - skill: lock_device
     target: pc

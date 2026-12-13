@@ -105,6 +105,19 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
         wifi_note = " on Wi-Fi" if last_data.get("wifi_connected") is True else ""
         return f"Phone battery is {pct}%{charging_note}{wifi_note}."
 
+    if skill_name == "pc_file_and_system":
+        pc_op = str(last_data.get("operation") or "").lower()
+        pc_replies = {
+            "show_desktop": "Showing desktop.",
+            "minimize_window": "Window minimized.",
+            "maximize_window": "Window maximized.",
+            "snap_left": "Snapped window left.",
+            "snap_right": "Snapped window right.",
+            "sleep_display": "Display turned off.",
+        }
+        if pc_op in pc_replies:
+            return pc_replies[pc_op]
+
     if "volume" in last_data:
         return f"Done. Volume {last_data['volume']}%."
 

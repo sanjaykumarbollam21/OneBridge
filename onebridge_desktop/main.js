@@ -16,6 +16,7 @@ const QRCode = require("qrcode");
 const { DesktopLifecycleManager } = require("./updater");
 const { resolveHubUrlEnv } = require("./env_config");
 const { enrichOnlineDevices } = require("./device_telemetry");
+const { DEFAULT_OVERLAY_SIZE, clampOverlayPosition } = require("./overlay_bounds");
 const {
   normalizeHubUrl,
   testHubHealth,
@@ -96,6 +97,7 @@ let appState = {
   clipboardSyncEnabled: true,
   wakeWordEnabled: false,
   speechLanguage: "auto",
+  overlayPosition: null,
   hotkeyLabel: "Super+Alt+B",
   transfers: [],
   activityLog: []
@@ -148,6 +150,18 @@ function loadDesktopSettings() {
     if (parsed && parsed.speechLanguage) {
       appState.speechLanguage = normalizeSpeechLanguage(parsed.speechLanguage);
     }
+    if (
+      parsed &&
+      parsed.overlayPosition &&
+      typeof parsed.overlayPosition === "object" &&
+      Number.isFinite(parsed.overlayPosition.x) &&
+      Number.isFinite(parsed.overlayPosition.y)
+    ) {
+      appState.overlayPosition = {
+        x: Math.round(parsed.overlayPosition.x),
+        y: Math.round(parsed.overlayPosition.y)
+      };
+    }
   } catch (e) {
     console.error("[Main] Error reading desktop settings:", e && e.code ? e.code : "read_error");
   }
@@ -158,7 +172,10 @@ function saveDesktopSettings() {
     const settingsPath = getSettingsFilePath();
     fs.writeFileSync(
       settingsPath,
-      JSON.stringify({ speechLanguage: appState.speechLanguage }),
+      JSON.stringify({
+        speechLanguage: appState.speechLanguage,
+        overlayPosition: appState.overlayPosition
+      }),
       "utf-8"
     );
   } catch (e) {
@@ -288,17 +305,22 @@ function pushStateToRenderer() {
   }
 }
 
+let overlayMoveTimer = null;
+
 function showOverlayWindow() {
   if (!overlayWindow || overlayWindow.isDestroyed()) {
-    const disp = screen.getPrimaryDisplay();
-    const w = 440, h = 170;
-    const x = Math.round((disp.workAreaSize.width - w) / 2);
-    const y = Math.max(20, disp.workAreaSize.height - h - 24);
+    const disp = appState.overlayPosition
+      ? screen.getDisplayNearestPoint(appState.overlayPosition)
+      : screen.getPrimaryDisplay();
+    const w = DEFAULT_OVERLAY_SIZE.width;
+    const h = DEFAULT_OVERLAY_SIZE.height;
+    const pos = clampOverlayPosition(appState.overlayPosition, disp.workArea, { width: w, height: h });
+    appState.overlayPosition = { x: pos.x, y: pos.y };
     overlayWindow = new BrowserWindow({
       width: w,
       height: h,
-      x,
-      y,
+      x: pos.x,
+      y: pos.y,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
@@ -313,7 +335,40 @@ function showOverlayWindow() {
       }
     });
     overlayWindow.loadFile(path.join(__dirname, "renderer", "overlay.html"));
-    overlayWindow.on("closed", () => { overlayWindow = null; });
+    overlayWindow.on("moved", () => {
+      if (!overlayWindow || overlayWindow.isDestroyed()) return;
+      if (overlayMoveTimer) clearTimeout(overlayMoveTimer);
+      overlayMoveTimer = setTimeout(() => {
+        if (!overlayWindow || overlayWindow.isDestroyed()) return;
+        const bounds = overlayWindow.getBounds();
+        const matchDisp = screen.getDisplayMatching(bounds);
+        const clamped = clampOverlayPosition(
+          { x: bounds.x, y: bounds.y },
+          matchDisp.workArea,
+          { width: bounds.width, height: bounds.height }
+        );
+        if (clamped.x !== bounds.x || clamped.y !== bounds.y) {
+          overlayWindow.setPosition(clamped.x, clamped.y);
+        }
+        appState.overlayPosition = { x: clamped.x, y: clamped.y };
+        saveDesktopSettings();
+      }, 120);
+    });
+    overlayWindow.on("closed", () => {
+      if (overlayMoveTimer) {
+        clearTimeout(overlayMoveTimer);
+        overlayMoveTimer = null;
+      }
+      overlayWindow = null;
+    });
+  } else if (appState.overlayPosition) {
+    const bounds = overlayWindow.getBounds();
+    const disp = screen.getDisplayNearestPoint(appState.overlayPosition);
+    const clamped = clampOverlayPosition(appState.overlayPosition, disp.workArea, {
+      width: bounds.width,
+      height: bounds.height
+    });
+    overlayWindow.setPosition(clamped.x, clamped.y);
   }
   if (!overlayWindow.isVisible()) {
     overlayWindow.showInactive();
@@ -1248,6 +1303,7 @@ app.on("will-quit", () => {
   if (pairingExpiryTimer) clearTimeout(pairingExpiryTimer);
   if (hotkeyManager) hotkeyManager.unregister();
   if (clipboardPollTimer) clearInterval(clipboardPollTimer);
+  if (overlayMoveTimer) clearTimeout(overlayMoveTimer);
 });
 
 app.on("window-all-closed", () => {

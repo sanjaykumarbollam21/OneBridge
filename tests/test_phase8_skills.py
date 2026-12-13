@@ -337,3 +337,59 @@ async def test_get_battery_skill_patterns_telemetry_and_reply():
     phone_entry = next(d for d in payload["online"] if d["id"] == "dev-phone")
     assert phone_entry["telemetry"]["battery_pct"] == 76
     assert phone_entry["telemetry"]["wifi_connected"] is True
+
+
+@pytest.mark.asyncio
+async def test_safe_pc_window_control_skills_and_replies():
+    from pydantic import ValidationError
+
+    from hub.voice.ws_voice import format_execution_reply
+
+    pc_skill = skill_registry.get("pc_file_and_system")
+    assert pc_skill is not None
+
+    window_ops = [
+        ("show desktop", "show_desktop", "Showing desktop."),
+        ("minimize all windows", "show_desktop", "Showing desktop."),
+        ("minimize window", "minimize_window", "Window minimized."),
+        ("maximize active window", "maximize_window", "Window maximized."),
+        ("snap window left", "snap_left", "Snapped window left."),
+        ("snap right", "snap_right", "Snapped window right."),
+        ("sleep display", "sleep_display", "Display turned off."),
+        ("monitor band karo", "sleep_display", "Display turned off."),
+    ]
+    for phrase, expected_op, expected_reply in window_ops:
+        matched = match_rules(phrase)
+        assert matched is not None, f"Failed to match '{phrase}'"
+        assert matched.skill_name == "pc_file_and_system"
+        assert matched.params.get("operation") == expected_op
+        assert pc_skill.get_confirmation_level({"operation": expected_op}) == "none"
+
+        resolved = await intent_resolver.resolve(phrase, sender_platform="android")
+        assert len(resolved) == 1
+        assert resolved[0].target_platform == "windows"
+        assert resolved[0].confirmation_level == "none"
+
+        reply = format_execution_reply(
+            "pc_file_and_system",
+            "pc",
+            {
+                "status": "ok",
+                "completed_steps": [
+                    {"result": {"status": "ok", "outcome": "done", "data": {"status": "done", "operation": expected_op}}}
+                ],
+            },
+        )
+        assert reply == expected_reply
+
+    # Existing desktop folder pattern must stay intact
+    folder_match = match_rules("open desktop folder")
+    assert folder_match is not None
+    assert folder_match.skill_name == "pc_file_and_system"
+    assert folder_match.params == {"operation": "open_folder", "path": "desktop"}
+
+    # Unrestricted mouse/keyboard operations must not validate
+    with pytest.raises(ValidationError):
+        pc_skill.parameters(operation="mouse_click")
+    with pytest.raises(ValidationError):
+        pc_skill.parameters(operation="type_text")

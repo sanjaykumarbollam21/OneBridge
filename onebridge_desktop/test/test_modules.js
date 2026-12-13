@@ -547,5 +547,60 @@ console.log("PASS: PersonalizationViewController verified");
   assert(htmlSrc.includes("device-telemetry-pill"));
   console.log("PASS: Desktop phone telemetry formatting and Devices card badge verified");
 
+  // Task 3: Floating overlay clamping + UI polish + safe PC window control skills
+  const { clampOverlayPosition, isOverlayInteractiveState, DEFAULT_OVERLAY_SIZE } = require("../overlay_bounds");
+  const waPrimary = { x: 0, y: 0, width: 1920, height: 1040 };
+  const defPos = clampOverlayPosition(null, waPrimary, DEFAULT_OVERLAY_SIZE);
+  assert.strictEqual(defPos.x, 740);
+  assert.strictEqual(defPos.y, 832);
+  const clampedNegative = clampOverlayPosition({ x: -120, y: -50 }, waPrimary, DEFAULT_OVERLAY_SIZE);
+  assert.deepStrictEqual(clampedNegative, { x: 8, y: 8 });
+  const clampedOverflow = clampOverlayPosition({ x: 3000, y: 2000 }, waPrimary, DEFAULT_OVERLAY_SIZE);
+  assert.deepStrictEqual(clampedOverflow, { x: 1472, y: 848 });
+  const secMonitor = { x: 1920, y: 0, width: 1280, height: 720 };
+  const clampedSec = clampOverlayPosition({ x: 2500, y: 900 }, secMonitor, DEFAULT_OVERLAY_SIZE);
+  assert.deepStrictEqual(clampedSec, { x: 2500, y: 528 });
+
+  assert.strictEqual(isOverlayInteractiveState({ orbState: "idle" }), false);
+  assert.strictEqual(isOverlayInteractiveState({ orbState: "disabled" }), false);
+  assert.strictEqual(isOverlayInteractiveState({ orbState: "listening" }), true);
+  assert.strictEqual(isOverlayInteractiveState({ orbState: "idle", activeCall: { call_id: "c1" } }), true);
+  assert.strictEqual(isOverlayInteractiveState({ orbState: "idle", pendingConfirm: { confirmationId: "p1" } }), true);
+
+  assert.ok(overlayHtml.includes("is-idle") && overlayHtml.includes("is-active"));
+  assert.ok(overlayHtml.includes("-webkit-app-region: drag"));
+  assert.ok(overlayHtml.includes('id="talkToggleBtn"') && overlayHtml.includes('id="closeOvBtn"'));
+  assert.ok(desktopMainSrc.includes("overlayPosition") && desktopMainSrc.includes("clampOverlayPosition"));
+
+  const executedWinCmds = [];
+  const winExec = new DesktopSkillExecutor({
+    execFn: (cmd, _opts, cb) => {
+      executedWinCmds.push(cmd);
+      cb(null, "");
+    }
+  });
+  const allowedWinOps = [
+    "show_desktop",
+    "minimize_window",
+    "maximize_window",
+    "snap_left",
+    "snap_right",
+    "sleep_display"
+  ];
+  for (const op of allowedWinOps) {
+    const built = DesktopSkillExecutor.buildWindowControlCommand(op);
+    assert(built && built.startsWith("powershell"), `Expected PowerShell command for ${op}`);
+    const execRes = await winExec.execute("pc_file_and_system", { operation: op });
+    assert.strictEqual(execRes.status, "ok");
+    assert.strictEqual(execRes.outcome, "done");
+    assert.strictEqual(execRes.result.operation, op);
+  }
+  assert.strictEqual(executedWinCmds.length, 6);
+  assert.strictEqual(DesktopSkillExecutor.buildWindowControlCommand("type_text"), null);
+  const blockedMouse = await winExec.execute("mouse_click", {});
+  assert.strictEqual(blockedMouse.status, "error");
+  assert.strictEqual(blockedMouse.outcome, "unsupported");
+  console.log("PASS: Desktop floating overlay clamping, polish & safe PC window skills verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();
