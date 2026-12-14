@@ -24,7 +24,6 @@ LEGACY_ENV_ALIASES: tuple[tuple[str, str], ...] = (
     ("BERU_TRANSFER_STORAGE_DIR", "ONEBRIDGE_TRANSFER_STORAGE_DIR"),
     ("BERU_TRANSFER_ENCRYPTION_KEY", "ONEBRIDGE_TRANSFER_ENCRYPTION_KEY"),
     ("BERU_GROQ_API_KEY", "ONEBRIDGE_GROQ_API_KEY"),
-    ("BERU_ASSEMBLYAI_API_KEY", "ONEBRIDGE_ASSEMBLYAI_API_KEY"),
     ("BERU_GEMINI_API_KEY", "ONEBRIDGE_GEMINI_API_KEY"),
     ("BERU_OLLAMA_BASE_URL", "ONEBRIDGE_OLLAMA_BASE_URL"),
     ("BERU_BACKUP_DIR", "ONEBRIDGE_BACKUP_DIR"),
@@ -74,9 +73,9 @@ class Settings(BaseSettings):
     SAMPLE_RATE: int = Field(default=16000, validation_alias=_env_alias("SAMPLE_RATE"))
 
     # STT & TTS Providers
-    DEFAULT_STT_PROVIDER: str = Field(default="groq", validation_alias=_env_alias("DEFAULT_STT_PROVIDER"))
+    DEFAULT_STT_PROVIDER: str = Field(default="local_whisper", validation_alias=_env_alias("DEFAULT_STT_PROVIDER"))
     STT_LANGUAGE: str = Field(default="auto", validation_alias=_env_alias("STT_LANGUAGE"))
-    GROQ_STT_MODEL: str = Field(default="whisper-large-v3-turbo", validation_alias=_env_alias("GROQ_STT_MODEL"))
+    GEMINI_STT_MODEL: str = Field(default="gemini-2.5-flash", validation_alias=_env_alias("GEMINI_STT_MODEL"))
     LOCAL_WHISPER_MODEL: str = Field(default="large-v3-turbo", validation_alias=_env_alias("LOCAL_WHISPER_MODEL"))
     LOCAL_WHISPER_DEVICE: str = Field(default="cpu", validation_alias=_env_alias("LOCAL_WHISPER_DEVICE"))
     LOCAL_WHISPER_COMPUTE_TYPE: str = Field(default="int8", validation_alias=_env_alias("LOCAL_WHISPER_COMPUTE_TYPE"))
@@ -107,9 +106,8 @@ class Settings(BaseSettings):
     SCORE_WEIGHT_CONTEXT: float = 0.25
     CONTEXT_INJECTION_MAX_CHARS: int = 1000  # ~250-300 tokens
 
-    # LLM & Cloud STT Provider keys & endpoints
+    # LLM & Optional Fallback Provider keys & endpoints
     GROQ_API_KEY: str = Field(default="", validation_alias=_env_alias("GROQ_API_KEY"))
-    ASSEMBLYAI_API_KEY: str = Field(default="", validation_alias=_env_alias("ASSEMBLYAI_API_KEY"))
     GEMINI_API_KEY: str = Field(default="", validation_alias=_env_alias("GEMINI_API_KEY"))
     OLLAMA_BASE_URL: str = Field(default="http://localhost:11434", validation_alias=_env_alias("OLLAMA_BASE_URL"))
 

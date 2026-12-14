@@ -123,7 +123,7 @@
         <button class="secondary compact-btn" id="closeOvBtn" aria-label="Dismiss overlay">✕</button>
       </div>
     </div>
-    <div class="text" id="ovText">Ready · Drag to reposition</div>
+    <div class="text" id="ovText">Ready · Click Talk to speak</div>
     <div class="row" id="ovActions" style="display:none; justify-content:flex-end;">
       <button class="secondary" id="ovSecondaryBtn">Cancel</button>
       <button class="primary" id="ovPrimaryBtn">Confirm</button>
@@ -182,7 +182,7 @@
       } else {
         actionsEl.style.display = "none";
         stateEl.innerText = orb.toUpperCase();
-        textEl.innerText = current.lastReply || current.lastTranscript || (isListening ? "Listening..." : "Ready · Drag to reposition");
+        textEl.innerText = current.lastReply || current.lastTranscript || (isListening ? "Listening..." : "Ready · Click Talk to speak");
       }
     }
     document.getElementById("talkToggleBtn").addEventListener("click", () => window.onebridgeApi.toggleVoice());

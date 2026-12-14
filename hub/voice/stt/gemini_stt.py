@@ -1,0 +1,92 @@
+import base64
+import logging
+
+import httpx
+
+from hub.config import settings
+from hub.voice.stt.base import (
+    STTProvider,
+    build_stt_prompt,
+    normalize_language_hint,
+    pcm_to_wav_bytes,
+)
+
+logger = logging.getLogger(__name__)
+
+_LANG_LABELS = {
+    "auto": "English, Hindi, Hinglish, Telugu, or Tenglish",
+    "en": "English",
+    "hi": "Hindi or Hinglish",
+    "te": "Telugu or Tenglish",
+}
+
+
+class GeminiSTTProvider(STTProvider):
+    """Gemini audio-to-text transcription fallback without Groq or AssemblyAI."""
+
+    name = "gemini"
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        self.api_key = settings.GEMINI_API_KEY if api_key is None else api_key
+        self.model = model or settings.GEMINI_STT_MODEL or "gemini-2.5-flash"
+        self._transport = transport
+
+    async def transcribe(
+        self,
+        pcm_bytes: bytes,
+        sample_rate: int = 16000,
+        language: str = "auto",
+    ) -> str:
+        if not self.api_key:
+            raise ValueError("Gemini API key is not configured for STT")
+
+        norm_lang = normalize_language_hint(language)
+        wav_bytes = pcm_to_wav_bytes(pcm_bytes, sample_rate=sample_rate)
+        audio_b64 = base64.b64encode(wav_bytes).decode("ascii")
+        lang_hint = _LANG_LABELS.get(norm_lang, _LANG_LABELS["auto"])
+        vocab_hint = build_stt_prompt(norm_lang)
+
+        prompt_str = (
+            f"Transcribe the user's spoken command in this audio ({lang_hint}). "
+            "Output ONLY the exact verbatim transcript text with no explanation, quotes, or markdown. "
+            "If there is only silence or background noise, return an empty string. "
+            f"Vocabulary hints: {vocab_hint}"
+        )
+
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.model}:generateContent?key={self.api_key}"
+        )
+        body = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": prompt_str},
+                        {"inlineData": {"mimeType": "audio/wav", "data": audio_b64}},
+                    ],
+                }
+            ],
+            "generationConfig": {"temperature": 0.0},
+        }
+
+        client_kwargs: dict = {"timeout": 15.0}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+
+        async with httpx.AsyncClient(**client_kwargs) as client:
+            resp = await client.post(url, json=body)
+            if resp.status_code != 200:
+                raise RuntimeError(f"Gemini STT error {resp.status_code}")
+            payload = resp.json()
+            candidates = payload.get("candidates") or []
+            if not candidates:
+                return ""
+            parts = (candidates[0].get("content") or {}).get("parts") or []
+            joined = " ".join(str(p.get("text") or "").strip() for p in parts if p.get("text"))
+            return joined.strip()

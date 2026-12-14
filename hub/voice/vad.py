@@ -44,6 +44,7 @@ class VADDetector:
         self.silence_start_time = None
         self.consecutive_silence_ms = 0.0
         self.active_speech_ms = 0.0
+        self._noise_floor = 0.006
         self.audio_buffer = bytearray()
         self._silero_tail = np.empty(0, dtype=np.float32)
         if self.model and hasattr(self.model, "reset_states"):
@@ -86,14 +87,17 @@ class VADDetector:
                         detected = True
                     offset += 512
                 self._silero_tail = combined[offset:]
-                if detected:
-                    return True
-                return energy >= 0.015
+                return bool(detected)
             except Exception:
                 pass
 
-        # Fallback energy calculation (AC RMS after DC removal)
-        return energy >= 0.010
+        # Fallback adaptive energy calculation (AC RMS after DC removal)
+        threshold = max(0.014, self._noise_floor * 2.2)
+        if energy >= threshold:
+            return True
+        if not self.has_speech and energy > 0.0:
+            self._noise_floor = max(0.004, min(0.035, self._noise_floor * 0.9 + energy * 0.1))
+        return False
 
 
     def process_frame(self, pcm_frame: bytes) -> tuple[str, float]:

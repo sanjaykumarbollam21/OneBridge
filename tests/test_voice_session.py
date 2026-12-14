@@ -314,3 +314,20 @@ def test_voice_ws_ignores_whisper_hallucination_on_silence(client):
         assert ws_voice.receive_json()["type"] == "final_transcript"
         # No bogus LLM error reply or TTS self-trigger: ends directly with done
         assert ws_voice.receive_json()["type"] == "done"
+
+
+def test_voice_ws_manual_push_to_talk_tiny_audio_returns_no_speech(client):
+    phone, _ = register_user_phone_and_pc(client)
+    tkt_phone = get_ticket(client, phone["token"])
+    with client.websocket_connect(f"/voice?ticket={tkt_phone}") as ws_voice:
+        ws_voice.send_json({"type": "voice_start", "mode": "push_to_talk", "tts": "client"})
+        assert ws_voice.receive_json()["type"] == "listening"
+
+        # Stop immediately before speaking (<1600 bytes)
+        ws_voice.send_bytes(b"\x00\x00" * 20)
+        ws_voice.send_json({"type": "voice_end"})
+
+        assert ws_voice.receive_json()["type"] == "thinking"
+        err_msg = ws_voice.receive_json()
+        assert err_msg["type"] == "error"
+        assert err_msg["code"] == "no_speech"

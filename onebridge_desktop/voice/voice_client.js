@@ -15,6 +15,9 @@ class DesktopVoiceClient {
     this._now = options.nowFn || (() => Date.now());
     this._duckUntilMs = 0;
     this._pendingPreRoll = null;
+    this._isStarting = false;
+    this._cancelRequested = false;
+    this._endRequested = false;
     this.ws = null;
     this.inSession = false;
 
@@ -60,6 +63,7 @@ class DesktopVoiceClient {
   }
 
   _emitVoiceError(code, reasonText) {
+    this._isStarting = false;
     this.inSession = false;
     if (this.audioCapture) this.audioCapture.stop();
     if (this.onEvent) {
@@ -67,13 +71,22 @@ class DesktopVoiceClient {
     }
   }
 
-  async startSession(mode = "hotkey", tts = "client", language = null, preRollAudio = null) {
+  async startSession(mode = "push_to_talk", tts = "client", language = null, preRollAudio = null) {
+    if (this.inSession || this._isStarting) {
+      return;
+    }
     if (!this.hubUrl || !this.token) {
       console.warn("[VoiceClient] Cannot start voice session: device not registered.");
       this._emitVoiceError("not_registered", "Pair or register this PC with your Hub first.");
       return;
     }
+    this._isStarting = true;
+    this._cancelRequested = false;
+    this._endRequested = false;
     this._pendingPreRoll = preRollAudio && preRollAudio.length ? preRollAudio : null;
+    if (this.onEvent) {
+      this.onEvent({ type: "connecting" });
+    }
 
     let ticket = null;
     try {
@@ -99,6 +112,15 @@ class DesktopVoiceClient {
       return;
     }
 
+    if (this._cancelRequested || this._endRequested) {
+      this._isStarting = false;
+      this._cancelRequested = false;
+      this._endRequested = false;
+      if (this.audioCapture) this.audioCapture.stop();
+      if (this.onEvent) this.onEvent({ type: "done" });
+      return;
+    }
+
     if (!ticket) {
       this._emitVoiceError("ticket_missing", "Hub returned an empty voice ticket.");
       return;
@@ -111,9 +133,19 @@ class DesktopVoiceClient {
     this._attachSocketHandlers(socket, mode, tts, sessionLang);
   }
 
-  _attachSocketHandlers(socket, mode = "hotkey", tts = "client", language = null) {
+  _attachSocketHandlers(socket, mode = "push_to_talk", tts = "client", language = null) {
     const sessionLang = this._normalizeLanguage(language || this.language);
     socket.on("open", () => {
+      this._isStarting = false;
+      if (this._cancelRequested || this._endRequested) {
+        this._cancelRequested = false;
+        this._endRequested = false;
+        this.inSession = false;
+        if (this.audioCapture) this.audioCapture.stop();
+        this._closeSocket();
+        if (this.onEvent) this.onEvent({ type: "done" });
+        return;
+      }
       this.inSession = true;
       this.audioCapture.start();
       socket.send(JSON.stringify({
@@ -154,8 +186,16 @@ class DesktopVoiceClient {
     });
 
     socket.on("close", () => {
+      const wasActive = this.inSession || this._isStarting;
+      this._isStarting = false;
       this.inSession = false;
       this.audioCapture.stop();
+      if (this.ws === socket) {
+        this.ws = null;
+      }
+      if (wasActive && this.onEvent) {
+        this.onEvent({ type: "done" });
+      }
     });
   }
 
@@ -203,16 +243,25 @@ class DesktopVoiceClient {
   }
 
   endSession() {
+    this.audioCapture.stop();
+    if (this._isStarting) {
+      this._endRequested = true;
+      return;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type: "voice_end" }));
+      if (this.onEvent) this.onEvent({ type: "thinking" });
+    } else if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+      this._endRequested = true;
     }
-    this.audioCapture.stop();
   }
 
   cancelSession() {
+    this._cancelRequested = true;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type: "voice_cancel" }));
     }
+    this._isStarting = false;
     this.inSession = false;
     this.audioCapture.stop();
     this._closeSocket();

@@ -39,8 +39,6 @@ const AudioCapture = require("./voice/audio_capture");
 const TTSPlayer = require("./voice/tts_player");
 const DesktopVoiceClient = require("./voice/voice_client");
 const HotkeyManager = require("./voice/hotkey");
-const { DesktopWakeWordDetector } = require("./wake/wake_word");
-const { DesktopWakeClaimClient } = require("./wake/wake_claim_client");
 const { PersonalizationViewController } = require("./settings/personalization_view");
 
 const WINDOWS_CAPABILITIES = [
@@ -95,7 +93,6 @@ let appState = {
   callNotice: "",
   notifNotice: "",
   clipboardSyncEnabled: true,
-  wakeWordEnabled: false,
   speechLanguage: "auto",
   overlayPosition: null,
   hotkeyLabel: "Super+Alt+B",
@@ -121,9 +118,6 @@ let audioCapture = null;
 let ttsPlayer = null;
 let voiceClient = null;
 let hotkeyManager = null;
-let wakeWordDetector = null;
-let wakeClaimClient = null;
-let pendingWakePreRoll = null;
 
 function getAuthFilePath() {
   return path.join(app.getPath("userData"), "onebridge_auth.enc");
@@ -196,7 +190,6 @@ function saveToken(token, deviceId) {
     appState.deviceRevoked = false;
     if (clipboardWatcher) clipboardWatcher.deviceId = deviceId;
     if (handoverClient) handoverClient.deviceId = deviceId;
-    if (wakeClaimClient) wakeClaimClient.deviceId = deviceId;
     if (voiceClient) voiceClient.setCredentials(appState.hubUrl, token);
   } catch (e) {
     console.error("[Main] Error saving token:", e);
@@ -219,7 +212,6 @@ function loadToken() {
     appState.isRegistered = !!parsed.token;
     if (clipboardWatcher) clipboardWatcher.deviceId = appState.deviceId;
     if (handoverClient) handoverClient.deviceId = appState.deviceId;
-    if (wakeClaimClient) wakeClaimClient.deviceId = appState.deviceId;
     // Migrate legacy beru_auth.enc -> onebridge_auth.enc once so paired PCs stay signed in
     if (targetPath === legacyPath && parsed.token) {
       saveToken(parsed.token, appState.deviceId);
@@ -287,7 +279,6 @@ function buildRendererState() {
     callNotice: callOverlay.statusNotice,
     notifNotice: notificationClient.lastNotice,
     clipboardSyncEnabled: appState.clipboardSyncEnabled,
-    wakeWordEnabled: appState.wakeWordEnabled,
     speechLanguage: appState.speechLanguage,
     hotkeyLabel: appState.hotkeyLabel,
     transfers: appState.transfers,
@@ -612,12 +603,6 @@ function handleWsMessage(raw) {
           }).show();
         }
         pushStateToRenderer();
-      }
-    } else if (type === "wake_win") {
-      if (voiceClient) {
-        const pre = pendingWakePreRoll;
-        pendingWakePreRoll = null;
-        voiceClient.startSession("wake_word", "client", null, pre);
       }
     }
   } catch (e) {
@@ -1050,13 +1035,6 @@ ipcMain.handle("onebridge:open-transfer-location", async (_event, filePath) => {
 
 ipcMain.handle("onebridge:toggle-voice", () => {
   if (hotkeyManager) {
-    const nextListening = !hotkeyManager.isListening;
-    appState.orbState = nextListening ? "listening" : "thinking";
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("onebridge:audio-control", nextListening);
-    }
-    if (nextListening) showOverlayWindow();
-    pushStateToRenderer();
     hotkeyManager.toggleVoice();
   }
   return { ok: true };
@@ -1083,28 +1061,14 @@ ipcMain.on("onebridge:tts-state", (_event, active) => {
   }
 });
 
-ipcMain.on("onebridge:audio-chunk", (event, arrayBuffer) => {
-  if (audioCapture && arrayBuffer) {
-    const buf = Buffer.from(arrayBuffer);
-    audioCapture.pushChunk(buf);
-    if (appState.wakeWordEnabled && wakeWordDetector) {
-      wakeWordDetector.processAudioChunk(buf);
-    }
+ipcMain.on("onebridge:audio-chunk", (_event, arrayBuffer) => {
+  if (audioCapture && audioCapture.isCapturing && arrayBuffer) {
+    audioCapture.pushChunk(Buffer.from(arrayBuffer));
   }
 });
 
 ipcMain.handle("onebridge:toggle-clipboard", (event, enabled) => {
   appState.clipboardSyncEnabled = !!enabled;
-  pushStateToRenderer();
-  return { ok: true };
-});
-
-ipcMain.handle("onebridge:toggle-wake-word", (event, enabled) => {
-  appState.wakeWordEnabled = !!enabled;
-  if (wakeWordDetector) wakeWordDetector.setEnabled(appState.wakeWordEnabled);
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send("onebridge:audio-control", appState.wakeWordEnabled);
-  }
   pushStateToRenderer();
   return { ok: true };
 });
@@ -1209,11 +1173,6 @@ app.whenReady().then(() => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send("onebridge:play-pcm", chunk);
       }
-    },
-    onPlaybackStateChange: (active) => {
-      if (wakeWordDetector) {
-        wakeWordDetector.setPlaybackActive(active, 600);
-      }
     }
   });
 
@@ -1227,8 +1186,9 @@ app.whenReady().then(() => {
     appState.speechLanguage
   );
   voiceClient.onEvent = (msg) => {
-    if (msg.type === "listening") {
+    if (msg.type === "connecting" || msg.type === "listening") {
       appState.orbState = "listening";
+      showOverlayWindow();
     } else if (msg.type === "thinking") {
       appState.orbState = "thinking";
     } else if (msg.type === "partial_transcript" || msg.type === "final_transcript") {
@@ -1264,19 +1224,6 @@ app.whenReady().then(() => {
   const hotkeyOk = hotkeyManager.register();
   appState.hotkeyLabel = hotkeyManager.activeShortcut || (hotkeyOk ? "Super+Alt+B" : "Unavailable");
   appState.hotkeyWarning = hotkeyManager.warning;
-
-  wakeClaimClient = new DesktopWakeClaimClient({
-    deviceId: appState.deviceId,
-    sendWebSocketMessage: (m) => wsWrapper.send(JSON.stringify(m))
-  });
-  wakeWordDetector = new DesktopWakeWordDetector({
-    enabled: false,
-    onDetected: (ev) => {
-      if (voiceClient && voiceClient.inSession) return;
-      pendingWakePreRoll = ev && ev.preRollAudio ? ev.preRollAudio : null;
-      wakeClaimClient.onWakeWordDetected(ev);
-    }
-  });
 
   // Poll desktop clipboard every 2s for cross-device sync (loop-prevented)
   let lastClip = "";

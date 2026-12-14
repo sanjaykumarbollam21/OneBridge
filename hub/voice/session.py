@@ -65,7 +65,7 @@ def classify_spoken_confirmation(text: str) -> bool | None:
     return None
 
 class VoiceSession:
-    def __init__(self, user_id: str, device_id: str, mode: str = "wake_word", language: str | None = None):
+    def __init__(self, user_id: str, device_id: str, mode: str = "push_to_talk", language: str | None = None):
         self.session_id: str = f"vses-{uuid.uuid4().hex[:8]}"
         self.user_id: str = user_id
         self.device_id: str = device_id
@@ -112,7 +112,7 @@ class VoiceSessionManager:
     def __init__(self):
         self._sessions: dict[str, VoiceSession] = {}
 
-    def get_or_create(self, user_id: str, device_id: str, mode: str = "wake_word") -> VoiceSession:
+    def get_or_create(self, user_id: str, device_id: str, mode: str = "push_to_talk") -> VoiceSession:
         key = f"{user_id}:{device_id}"
         if key not in self._sessions:
             self._sessions[key] = VoiceSession(user_id, device_id, mode)

@@ -251,10 +251,10 @@
             <div class="desktop-list-row">
               <div class="desktop-list-icon"><span class="nav-icon" data-icon="mic"></span></div>
               <div style="flex:1;">
-                <b style="font-size:13px;">Opt-in desktop wake word</b>
-                <div style="font-size:11px; color:var(--d-muted);">"Hey OneBridge" / "Hey Beru" (experimental RMS hook)</div>
+                <b style="font-size:13px;">Manual voice activation</b>
+                <div style="font-size:11px; color:var(--d-muted);">Always-on wake listening disabled · click the orb, Talk button, or hotkey</div>
               </div>
-              <input type="checkbox" id="wakeToggle">
+              <span class="badge-chip">Manual</span>
             </div>
           </div>
         </section>
@@ -600,7 +600,7 @@
       document.getElementById("orbStateHeading").innerText = headings[orbState] || "Ready";
       document.getElementById("orbStateText").innerText =
         orbState === "idle"
-          ? `Say "Hey OneBridge" or press ${state.hotkeyLabel || "Super+Alt+B"}`
+          ? `Click the orb or press ${state.hotkeyLabel || "Super+Alt+B"}`
           : (orbState === "listening" ? "Listening..." : "");
       document.getElementById("sideMicLabel").innerText = orbState === "listening" ? "Microphone active" : "Microphone ready";
       document.getElementById("liveReplyBox").innerText = state.lastReply || state.lastTranscript || "";
@@ -677,7 +677,6 @@
       renderActivity(state.activityLog || []);
       renderTransfers(state.transfers || []);
       document.getElementById("clipboardToggle").checked = !!state.clipboardSyncEnabled;
-      document.getElementById("wakeToggle").checked = !!state.wakeWordEnabled;
       const speechSel = document.getElementById("speechLangSelect");
       if (speechSel && document.activeElement !== speechSel) {
         speechSel.value = state.speechLanguage || "auto";
@@ -1075,7 +1074,6 @@
     document.getElementById("declineCallBtn").addEventListener("click", () => window.onebridgeApi.callAction("reject"));
     document.getElementById("clearNotifsBtn").addEventListener("click", () => window.onebridgeApi.clearNotifications());
     document.getElementById("clipboardToggle").addEventListener("change", (e) => window.onebridgeApi.toggleClipboardSync(e.target.checked));
-    document.getElementById("wakeToggle").addEventListener("change", (e) => window.onebridgeApi.toggleWakeWord(e.target.checked));
     document.getElementById("speechLangSelect").addEventListener("change", (e) => window.onebridgeApi.setSpeechLanguage(e.target.value));
     document.getElementById("refreshPersBtn").addEventListener("click", loadPersonalization);
     document.getElementById("deleteAllPersBtn").addEventListener("click", async () => {

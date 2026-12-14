@@ -212,7 +212,7 @@ async def voice_websocket_endpoint(
         session.vad.reset()
         await websocket.send_json({"type": "thinking"})
 
-        if len(audio_bytes) < 100:
+        if len(audio_bytes) < 1600:
             session.state = "idle"
             await websocket.send_json({
                 "type": "error",
@@ -369,7 +369,7 @@ async def voice_websocket_endpoint(
                 msg_type = data.get("type")
 
                 if msg_type == "voice_start":
-                    mode = data.get("mode", "wake_word")
+                    mode = data.get("mode", "push_to_talk")
                     tts_mode = data.get("tts", settings.DEFAULT_TTS_PROVIDER)
                     raw_lang = data.get("language")
                     if raw_lang is not None and str(raw_lang).strip():
@@ -402,6 +402,7 @@ async def voice_websocket_endpoint(
                     vad_status, _ = session.add_audio_frame(pcm_frame)
 
                     if vad_status == "no_speech":
+                        session.vad.reset()
                         await websocket.send_json({
                             "type": "error",
                             "code": "no_speech",

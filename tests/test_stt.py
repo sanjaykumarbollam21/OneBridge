@@ -9,8 +9,7 @@ from hub.config import settings
 from hub.voice.session import strip_wake_phrase
 from hub.voice.stt import (
     SUPPORTED_LOCAL_WHISPER_MODELS,
-    AssemblyAISTTProvider,
-    GroqSTTProvider,
+    GeminiSTTProvider,
     LocalWhisperSTTProvider,
     normalize_language_hint,
     stt_orchestrator,
@@ -42,7 +41,7 @@ async def test_stt_fallback_chain():
     class FailingSTT(STTProvider):
         name = "fail_stt"
         async def transcribe(self, pcm_bytes, sample_rate=16000):
-            raise ConnectionError("Groq Whisper API unreachable")
+            raise ConnectionError("Local STT unavailable")
 
     class FallbackSTT(STTProvider):
         name = "fallback_stt"
@@ -65,58 +64,55 @@ def test_strip_wake_phrase():
 
 
 @pytest.mark.asyncio
-async def test_assemblyai_stt_provider_missing_key():
-    provider = AssemblyAISTTProvider(api_key="")
+async def test_gemini_stt_provider_missing_key():
+    provider = GeminiSTTProvider(api_key="")
     with pytest.raises(ValueError, match="not configured"):
         await provider.transcribe(b"\x00" * 3200)
 
 
 @pytest.mark.asyncio
-async def test_assemblyai_stt_provider_upload_and_poll():
-    poll_calls = 0
+async def test_gemini_stt_provider_transcribes_wav_with_language_hint():
+    seen_payloads: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal poll_calls
-        assert request.headers.get("authorization") == "test-aai-key"
-        if request.url.path == "/v2/upload":
-            assert request.content.startswith(b"RIFF")
-            return httpx.Response(200, json={"upload_url": "https://cdn.assemblyai.com/test.wav"})
-        if request.url.path == "/v2/transcript" and request.method == "POST":
-            body = json.loads(request.content.decode("utf-8"))
-            assert body["audio_url"] == "https://cdn.assemblyai.com/test.wav"
-            return httpx.Response(200, json={"id": "tr-123", "status": "queued"})
-        if request.url.path == "/v2/transcript/tr-123" and request.method == "GET":
-            poll_calls += 1
-            if poll_calls == 1:
-                return httpx.Response(200, json={"id": "tr-123", "status": "processing"})
-            return httpx.Response(200, json={"id": "tr-123", "status": "completed", "text": "  Open WhatsApp  "})
-        return httpx.Response(404)
+        seen_payloads.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "  Wi-Fi on chey  "}]}}]},
+        )
 
-    provider = AssemblyAISTTProvider(
-        api_key="test-aai-key",
-        poll_interval_sec=0.0,
-        poll_timeout_sec=2.0,
-        transport=httpx.MockTransport(handler),
-    )
-    out = await provider.transcribe(b"\x00" * 3200)
-    assert out == "Open WhatsApp"
-    assert poll_calls == 2
+    provider = GeminiSTTProvider(api_key="gem-test-key", transport=httpx.MockTransport(handler))
+    out_te = await provider.transcribe(b"\x00" * 3200, language="te")
+    assert out_te == "Wi-Fi on chey"
+    parts = seen_payloads[-1]["contents"][0]["parts"]
+    assert "Telugu or Tenglish" in parts[0]["text"]
+    assert parts[1]["inlineData"]["mimeType"] == "audio/wav"
+
+    out_auto = await provider.transcribe(b"\x00" * 3200, language="auto")
+    assert out_auto == "Wi-Fi on chey"
+    assert "English, Hindi, Hinglish, Telugu, or Tenglish" in seen_payloads[-1]["contents"][0]["parts"][0]["text"]
 
 
-def test_stt_orchestrator_orders_assemblyai(monkeypatch):
-    monkeypatch.setattr(settings, "ASSEMBLYAI_API_KEY", "aai-key")
-    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "groq")
-    names_groq_first = [p.name for p in stt_orchestrator.get_providers()]
-    assert names_groq_first == ["groq", "assemblyai", "local_whisper"]
+def test_stt_orchestrator_excludes_groq_and_assemblyai(monkeypatch):
+    assert settings.DEFAULT_STT_PROVIDER == "local_whisper" or not hasattr(settings, "ASSEMBLYAI_API_KEY")
+    assert not hasattr(settings, "ASSEMBLYAI_API_KEY")
+    assert not hasattr(settings, "GROQ_STT_MODEL")
 
-    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "assemblyai")
-    names_aai_first = [p.name for p in stt_orchestrator.get_providers()]
-    assert names_aai_first == ["assemblyai", "groq", "local_whisper"]
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "local_whisper")
+    assert [p.name for p in stt_orchestrator.get_providers()] == ["local_whisper"]
 
-    monkeypatch.setattr(settings, "ASSEMBLYAI_API_KEY", "")
-    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "groq")
-    names_no_aai = [p.name for p in stt_orchestrator.get_providers()]
-    assert names_no_aai == ["groq", "local_whisper"]
+    # Legacy groq/assemblyai values must never invoke Groq or AssemblyAI STT
+    for legacy in ("groq", "assemblyai"):
+        monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", legacy)
+        assert [p.name for p in stt_orchestrator.get_providers()] == ["local_whisper"]
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "gem-test")
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "local_whisper")
+    assert [p.name for p in stt_orchestrator.get_providers()] == ["local_whisper", "gemini"]
+
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "gemini")
+    assert [p.name for p in stt_orchestrator.get_providers()] == ["gemini", "local_whisper"]
 
 
 def test_normalize_language_hint():
@@ -129,28 +125,6 @@ def test_normalize_language_hint():
     assert normalize_language_hint("Hinglish") == "auto"
     assert normalize_language_hint(None) == "auto"
     assert normalize_language_hint("fr") == "auto"
-
-
-@pytest.mark.asyncio
-async def test_groq_stt_passes_language_hint_and_prompt():
-    seen_fields: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_fields.append(request.content.decode("latin-1", errors="ignore"))
-        return httpx.Response(200, json={"text": "Wi-Fi on chey"})
-
-    provider = GroqSTTProvider(api_key="gsk-test", transport=httpx.MockTransport(handler))
-    assert provider.model == "whisper-large-v3-turbo"
-
-    out_auto = await provider.transcribe(b"\x00" * 3200, language="auto")
-    assert out_auto == "Wi-Fi on chey"
-    assert 'name="model"\r\n\r\nwhisper-large-v3-turbo' in seen_fields[-1]
-    assert 'name="prompt"' in seen_fields[-1]
-    assert 'name="language"' not in seen_fields[-1]
-
-    out_te = await provider.transcribe(b"\x00" * 3200, language="te")
-    assert out_te == "Wi-Fi on chey"
-    assert 'name="language"\r\n\r\nte' in seen_fields[-1]
 
 
 @pytest.mark.asyncio

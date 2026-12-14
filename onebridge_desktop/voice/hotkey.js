@@ -86,7 +86,7 @@ class HotkeyManager {
     if (!this.voiceClient) return;
     if (!this.isListening) {
       this.isListening = true;
-      this.voiceClient.startSession("hotkey");
+      this.voiceClient.startSession("push_to_talk");
     } else {
       this.isListening = false;
       this.voiceClient.endSession();

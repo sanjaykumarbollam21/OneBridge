@@ -1,7 +1,6 @@
 import logging
 
 from hub.config import settings
-from hub.voice.stt.assemblyai_stt import AssemblyAISTTProvider
 from hub.voice.stt.base import (
     SUPPORTED_STT_LANGUAGES,
     LanguageHint,
@@ -10,7 +9,7 @@ from hub.voice.stt.base import (
     build_stt_prompt,
     normalize_language_hint,
 )
-from hub.voice.stt.groq_stt import GroqSTTProvider
+from hub.voice.stt.gemini_stt import GeminiSTTProvider
 from hub.voice.stt.local_whisper import (
     SUPPORTED_LOCAL_WHISPER_MODELS,
     LocalWhisperSTTProvider,
@@ -27,21 +26,15 @@ class STTOrchestrator:
         if self.mock_provider is not None:
             return [self.mock_provider]
 
-        preferred = (settings.DEFAULT_STT_PROVIDER or "groq").strip().lower()
-        has_assemblyai = bool(settings.ASSEMBLYAI_API_KEY)
+        preferred = (settings.DEFAULT_STT_PROVIDER or "local_whisper").strip().lower()
+        has_gemini = bool(settings.GEMINI_API_KEY)
 
-        if preferred == "assemblyai":
-            return [AssemblyAISTTProvider(), GroqSTTProvider(), LocalWhisperSTTProvider()]
-        if preferred in ("local", "local_whisper", "whisper"):
-            providers: list[STTProvider] = [LocalWhisperSTTProvider(), GroqSTTProvider()]
-            if has_assemblyai:
-                providers.append(AssemblyAISTTProvider())
-            return providers
+        if preferred == "gemini" and has_gemini:
+            return [GeminiSTTProvider(), LocalWhisperSTTProvider()]
 
-        providers = [GroqSTTProvider()]
-        if has_assemblyai:
-            providers.append(AssemblyAISTTProvider())
-        providers.append(LocalWhisperSTTProvider())
+        providers: list[STTProvider] = [LocalWhisperSTTProvider()]
+        if has_gemini:
+            providers.append(GeminiSTTProvider())
         return providers
 
     async def transcribe_with_fallback(
@@ -99,8 +92,7 @@ stt_orchestrator = STTOrchestrator()
 __all__ = [
     "SUPPORTED_LOCAL_WHISPER_MODELS",
     "SUPPORTED_STT_LANGUAGES",
-    "AssemblyAISTTProvider",
-    "GroqSTTProvider",
+    "GeminiSTTProvider",
     "LanguageHint",
     "LocalWhisperSTTProvider",
     "MockSTTProvider",

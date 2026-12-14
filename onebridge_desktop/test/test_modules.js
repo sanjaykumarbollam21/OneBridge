@@ -52,53 +52,13 @@ assert.strictEqual(sentMsgs.length, 1);
 assert.strictEqual(sentMsgs[0].type, "handover_accept");
 console.log("PASS: DesktopHandoverClient verified");
 
-// Test WakeWord & WakeClaimClient (pre-roll ring buffer, noise adaptation, TTS ducking)
-const { DesktopWakeWordDetector } = require("../wake/wake_word");
-let wakeEvents = 0;
-let fakeNowMs = 1000;
-const wakeWord = new DesktopWakeWordDetector({
-  enabled: false,
-  preRollMaxBytes: 128,
-  nowFn: () => fakeNowMs,
-  detectorFn: (_chunk, level) => (level > 0.1 ? 0.91 : 0.1),
-  onDetected: () => { wakeEvents++; }
-});
-assert.strictEqual(wakeWord.enabled, false);
-wakeWord.setEnabled(true);
-assert.strictEqual(wakeWord.enabled, true);
-
-// Feed quiet chunk first -> enters pre-roll and adapts noiseFloor gently
-const quietBuf = Buffer.alloc(64);
-for (let i = 0; i < quietBuf.length; i += 2) quietBuf.writeInt16LE(120, i);
-assert.strictEqual(wakeWord.processAudioChunk(quietBuf), null);
-
-// Loud chunk triggers wake and carries capped pre-roll PCM
-const pcmBuf = Buffer.alloc(64);
-for (let i = 0; i < pcmBuf.length; i += 2) pcmBuf.writeInt16LE(12000, i);
-const wakeRes = wakeWord.processAudioChunk(pcmBuf);
-assert(wakeRes && wakeRes.detectorScore >= 0.9);
-assert(Buffer.isBuffer(wakeRes.preRollAudio) && wakeRes.preRollAudio.length === 128);
-assert.strictEqual(wakeEvents, 1);
-
-// TTS playback active + cooldown ducks wake detector completely
-wakeWord.setPlaybackActive(true, 600);
-assert.strictEqual(wakeWord.processAudioChunk(pcmBuf), null);
-wakeWord.setPlaybackActive(false, 600);
-fakeNowMs += 300;
-assert.strictEqual(wakeWord.processAudioChunk(pcmBuf), null);
-fakeNowMs += 400;
-const wakeAfterCooldown = wakeWord.processAudioChunk(pcmBuf);
-assert(wakeAfterCooldown && wakeAfterCooldown.detectorScore >= 0.9);
-assert.strictEqual(wakeEvents, 2);
-
-const { DesktopWakeClaimClient } = require("../wake/wake_claim_client");
-const wakeClaimClient = new DesktopWakeClaimClient({
-  deviceId: "test-pc",
-  sendWebSocketMessage: (msg) => sentMsgs.push(msg)
-});
-wakeClaimClient.onWakeWordDetected({ detectorScore: 0.9, signalLevel: 0.8 });
-assert(sentMsgs.some((m) => m.type === "wake_claim"));
-console.log("PASS: Wake Word and Claim Client verified");
+// Verify Desktop wake-word is disabled and removed cleanly
+assert.strictEqual(fs.existsSync(path.join(__dirname, "..", "wake")), false);
+assert.ok(!preloadSrc.includes("toggleWakeWord"));
+assert.ok(!desktopMainSrc.includes("DesktopWakeWordDetector"));
+assert.ok(!desktopMainSrc.includes("toggle-wake-word"));
+assert.ok(!desktopIndexSrc.includes('id="wakeToggle"'));
+console.log("PASS: Desktop always-on wake word removed cleanly");
 
 // Test AudioCapture and TTSPlayer
 const AudioCapture = require("../voice/audio_capture");
@@ -358,11 +318,26 @@ console.log("PASS: PersonalizationViewController verified");
   echoSock.send = (frame) => sentFrames.push(frame);
   echoClient.ws = echoSock;
   echoClient._pendingPreRoll = Buffer.from([1, 2, 3, 4]);
-  echoClient._attachSocketHandlers(echoSock, "wake_word");
+  echoClient._attachSocketHandlers(echoSock, "push_to_talk");
   echoSock.emit("open");
+  assert.strictEqual(JSON.parse(sentFrames[0]).mode, "push_to_talk");
   // Expect voice_start JSON + pre-roll binary
   assert.strictEqual(sentFrames.length, 2);
   assert.ok(Buffer.isBuffer(sentFrames[1]) && sentFrames[1].length === 4);
+
+  // Stopping cleanly before open cancels pending handshake without leaving mic open
+  const stopEarlyCapture = new AudioCapture();
+  const stopEarlyClient = new DesktopVoiceClient("http://192.168.88.10:8000", "tok-early", stopEarlyCapture, echoTts);
+  const earlySock = new EventEmitter();
+  earlySock.readyState = 0; // CONNECTING
+  earlySock.close = () => { earlySock.readyState = 3; };
+  stopEarlyClient.ws = earlySock;
+  stopEarlyClient._isStarting = true;
+  stopEarlyClient._attachSocketHandlers(earlySock, "push_to_talk");
+  stopEarlyClient.endSession();
+  earlySock.emit("open");
+  assert.strictEqual(stopEarlyClient.inSession, false);
+  assert.strictEqual(stopEarlyCapture.isCapturing, false);
 
   // While TTS speaks, mic PCM chunks are suppressed
   echoTts.speak("Confirm action?");
@@ -378,7 +353,7 @@ console.log("PASS: PersonalizationViewController verified");
   echoCapture.pushChunk(Buffer.from([9, 10]));
   assert.strictEqual(sentFrames.length, 3);
   echoTts.stop();
-  console.log("PASS: DesktopVoiceClient 403/error safety, AudioCapture lifecycle events & credential sync verified");
+  console.log("PASS: DesktopVoiceClient manual start/stop, 403/error safety & anti-echo ducking verified");
 
   // Desktop registration_client URL normalization, timeouts, and error extraction
   const regClient = require("../registration_client");
