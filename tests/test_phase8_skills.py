@@ -393,3 +393,21 @@ async def test_safe_pc_window_control_skills_and_replies():
         pc_skill.parameters(operation="mouse_click")
     with pytest.raises(ValidationError):
         pc_skill.parameters(operation="type_text")
+
+
+@pytest.mark.asyncio
+async def test_slice1_open_app_phrasing_cleanup_and_targets():
+    cases = [
+        ("please open Google Chrome on my pc", {"app_name": "Google Chrome"}, "windows"),
+        ("launch VS Code on laptop", {"app_name": "VS Code"}, "windows"),
+        ("open Spotify app on my phone", {"app_name": "Spotify"}, "android"),
+        ("kholo WhatsApp on phone", {"app_name": "WhatsApp"}, "android"),
+        ("YouTube open cheyyi on mobile", {"app_name": "YouTube"}, "android"),
+        ("can you run Calculator on pc", {"app_name": "Calculator"}, "windows"),
+    ]
+    for phrase, expected_params, expected_platform in cases:
+        resolved = await intent_resolver.resolve(phrase, sender_platform="android")
+        assert len(resolved) == 1, f"Expected single match for '{phrase}'"
+        assert resolved[0].skill.name == "open_app"
+        assert resolved[0].params == expected_params
+        assert resolved[0].target_platform == expected_platform

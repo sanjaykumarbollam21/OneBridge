@@ -22,6 +22,7 @@ class DesktopSkillExecutor {
       .replace(/["';&|`$<>]/g, "")
       .trim()
       .replace(/[.!?,;:\s]+$/g, "")
+      .replace(/\s+app$/i, "")
       .trim();
   }
 
@@ -35,14 +36,35 @@ class DesktopSkillExecutor {
       settings: "ms-settings:",
       "file explorer": "explorer.exe",
       explorer: "explorer.exe",
-      terminal: "wt.exe"
+      terminal: "wt.exe",
+      cmd: "cmd.exe",
+      "command prompt": "cmd.exe",
+      powershell: "powershell.exe",
+      "task manager": "taskmgr.exe",
+      chrome: "chrome",
+      "google chrome": "chrome",
+      edge: "msedge",
+      "microsoft edge": "msedge",
+      firefox: "firefox",
+      brave: "brave",
+      vscode: "code",
+      "vs code": "code",
+      "visual studio code": "code",
+      word: "winword",
+      "microsoft word": "winword",
+      excel: "excel",
+      "microsoft excel": "excel",
+      powerpoint: "powerpnt",
+      "microsoft powerpoint": "powerpnt",
+      vlc: "vlc"
     };
     const target = aliases[clean.toLowerCase()];
     if (target) {
       return `powershell -NoProfile -Command "Start-Process '${target}'"`;
     }
     const escaped = clean.replace(/'/g, "''");
-    const ps = `$q = '${escaped}'; $m = Get-StartApps | Where-Object { $_.Name -ieq $q } | Select-Object -First 1; if (-not $m) { $m = Get-StartApps | Where-Object { $_.Name -ilike ('*' + $q + '*') } | Select-Object -First 1 }; if ($m) { Start-Process ('shell:AppsFolder\\' + $m.AppID) } else { Start-Process $q }`;
+    const norm = clean.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    const ps = `$q = '${escaped}'; $n = '${norm}'; $apps = Get-StartApps; $m = $apps | Where-Object { $_.Name -ieq $q } | Select-Object -First 1; if (-not $m -and $n) { $m = $apps | Where-Object { ($_.Name -replace '[^a-zA-Z0-9]', '').ToLower() -eq $n } | Select-Object -First 1 }; if (-not $m) { $m = $apps | Where-Object { $_.Name -ilike ('*' + $q + '*') } | Select-Object -First 1 }; if (-not $m -and $n.Length -ge 2) { $m = $apps | Where-Object { ($_.Name -replace '[^a-zA-Z0-9]', '').ToLower().Contains($n) } | Select-Object -First 1 }; if ($m) { Start-Process ('shell:AppsFolder\\' + $m.AppID) } else { Start-Process $q }`;
     return `powershell -NoProfile -Command "${ps}"`;
   }
 

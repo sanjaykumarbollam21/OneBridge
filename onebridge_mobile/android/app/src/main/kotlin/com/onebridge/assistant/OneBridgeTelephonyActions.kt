@@ -35,17 +35,38 @@ object OneBridgeTelephonyActions {
         "whatsapp business" to "com.whatsapp.w4b",
         "chrome" to "com.android.chrome",
         "google chrome" to "com.android.chrome",
+        "edge" to "com.microsoft.emmx",
+        "microsoft edge" to "com.microsoft.emmx",
+        "firefox" to "org.mozilla.firefox",
+        "brave" to "com.brave.browser",
         "youtube" to "com.google.android.youtube",
+        "youtube music" to "com.google.android.apps.youtube.music",
+        "yt music" to "com.google.android.apps.youtube.music",
         "gmail" to "com.google.android.gm",
         "maps" to "com.google.android.apps.maps",
         "google maps" to "com.google.android.apps.maps",
+        "calendar" to "com.google.android.calendar",
+        "google calendar" to "com.google.android.calendar",
+        "play store" to "com.android.vending",
         "spotify" to "com.spotify.music",
         "instagram" to "com.instagram.android",
         "telegram" to "org.telegram.messenger",
+        "discord" to "com.discord",
+        "slack" to "com.Slack",
+        "zoom" to "us.zoom.videomeetings",
+        "teams" to "com.microsoft.teams",
+        "outlook" to "com.microsoft.office.outlook",
+        "phonepe" to "com.phonepe.app",
+        "gpay" to "com.google.android.apps.nbu.paisa.user",
+        "google pay" to "com.google.android.apps.nbu.paisa.user",
+        "paytm" to "net.one97.paytm",
     )
 
+    fun cleanAppQuery(raw: String): String =
+        raw.trim().replace(Regex("\\s+app$", RegexOption.IGNORE_CASE), "").trim()
+
     fun resolveKnownPackage(appName: String): String? {
-        val key = appName.trim().lowercase()
+        val key = cleanAppQuery(appName).lowercase()
         return KNOWN_APP_PACKAGES[key]
     }
 
@@ -58,7 +79,7 @@ object OneBridgeTelephonyActions {
         rawQuery: String,
         candidates: List<Pair<String, String>>,
     ): String? {
-        val raw = rawQuery.trim()
+        val raw = cleanAppQuery(rawQuery)
         if (raw.isEmpty() || candidates.isEmpty()) return null
         val lower = raw.lowercase()
         val normQuery = normalizeAppToken(raw)
@@ -599,7 +620,7 @@ object OneBridgeTelephonyActions {
     }
 
     fun openApp(context: Context, appName: String): Map<String, Any?> {
-        val raw = appName.trim()
+        val raw = cleanAppQuery(appName)
         if (raw.isEmpty()) {
             return mapOf(
                 "ok" to false,

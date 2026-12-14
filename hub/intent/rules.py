@@ -176,16 +176,23 @@ def match_rules(text: str) -> RuleMatch | None:
     if vol_plain:
         return RuleMatch("set_volume", {}, explicit_target, 0.85)
 
-    # 3. open_app (EN + Hinglish/Tenglish e.g. "WhatsApp open chey", "WhatsApp open cheyyi", "Spotify kholo")
+    # 3. open_app (EN + Hinglish/Tenglish e.g. "WhatsApp open chey", "Spotify kholo", "launch VS Code")
     open_match = re.search(
-        r"^(?:(?:open|launch|start)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s]+?)(?:\s+(?:chey|cheyyi|cheyandi|karo))?|([a-zA-Z0-9_\-\.\s]+?)\s+(?:app\s+)?(?:open\s+(?:chey|cheyyi|cheyandi|cheyi|chai|chay|karo)|teruvu|kholo))$",
+        r"^(?:(?:please|can\s+you|could\s+you)\s+)?(?:(?:open(?:\s+up)?|launch|start|run)(?:\s+(?:the\s+)?app)?\s+([a-zA-Z0-9_\-\.\s\+]+?)(?:\s+(?:app|chey|cheyyi|cheyandi|karo))?|(?:kholo)\s+([a-zA-Z0-9_\-\.\s\+]+?)|([a-zA-Z0-9_\-\.\s\+]+?)\s+(?:app\s+)?(?:open\s+(?:chey|cheyyi|cheyandi|cheyi|chai|chay|karo)|teruvu|kholo))$",
         cleaned,
         re.IGNORECASE,
     )
     if open_match:
-        raw_app = open_match.group(1) or open_match.group(2) or ""
+        raw_app = open_match.group(1) or open_match.group(2) or open_match.group(3) or ""
         app_name = re.sub(r"[.!?,;:]+$", "", raw_app).strip()
-        if app_name and app_name.lower() not in ["flashlight", "alarm", "reminder"]:
+        app_name = re.sub(r"\s+app$", "", app_name, flags=re.IGNORECASE).strip()
+        lower_app = app_name.lower()
+        if (
+            app_name
+            and lower_app not in ["flashlight", "alarm", "reminder"]
+            and not lower_app.endswith((" folder", " directory"))
+            and "://" not in lower_app
+        ):
             return RuleMatch("open_app", {"app_name": app_name}, explicit_target, 0.92)
 
     # 4. toggle_flashlight

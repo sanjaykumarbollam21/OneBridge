@@ -171,8 +171,16 @@ class OneBridgeNativeTest {
             OneBridgeTelephonyActions.selectBestLaunchablePackage("Calendar", candidates),
         )
         assertEquals(
-            "com.custom.ytm",
+            "com.google.android.apps.youtube.music",
             OneBridgeTelephonyActions.selectBestLaunchablePackage("youtube music", candidates),
+        )
+        assertEquals(
+            "com.google.android.apps.youtube.music",
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("YT Music app", candidates),
+        )
+        assertEquals(
+            "com.custom.ytm",
+            OneBridgeTelephonyActions.selectBestLaunchablePackage("YouTubeMusic", candidates),
         )
         assertNull(
             OneBridgeTelephonyActions.selectBestLaunchablePackage("nonexistent-app-xyz", candidates),
