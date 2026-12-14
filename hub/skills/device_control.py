@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from hub.skills.base import Skill, skill_registry
+from hub.skills.files import HARD_CONFIRM_EXTENSIONS
 
 
 # --- toggle_dnd ---
@@ -76,6 +77,7 @@ class PCFileAndSystemParams(BaseModel):
         "restart",
         "sleep",
         "open_folder",
+        "open_file",
         "disk_usage",
         "battery_status",
         "list_processes",
@@ -86,7 +88,7 @@ class PCFileAndSystemParams(BaseModel):
         "snap_right",
         "sleep_display",
     ] = Field(..., description="Windows PC system, window, or file utility operation")
-    path: str | None = Field(None, description="Folder name or path (e.g. 'downloads', 'documents')")
+    path: str | None = Field(None, description="Folder name, file query, or safe relative path")
 
 
 class PCFileAndSystemSkill(Skill):
@@ -102,6 +104,10 @@ class PCFileAndSystemSkill(Skill):
         op = str(params.get("operation") or "").lower()
         if op in HARD_CONFIRM_PC_OPS:
             return "hard"
+        if op == "open_file":
+            target = str(params.get("path") or "").strip().lower()
+            if any(target.endswith(ext) or f"{ext} " in target for ext in HARD_CONFIRM_EXTENSIONS):
+                return "hard"
         return "none"
 
 

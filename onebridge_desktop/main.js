@@ -1143,6 +1143,7 @@ app.whenReady().then(() => {
   skillExecutor = new DesktopSkillExecutor({
     fileIndex,
     openExternal: (url) => shell.openExternal(url),
+    openPath: (targetPath) => shell.openPath(targetPath),
     onNotify: (title, body) => {
       if (Notification.isSupported()) new Notification({ title, body }).show();
     }

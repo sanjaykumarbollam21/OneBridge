@@ -6,6 +6,7 @@ const { exec } = require("child_process");
 const os = require("os");
 const path = require("path");
 const fs = require("fs");
+const DesktopFileIndex = require("../files/file_index");
 
 function parseDurationMs(raw) {
   const str = String(raw || "60").toLowerCase();
@@ -103,9 +104,34 @@ class DesktopSkillExecutor {
     }
   }
 
-  constructor({ fileIndex = null, openExternal = null, onNotify = null, execFn = null } = {}) {
+  static resolveSafePath(rawInput, approvedRoots, requireFile = false) {
+    const raw = String(rawInput || "").trim();
+    if (!raw || DesktopFileIndex.hasUnsafePathTokens(raw)) {
+      return null;
+    }
+    const roots = Array.isArray(approvedRoots) ? approvedRoots.map((r) => path.resolve(r)) : [];
+    const candidates = path.isAbsolute(raw)
+      ? [path.resolve(raw)]
+      : roots.map((r) => path.resolve(path.join(r, raw)));
+
+    for (const cand of candidates) {
+      const inside = roots.some((root) => DesktopFileIndex.isPathInsideRoot(cand, root));
+      if (!inside) continue;
+      try {
+        if (!fs.existsSync(cand)) continue;
+        const stat = fs.statSync(cand);
+        if (requireFile ? stat.isFile() : (stat.isDirectory() || stat.isFile())) {
+          return cand;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  constructor({ fileIndex = null, openExternal = null, openPath = null, onNotify = null, execFn = null } = {}) {
     this.fileIndex = fileIndex;
     this.openExternal = openExternal;
+    this.openPath = openPath;
     this.onNotify = onNotify;
     this.execFn = execFn || exec;
     this.dndEnabled = false;
@@ -297,19 +323,82 @@ class DesktopSkillExecutor {
         return this._execCmd(`powershell -NoProfile -Command "${ps}"`, { operation: op });
       }
       case "open_folder": {
-        const rawFolder = String(params.path || "downloads").toLowerCase();
-        const allowed = {
-          downloads: path.join(os.homedir(), "Downloads"),
-          documents: path.join(os.homedir(), "Documents"),
-          desktop: path.join(os.homedir(), "Desktop"),
-          pictures: path.join(os.homedir(), "Pictures"),
-          videos: path.join(os.homedir(), "Videos")
-        };
-        const targetDir = allowed[rawFolder] || allowed.downloads;
-        if (fs.existsSync(targetDir)) {
-          return this._execCmd(`explorer "${targetDir}"`, { opened: targetDir });
+        const rawFolder = String(params.path || "downloads").trim();
+        if (DesktopFileIndex.hasUnsafePathTokens(rawFolder)) {
+          return { status: "error", outcome: "failed", error: "Unsafe folder path rejected" };
         }
-        return { status: "error", error: "Folder not found" };
+        const home = os.homedir();
+        const allowed = {
+          downloads: path.join(home, "Downloads"),
+          documents: path.join(home, "Documents"),
+          desktop: path.join(home, "Desktop"),
+          pictures: path.join(home, "Pictures"),
+          videos: path.join(home, "Videos"),
+          music: path.join(home, "Music")
+        };
+        const approvedRoots = Object.values(allowed);
+        let targetDir = allowed[rawFolder.toLowerCase()];
+        if (!targetDir) {
+          targetDir = DesktopSkillExecutor.resolveSafePath(rawFolder, approvedRoots, false);
+        }
+        if (!targetDir || !fs.existsSync(targetDir)) {
+          return { status: "error", outcome: "failed", error: "Folder not found" };
+        }
+        if (this.openPath) {
+          const errStr = await this.openPath(targetDir);
+          if (errStr) {
+            return { status: "error", outcome: "failed", error: errStr, result: { status: "failed", error: errStr } };
+          }
+          return {
+            status: "ok",
+            outcome: "opened_ui",
+            result: { status: "opened_ui", operation: "open_folder", opened: targetDir }
+          };
+        }
+        return this._execCmd(`explorer "${targetDir}"`, { operation: "open_folder", opened: targetDir });
+      }
+      case "open_file": {
+        const rawQuery = String(params.path || params.query || "").trim();
+        if (!rawQuery || DesktopFileIndex.hasUnsafePathTokens(rawQuery)) {
+          return { status: "error", outcome: "failed", error: "Unsafe or empty file path rejected" };
+        }
+        const home = os.homedir();
+        const roots = this.fileIndex && Array.isArray(this.fileIndex.approvedFolders)
+          ? this.fileIndex.approvedFolders
+          : [path.join(home, "Downloads"), path.join(home, "Documents"), path.join(home, "Desktop")];
+
+        let targetFile = DesktopSkillExecutor.resolveSafePath(rawQuery, roots, true);
+        if (!targetFile && this.fileIndex) {
+          const matches = this.fileIndex.findFile(rawQuery);
+          if (matches && matches.length > 0) {
+            targetFile = DesktopSkillExecutor.resolveSafePath(matches[0].path, roots, true);
+          }
+        }
+        if (!targetFile) {
+          return { status: "error", outcome: "failed", error: `File not found in approved folders: ${rawQuery}` };
+        }
+        if (this.openPath) {
+          const errStr = await this.openPath(targetFile);
+          if (errStr) {
+            return { status: "error", outcome: "failed", error: errStr, result: { status: "failed", error: errStr } };
+          }
+          return {
+            status: "ok",
+            outcome: "opened_ui",
+            result: {
+              status: "opened_ui",
+              operation: "open_file",
+              opened_file: path.basename(targetFile),
+              opened: targetFile
+            }
+          };
+        }
+        return {
+          status: "error",
+          outcome: "unsupported",
+          error: "File opener unavailable",
+          result: { status: "unsupported", missing: "openPath" }
+        };
       }
       case "screenshot": {
         const outDir = path.join(os.homedir(), "Pictures", "BeruScreenshots");

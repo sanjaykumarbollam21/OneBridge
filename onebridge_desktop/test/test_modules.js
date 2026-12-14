@@ -583,5 +583,45 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(blockedMouse.outcome, "unsupported");
   console.log("PASS: Desktop floating overlay clamping, polish & safe PC window skills verified");
 
+  // Slice 3: Safe DesktopFileIndex search, open_file, open_folder & path-traversal rejection
+  const safeTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ob_slice3_"));
+  const safeSubDir = path.join(safeTmpRoot, "Projects");
+  fs.mkdirSync(safeSubDir, { recursive: true });
+  const samplePdf = path.join(safeSubDir, "resume_2026.pdf");
+  const sampleTxt = path.join(safeTmpRoot, "notes.txt");
+  fs.writeFileSync(samplePdf, "pdf");
+  fs.writeFileSync(sampleTxt, "txt");
+
+  const scopedIndex = new DesktopFileIndex([safeTmpRoot]);
+  const rankedMatches = scopedIndex.findFile("resume pdf");
+  assert.strictEqual(rankedMatches.length, 1);
+  assert.strictEqual(rankedMatches[0].name, "resume_2026.pdf");
+  assert.deepStrictEqual(scopedIndex.findFile("..\\..\\Windows\\System32\\cmd.exe"), []);
+  assert.deepStrictEqual(scopedIndex.findFile("\\\\evilserver\\share\\x"), []);
+
+  const openedPaths = [];
+  const fileExec = new DesktopSkillExecutor({
+    fileIndex: scopedIndex,
+    openPath: async (target) => {
+      openedPaths.push(target);
+      return "";
+    }
+  });
+  const openByQuery = await fileExec.execute("pc_file_and_system", { operation: "open_file", path: "resume pdf" });
+  assert.strictEqual(openByQuery.status, "ok");
+  assert.strictEqual(openByQuery.outcome, "opened_ui");
+  assert.strictEqual(openByQuery.result.opened_file, "resume_2026.pdf");
+  assert.strictEqual(openedPaths[0], path.resolve(samplePdf));
+
+  const traversalRes = await fileExec.execute("pc_file_and_system", { operation: "open_file", path: "..\\secret.txt" });
+  assert.strictEqual(traversalRes.status, "error");
+  const outsideRes = await fileExec.execute("pc_file_and_system", { operation: "open_file", path: "C:\\Windows\\System32\\drivers\\etc\\hosts" });
+  assert.strictEqual(outsideRes.status, "error");
+  const unsafeFolder = await fileExec.execute("pc_file_and_system", { operation: "open_folder", path: "..\\.." });
+  assert.strictEqual(unsafeFolder.status, "error");
+
+  fs.rmSync(safeTmpRoot, { recursive: true, force: true });
+  console.log("PASS: Slice 3 DesktopFileIndex bounded search, open_file & path-safety verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

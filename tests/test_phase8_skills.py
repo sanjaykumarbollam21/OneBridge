@@ -447,3 +447,58 @@ async def test_slice2_whatsapp_and_sms_messaging_flows_and_confirmations():
         confirmed=True,
     )
     assert sms_reply == "SMS sent."
+
+
+@pytest.mark.asyncio
+async def test_slice3_files_search_open_file_and_safe_folder():
+    from hub.voice.ws_voice import format_execution_reply
+
+    pc_skill = skill_registry.get("pc_file_and_system")
+    assert pc_skill is not None
+
+    # Safe documents/PDF open_file uses none confirmation; executables require hard confirmation
+    assert pc_skill.get_confirmation_level({"operation": "open_file", "path": "resume.pdf"}) == "none"
+    assert pc_skill.get_confirmation_level({"operation": "open_file", "path": "setup.exe"}) == "hard"
+    assert pc_skill.get_confirmation_level({"operation": "open_file", "path": "archive.zip"}) == "hard"
+
+    m_open_file = await intent_resolver.resolve("open resume.pdf on my pc", sender_platform="android")
+    assert len(m_open_file) == 1
+    assert m_open_file[0].skill.name == "pc_file_and_system"
+    assert m_open_file[0].params == {"operation": "open_file", "path": "resume.pdf"}
+    assert m_open_file[0].target_platform == "windows"
+
+    m_open_file2 = await intent_resolver.resolve("please open the file quarterly report on pc", sender_platform="android")
+    assert len(m_open_file2) == 1
+    assert m_open_file2[0].params == {"operation": "open_file", "path": "quarterly report"}
+
+    # "open file explorer" must stay open_app, not open_file
+    m_explorer = await intent_resolver.resolve("open file explorer on pc", sender_platform="android")
+    assert len(m_explorer) == 1
+    assert m_explorer[0].skill.name == "open_app"
+    assert m_explorer[0].params == {"app_name": "file explorer"}
+
+    m_folder = await intent_resolver.resolve("show my documents folder", sender_platform="android")
+    assert len(m_folder) == 1
+    assert m_folder[0].skill.name == "pc_file_and_system"
+    assert m_folder[0].params == {"operation": "open_folder", "path": "documents"}
+
+    m_find = await intent_resolver.resolve("resume file khojo", sender_platform="windows")
+    assert len(m_find) == 1
+    assert m_find[0].skill.name == "find_file"
+    assert m_find[0].params["query"] == "resume"
+
+    assert format_execution_reply(
+        "find_file",
+        "pc",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"matches": [{"name": "resume.pdf"}]}}}]},
+    ) == "Found resume.pdf."
+    assert format_execution_reply(
+        "find_file",
+        "pc",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "data": {"matches": []}}}]},
+    ) == "No matching files found."
+    assert format_execution_reply(
+        "pc_file_and_system",
+        "pc",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"operation": "open_file", "opened_file": "resume.pdf"}}}]},
+    ) == "Opened resume.pdf."

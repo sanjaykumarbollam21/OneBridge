@@ -84,6 +84,12 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
         label = _PANEL_LABELS.get(raw_setting, raw_setting.replace("_", " ").title())
         return f"Opened the {label} panel, tap to switch."
 
+    if skill_name == "pc_file_and_system" and last_data.get("opened_file"):
+        return f"Opened {last_data['opened_file']}."
+
+    if skill_name == "pc_file_and_system" and last_data.get("opened"):
+        return "Opened folder."
+
     if outcome == "opened_ui":
         return "Opened. Tap to finish."
 
@@ -107,6 +113,15 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
         charging_note = " and charging" if last_data.get("charging") else ""
         wifi_note = " on Wi-Fi" if last_data.get("wifi_connected") is True else ""
         return f"Phone battery is {pct}%{charging_note}{wifi_note}."
+
+    if skill_name == "find_file" and isinstance(last_data.get("matches"), list):
+        matches = last_data["matches"]
+        if not matches:
+            return "No matching files found."
+        first_name = str((matches[0] or {}).get("name") or "").strip() if isinstance(matches[0], dict) else ""
+        if len(matches) == 1:
+            return f"Found {first_name}." if first_name else "Found 1 file."
+        return f"Found {len(matches)} matches, top result {first_name}." if first_name else f"Found {len(matches)} matches."
 
     if skill_name == "pc_file_and_system":
         pc_op = str(last_data.get("operation") or "").lower()

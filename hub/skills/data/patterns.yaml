@@ -385,12 +385,31 @@ rules:
 
   - skill: pc_file_and_system
     target: pc
-    confidence: 0.93
+    confidence: 0.94
     static_params:
       operation: open_folder
     patterns:
-      - '^open\s+(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?$'
-      - '^(?P<path>downloads|documents|desktop|pictures|videos)(?:\s+folder)?\s+(?:open\s+chey|teruvu)$'
+      - '^(?:please\s+)?(?:open|show)\s+(?:my\s+)?(?P<path>downloads|documents|desktop|pictures|videos|music)\s+folder$'
+      - '^(?:please\s+)?open\s+(?:my\s+)?(?P<path>downloads|documents|pictures|videos)$'
+      - '^(?:please\s+)?open\s+folder\s+(?P<path>downloads|documents|desktop|pictures|videos|music)$'
+      - '^(?P<path>downloads|documents|desktop|pictures|videos|music)\s+folder\s+(?:open\s+chey|teruvu|kholo)$'
+
+  - skill: pc_file_and_system
+    target: pc
+    confidence: 0.94
+    static_params:
+      operation: open_file
+    patterns:
+      - '^(?:please\s+)?open\s+(?:the\s+)?file\s+(?!explorer\b)(?P<path>.+)$'
+      - '^(?:please\s+)?open\s+(?P<path>[a-zA-Z0-9_\-\.\s]+?\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|png|jpe?g|zip|exe|msi))$'
+      - '^(?:file\s+)?(?P<path>[a-zA-Z0-9_\-\.\s]+?)\s+file\s+(?:open\s+(?:karo|chey)|kholo|teruvu)$'
+
+  - skill: find_file
+    target: null
+    confidence: 0.93
+    patterns:
+      - '^(?:please\s+)?(?:search|look\s+for)\s+(?:the\s+)?file\s+(?P<query>.+)$'
+      - '^(?P<query>[a-zA-Z0-9_\-\.\s]+?)\s+file\s+(?:khojo|dhundho|find\s+chey|search\s+chey)$'
 
   - skill: pc_file_and_system
     target: pc
