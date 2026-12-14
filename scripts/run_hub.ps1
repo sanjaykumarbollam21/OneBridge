@@ -74,4 +74,9 @@ Write-Host "--------------------------------------------------------" -Foregroun
 Write-Host ""
 Write-Host "Starting Uvicorn Hub on 0.0.0.0:8000..." -ForegroundColor Green
 
-python -m uvicorn hub.main:app --host 0.0.0.0 --port 8000 --reload
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$venvPython = Join-Path $repoRoot ".venv\Scripts\python.exe"
+$pythonCommand = if (Test-Path $venvPython) { $venvPython } else { "python" }
+
+Set-Location $repoRoot
+& $pythonCommand -m uvicorn hub.main:app --host 0.0.0.0 --port 8000 --reload

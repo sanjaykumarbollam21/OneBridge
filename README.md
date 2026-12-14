@@ -67,7 +67,7 @@ OneBridge/
 │   ├── main.js             # Tray, IPC, power monitoring
 │   ├── skills/             # Desktop skill handlers (timer, DND, media, files)
 │   └── renderer/           # HTML/JS UI (onboarding, calls overlay, orb)
-├── tests/                  # pytest suite (136 tests across 23 files)
+├── tests/                  # pytest suite (146 test functions across 28 Python files)
 ├── migrations/             # Alembic DB migrations
 ├── deploy/                 # Dockerfile, docker-compose, Caddyfile
 ├── docs/                   # Architecture, setup, hardware verification checklist, specs
@@ -93,8 +93,7 @@ OneBridge/
 ### 1. Start the Hub
 
 ```powershell
-# Windows — creates firewall rule automatically on first run
-cd OneBridge
+# Windows — run from the repository root
 pip install -r requirements.txt
 .\scripts\run_hub.ps1
 ```
@@ -122,7 +121,7 @@ npm run dist       # build NSIS installer
 ### 4. Pair Devices
 
 1. Open the Android app → Hub Connection → enter your LAN IP (e.g. `http://192.168.1.x:8000`)
-2. Register the first device or use the 6-character pairing code shown by `python -m hub.cli pair-code`
+2. Register the first device or generate a pairing code from the paired Android app
 3. Open the Windows app → follow the same onboarding flow with the same Hub URL
 
 ---
@@ -147,7 +146,7 @@ make verify
 Individual suite commands:
 
 ```bash
-# Hub (Python — 136 tests)
+# Hub (Python — 146 test functions)
 python -m pytest tests/ -q
 
 # Desktop (Node)
