@@ -327,6 +327,18 @@ class BeruNativeBridgeService {
           },
         };
       }
+      if (action == 'open_website') {
+        final raw = (params['url'] ?? '').toString().trim();
+        final uri = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
+        if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || !uri.host.contains('.')) {
+          return {'status': 'error', 'outcome': 'failed', 'error': 'Invalid website URL'};
+        }
+        return {
+          'status': 'ok',
+          'outcome': 'opened_ui',
+          'result': {'status': 'opened_ui', 'opened_website': true, 'url': uri.toString(), 'host': uri.host},
+        };
+      }
       if (action == 'lock' || action == 'lock_device') {
         return {
           'status': 'error',
@@ -499,6 +511,18 @@ class BeruNativeBridgeService {
                       : 'https://www.google.com/search?q=$encoded'));
           final ok = await openUrl(url);
           return {'status': ok ? 'ok' : 'error', 'result': {'url': url}};
+        case 'open_website':
+          final rawSite = (params['url'] ?? '').toString().trim();
+          final siteUri = Uri.tryParse(rawSite.contains('://') ? rawSite : 'https://$rawSite');
+          if (siteUri == null || (siteUri.scheme != 'http' && siteUri.scheme != 'https') || !siteUri.host.contains('.')) {
+            return {'status': 'error', 'outcome': 'failed', 'error': 'Invalid website URL'};
+          }
+          final siteOk = await openUrl(siteUri.toString());
+          return {
+            'status': siteOk ? 'ok' : 'error',
+            'outcome': siteOk ? 'opened_ui' : 'failed',
+            'result': {'status': siteOk ? 'opened_ui' : 'failed', 'opened_website': siteOk, 'url': siteUri.toString(), 'host': siteUri.host},
+          };
         case 'add_calendar_event':
           final ok = await _nativeChannel.invokeMethod<bool>('addCalendarEvent', {
             'title': (params['title'] ?? 'Event').toString(),

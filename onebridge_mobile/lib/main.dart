@@ -181,6 +181,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
     'add_calendar_event',
     'navigate_to',
     'web_search',
+    'open_website',
     'copy_to_device',
     'paste_from_device',
     'continue_on_device',

@@ -54,6 +54,7 @@ const WINDOWS_CAPABILITIES = [
   "toggle_dnd",
   "quick_settings",
   "web_search",
+  "open_website",
   "pc_file_and_system",
   "find_file",
   "send_file",

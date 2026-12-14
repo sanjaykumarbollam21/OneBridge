@@ -1040,12 +1040,20 @@ void main() {
     expect(orbState.isAnimatingRotation, isFalse);
   });
 
-  test('BeruNativeBridgeService get_battery returns telemetry payload', () async {
+  test('BeruNativeBridgeService get_battery and open_website handle valid and unsafe inputs', () async {
     final bridge = BeruNativeBridgeService();
     final res = await bridge.executeSkillAction('get_battery', {});
     expect(res['status'], 'ok');
     expect(res['outcome'], 'done');
     expect(res['result']['battery_pct'], isA<int>());
     expect(res['result']['wifi_connected'], isA<bool>());
+
+    final siteOk = await bridge.executeSkillAction('open_website', {'url': 'github.com'});
+    expect(siteOk['status'], 'ok');
+    expect(siteOk['result']['opened_website'], isTrue);
+    expect(siteOk['result']['host'], 'github.com');
+
+    final siteBad = await bridge.executeSkillAction('open_website', {'url': 'javascript:alert(1)'});
+    expect(siteBad['status'], 'error');
   });
 }

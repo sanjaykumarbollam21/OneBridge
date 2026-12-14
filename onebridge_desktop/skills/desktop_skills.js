@@ -27,6 +27,26 @@ class DesktopSkillExecutor {
       .trim();
   }
 
+  static sanitizeWebUrl(rawUrl) {
+    const raw = String(rawUrl || "").trim().replace(/[.,;!?]+$/g, "");
+    if (!raw || /\s/.test(raw)) return null;
+    const low = raw.toLowerCase();
+    if (/^(?:javascript|file|data|vbscript|ms-[a-z-]+):/i.test(low)) {
+      return null;
+    }
+    const withScheme = raw.includes("://") ? raw : `https://${raw}`;
+    try {
+      const parsed = new URL(withScheme);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      if (!parsed.hostname || (!parsed.hostname.includes(".") && parsed.hostname !== "localhost")) {
+        return null;
+      }
+      return { url: parsed.toString(), host: parsed.hostname };
+    } catch (_) {
+      return null;
+    }
+  }
+
   static buildLaunchCommand(rawName) {
     const clean = DesktopSkillExecutor.sanitizeAppName(rawName);
     const aliases = {
@@ -183,6 +203,27 @@ class DesktopSkillExecutor {
         }
         await this.openExternal(url);
         return { status: "ok", outcome: "opened_ui", result: { status: "opened_ui", url, engine, query } };
+      }
+
+      case "open_website": {
+        const parsed = DesktopSkillExecutor.sanitizeWebUrl(params.url || params.website);
+        if (!parsed) {
+          return { status: "error", outcome: "failed", error: "Invalid or unsupported website URL" };
+        }
+        if (!this.openExternal) {
+          return {
+            status: "error",
+            outcome: "unsupported",
+            error: "Browser opener unavailable",
+            result: { status: "unsupported", missing: "openExternal" }
+          };
+        }
+        await this.openExternal(parsed.url);
+        return {
+          status: "ok",
+          outcome: "opened_ui",
+          result: { status: "opened_ui", opened_website: true, url: parsed.url, host: parsed.host }
+        };
       }
 
       case "set_timer": {

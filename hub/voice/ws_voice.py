@@ -90,6 +90,14 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
     if skill_name == "pc_file_and_system" and last_data.get("opened"):
         return "Opened folder."
 
+    if skill_name == "open_website" or last_data.get("opened_website"):
+        host = str(last_data.get("host") or "website").strip()
+        return f"Opened {host}."
+
+    if skill_name == "web_search" or (last_data.get("url") and last_data.get("query")):
+        engine = str(last_data.get("engine") or "web").title()
+        return f"Searching {engine} for {last_data['query']}."
+
     if outcome == "opened_ui":
         return "Opened. Tap to finish."
 

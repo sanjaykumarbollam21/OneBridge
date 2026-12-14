@@ -308,14 +308,23 @@ rules:
       - '^(?P<destination>.+?)\s+(?:ka\s+rasta\s+dikhao|le\s+chalo)$'
       - '^(?P<destination>.+?)\s+(?:ki\s+)?(?:route|directions|map|daari)\s+(?:pettu|chupinchu)$'
 
-  # --- Phase 8: Web Search ---
+  # --- Phase 8: Web Search & Website Open ---
   - skill: web_search
     target: null
     confidence: 0.93
     patterns:
-      - '^(?:search|google)\s+(?:(?P<engine>google|youtube|duckduckgo|bing)\s+)?(?:for\s+)?(?!(?:the\s+)?file\b)(?P<query>.+)$'
+      - '^(?:please\s+|can\s+you\s+)?(?:search|google)\s+(?:on\s+)?(?:(?P<engine>google|youtube|duckduckgo|bing)\s+)?(?:for\s+)?(?!(?:the\s+)?file\b)(?P<query>.+)$'
+      - '^(?:please\s+)?(?P<engine>youtube|google|duckduckgo|bing)\s+search\s+(?P<query>.+)$'
       - '^(?:(?P<engine>google|youtube)|web)\s+(?:pe|par)\s+(?P<query>.+?)\s+search\s+karo$'
       - '^(?:(?P<engine>google|youtube)\s+)?(?:lo\s+)?(?P<query>.+?)\s+search\s+chey$'
+
+  - skill: open_website
+    target: null
+    confidence: 0.94
+    patterns:
+      - '^(?:please\s+|can\s+you\s+)?(?:open|go\s+to|visit)\s+(?:the\s+)?website\s+(?P<url>.+)$'
+      - '^(?:please\s+)?(?:open|visit|go\s+to)\s+(?!(?:[a-zA-Z0-9_\-\.]+\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|png|jpe?g|zip|exe|msi)\b))(?P<url>(?:https?://)?(?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:/\S*)?)$'
+      - '^(?P<url>(?:https?://)?(?:www\.)?[a-zA-Z0-9-]+\.(?:com|org|net|io|dev|in|edu|gov)(?:/\S*)?)\s+(?:open\s+(?:karo|chey)|kholo)$'
 
   # --- Phase 8: PC File & System ---
   - skill: pc_file_and_system

@@ -623,5 +623,22 @@ console.log("PASS: PersonalizationViewController verified");
   fs.rmSync(safeTmpRoot, { recursive: true, force: true });
   console.log("PASS: Slice 3 DesktopFileIndex bounded search, open_file & path-safety verified");
 
+  // Slice 4: open_website sanitization & execution
+  let lastOpenedSite = "";
+  const webExec = new DesktopSkillExecutor({
+    openExternal: async (url) => { lastOpenedSite = url; }
+  });
+  const okSite = await webExec.execute("open_website", { url: "github.com" });
+  assert.strictEqual(okSite.status, "ok");
+  assert.strictEqual(okSite.outcome, "opened_ui");
+  assert.strictEqual(okSite.result.opened_website, true);
+  assert.strictEqual(okSite.result.host, "github.com");
+  assert.strictEqual(lastOpenedSite, "https://github.com/");
+  const badSite = await webExec.execute("open_website", { url: "javascript:alert(1)" });
+  assert.strictEqual(badSite.status, "error");
+  const badFileScheme = await webExec.execute("open_website", { url: "file:///C:/Windows/system.ini" });
+  assert.strictEqual(badFileScheme.status, "error");
+  console.log("PASS: Slice 4 open_website sanitization & execution verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

@@ -502,3 +502,54 @@ async def test_slice3_files_search_open_file_and_safe_folder():
         "pc",
         {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"operation": "open_file", "opened_file": "resume.pdf"}}}]},
     ) == "Opened resume.pdf."
+
+
+@pytest.mark.asyncio
+async def test_slice4_open_website_web_search_and_safety():
+    from pydantic import ValidationError
+
+    from hub.voice.ws_voice import format_execution_reply
+
+    web_skill = skill_registry.get("open_website")
+    assert web_skill is not None
+    assert web_skill.confirmation == "none"
+
+    site_m = await intent_resolver.resolve("open github.com on my pc", sender_platform="android")
+    assert len(site_m) == 1
+    assert site_m[0].skill.name == "open_website"
+    assert web_skill.parameters(**site_m[0].params).url == "https://github.com"
+    assert site_m[0].target_platform == "windows"
+
+    site_m2 = await intent_resolver.resolve("visit website https://docs.python.org/3/", sender_platform="windows")
+    assert len(site_m2) == 1
+    assert site_m2[0].skill.name == "open_website"
+    assert site_m2[0].params["url"] == "https://docs.python.org/3/"
+
+    # Non-web schemes rejected by validator
+    with pytest.raises(ValidationError):
+        web_skill.parameters(url="javascript:alert(1)")
+    with pytest.raises(ValidationError):
+        web_skill.parameters(url="file:///C:/Windows/win.ini")
+
+    # Improved web search phrasing
+    yt_m = await intent_resolver.resolve("search on youtube for lofi beats on pc", sender_platform="android")
+    assert len(yt_m) == 1
+    assert yt_m[0].skill.name == "web_search"
+    assert yt_m[0].params == {"engine": "youtube", "query": "lofi beats"}
+
+    yt_m2 = await intent_resolver.resolve("youtube search FastAPI tutorial", sender_platform="windows")
+    assert len(yt_m2) == 1
+    assert yt_m2[0].skill.name == "web_search"
+    assert yt_m2[0].params == {"engine": "youtube", "query": "FastAPI tutorial"}
+
+    # Voice replies are specific instead of generic "Opened. Tap to finish."
+    assert format_execution_reply(
+        "open_website",
+        "pc",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"opened_website": True, "host": "github.com"}}}]},
+    ) == "Opened github.com."
+    assert format_execution_reply(
+        "web_search",
+        "pc",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "opened_ui", "data": {"url": "https://www.youtube.com/results?search_query=lofi", "engine": "youtube", "query": "lofi"}}}]},
+    ) == "Searching Youtube for lofi."

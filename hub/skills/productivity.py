@@ -1,6 +1,7 @@
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from hub.skills.base import Skill, skill_registry
 
@@ -77,8 +78,45 @@ class WebSearchSkill(Skill):
     action = "web_search"
 
 
+def sanitize_web_url(raw_url: str) -> str:
+    raw = str(raw_url or "").strip().rstrip(".,;!?")
+    if not raw or any(ch.isspace() for ch in raw):
+        raise ValueError("Invalid website URL")
+    lower = raw.lower()
+    if lower.startswith(("javascript:", "file:", "data:", "vbscript:", "ms-")):
+        raise ValueError("Unsupported URL scheme")
+    candidate = raw if "://" in raw else f"https://{raw}"
+    parsed = urlparse(candidate)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("URL must use http or https with a valid host")
+    if "." not in parsed.netloc and not parsed.netloc.startswith("localhost"):
+        raise ValueError("Website host must be a valid domain")
+    return candidate
+
+
+# --- open_website ---
+class OpenWebsiteParams(BaseModel):
+    url: str = Field(..., min_length=1, description="Website domain or URL to open (http/https)")
+
+    @field_validator("url")
+    @classmethod
+    def _validate_url(cls, v: str) -> str:
+        return sanitize_web_url(v)
+
+
+class OpenWebsiteSkill(Skill):
+    name = "open_website"
+    description = "Open a website URL in the browser on PC or phone"
+    parameters = OpenWebsiteParams
+    supported_platforms = ["windows", "android"]
+    default_target = "self"
+    confirmation = "none"
+    action = "open_website"
+
+
 def register_productivity_skills() -> None:
     skill_registry.register(SetTimerSkill())
     skill_registry.register(AddCalendarEventSkill())
     skill_registry.register(NavigateToSkill())
     skill_registry.register(WebSearchSkill())
+    skill_registry.register(OpenWebsiteSkill())
