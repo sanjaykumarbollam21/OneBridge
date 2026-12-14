@@ -411,3 +411,39 @@ async def test_slice1_open_app_phrasing_cleanup_and_targets():
         assert resolved[0].skill.name == "open_app"
         assert resolved[0].params == expected_params
         assert resolved[0].target_platform == expected_platform
+
+
+@pytest.mark.asyncio
+async def test_slice2_whatsapp_and_sms_messaging_flows_and_confirmations():
+    from hub.dialog import dialog_manager
+    from hub.voice.ws_voice import format_execution_reply
+
+    cases = [
+        ("please send whatsapp to Alice Smith saying reached safely", "send_whatsapp", {"recipient": "Alice Smith", "message": "reached safely"}),
+        ("message Bob on whatsapp saying running late", "send_whatsapp", {"recipient": "Bob", "message": "running late"}),
+        ("whatsapp Dr. Kumar that meeting starts at 5", "send_whatsapp", {"recipient": "Dr. Kumar", "message": "meeting starts at 5"}),
+        ("Ravi Kumar ko whatsapp pe hello bhejo", "send_whatsapp", {"recipient": "Ravi Kumar", "message": "hello"}),
+        ("text Alice Smith saying on my way", "send_sms", {"recipient": "Alice Smith", "text": "on my way"}),
+        ("send a text message to +919876543210 saying otp test", "send_sms", {"recipient": "+919876543210", "text": "otp test"}),
+    ]
+    for phrase, expected_skill, expected_params in cases:
+        resolved = await intent_resolver.resolve(phrase, sender_platform="windows")
+        assert len(resolved) == 1, f"Failed for '{phrase}'"
+        assert resolved[0].skill.name == expected_skill
+        assert resolved[0].target_platform == "android"
+        assert resolved[0].requires_confirmation is True
+        for k, v in expected_params.items():
+            assert resolved[0].params.get(k) == v
+
+    # Slot-filling works for incomplete WhatsApp & SMS prompts too
+    turn_wa = await dialog_manager.process_user_text(user_id="u-slice2", text="send whatsapp to Mom")
+    assert turn_wa.type == "clarify"
+    assert "message" in turn_wa.missing_slots
+
+    sms_reply = format_execution_reply(
+        "send_sms",
+        "phone",
+        {"status": "ok", "completed_steps": [{"result": {"status": "ok", "outcome": "done", "data": {"status": "done", "sms_dispatched": True}}}]},
+        confirmed=True,
+    )
+    assert sms_reply == "SMS sent."

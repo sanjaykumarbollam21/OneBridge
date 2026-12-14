@@ -228,7 +228,11 @@ def match_rules(text: str) -> RuleMatch | None:
         return RuleMatch("set_reminder", params, explicit_target, 0.85)
 
     # 7. send_message
-    msg_match1 = re.search(r"send\s+(?:a\s+)?message\s+to\s+([a-zA-Z0-9_\-\+]+)\s+(?:saying|that)\s+(.+)$", cleaned, re.IGNORECASE)
+    msg_match1 = re.search(
+        r"^(?:please\s+)?send\s+(?:a\s+)?message\s+to\s+([a-zA-Z0-9_\-\+\.\s]+?)\s+(?:saying|that)\s+(.+)$",
+        cleaned,
+        re.IGNORECASE,
+    )
     if msg_match1:
         recipient = msg_match1.group(1).strip()
         body = msg_match1.group(2).strip()
@@ -240,7 +244,7 @@ def match_rules(text: str) -> RuleMatch | None:
         body = msg_match2.group(2).strip()
         return RuleMatch("send_message", {"recipient": recipient, "message": body, "app": "whatsapp"}, explicit_target or "phone", 0.92)
 
-    msg_incomplete = re.search(r"^send\s+(?:a\s+)?message(?:\s+to\s+([a-zA-Z0-9_\-\+]+))?$", cleaned, re.IGNORECASE)
+    msg_incomplete = re.search(r"^send\s+(?:a\s+)?message(?:\s+to\s+([a-zA-Z0-9_\-\+\.\s]+))?$", cleaned, re.IGNORECASE)
     if msg_incomplete:
         recipient = msg_incomplete.group(1).strip() if msg_incomplete.group(1) else ""
         params = {"recipient": recipient} if recipient else {}

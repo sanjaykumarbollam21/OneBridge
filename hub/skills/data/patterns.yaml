@@ -36,20 +36,24 @@ rules:
     target: phone
     confidence: 0.96
     patterns:
-      - '^send\s+(?:an?\s+)?sms\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\s]+?)\s+(?:saying|that|:)\s+(?P<text>.+)$'
-      - '^sms\s+(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:saying\s+)?(?P<text>.+)$'
-      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+ko\s+sms\s+(?:bhejo|karo)\s+(?P<text>.+)$'
-      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:ki|ku)\s+sms\s+(?:pampu|pampinchu|chey)\s+(?P<text>.+)$'
-      - '^send\s+(?:an?\s+)?sms(?:\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+]+))?$'
+      - '^(?:please\s+|can\s+you\s+|could\s+you\s+)?send\s+(?:an?\s+)?(?:sms|text(?:\s+message)?)\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+(?:saying|that|:)\s+(?P<text>.+)$'
+      - '^(?:please\s+)?text\s+(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+(?:saying|that|:)\s+(?P<text>.+)$'
+      - '^(?:please\s+)?sms\s+(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:saying\s+)?(?P<text>.+)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+ko\s+sms\s+(?:bhejo|karo)\s+(?P<text>.+)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+(?:ki|ku)\s+sms\s+(?:pampu|pampinchu|chey)\s+(?P<text>.+)$'
+      - '^(?:please\s+)?send\s+(?:an?\s+)?(?:sms|text(?:\s+message)?)(?:\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+))?$'
 
   # --- Phase 8: WhatsApp ---
   - skill: send_whatsapp
     target: phone
     confidence: 0.95
     patterns:
-      - '^send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\s]+?)\s+(?:saying|that|:)\s+(?P<message>.+)$'
-      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+ko\s+whatsapp\s+(?:pe|par)\s+(?P<message>.+?)\s+(?:bhejo|likho)$'
-      - '^(?P<recipient>[a-zA-Z0-9_\-\+]+)\s+(?:ki|ku)\s+whatsapp(?:\s+lo)?\s+(?P<message>.+?)\s+(?:pampu|pampinchu|cheppu)$'
+      - '^(?:please\s+|can\s+you\s+|could\s+you\s+)?send\s+(?:a\s+)?whatsapp(?:\s+message)?\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+(?:saying|that|:)\s+(?P<message>.+)$'
+      - '^(?:please\s+)?(?:send\s+(?:a\s+)?)?(?:message|text)\s+(?:to\s+)?(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+on\s+whatsapp\s+(?:saying|that|:)\s+(?P<message>.+)$'
+      - '^(?:please\s+)?whatsapp\s+(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+(?:saying|that|:)\s+(?P<message>.+)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+ko\s+whatsapp\s+(?:pe|par)\s+(?P<message>.+?)\s+(?:bhejo|likho)$'
+      - '^(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+?)\s+(?:ki|ku)\s+whatsapp(?:\s+lo)?\s+(?P<message>.+?)\s+(?:pampu|pampinchu|cheppu)$'
+      - '^(?:please\s+)?send\s+(?:a\s+)?whatsapp(?:\s+message)?(?:\s+to\s+(?P<recipient>[a-zA-Z0-9_\-\+\.\s]+))?$'
 
   # --- Phase 7: Notifications ---
   - skill: read_notifications

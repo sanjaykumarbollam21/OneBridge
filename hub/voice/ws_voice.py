@@ -74,6 +74,9 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
     if last_data.get("opened_whatsapp"):
         return "Message is ready, tap send."
 
+    if last_data.get("sms_dispatched"):
+        return "SMS sent."
+
     if last_data.get("status_text") == "opened panel" or (
         skill_name == "quick_settings" and outcome == "opened_ui"
     ):
