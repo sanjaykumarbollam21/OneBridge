@@ -62,7 +62,7 @@ class LLMRouter:
 
             return []
         except Exception as e:
-            logger.error(f"LLM router failed: {e}")
+            logger.error("LLM router failed (%s)", type(e).__name__)
             return []
 
 llm_router = LLMRouter()

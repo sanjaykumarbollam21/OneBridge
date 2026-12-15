@@ -4,6 +4,7 @@ import logging
 import httpx
 
 from hub.config import settings
+from hub.security.redaction import redact_outbound_text
 from hub.voice.stt.base import (
     STTProvider,
     build_stt_prompt,
@@ -25,6 +26,7 @@ class GeminiSTTProvider(STTProvider):
     """Gemini audio-to-text transcription fallback without Groq or AssemblyAI."""
 
     name = "gemini"
+    is_cloud = True
 
     def __init__(
         self,
@@ -41,6 +43,7 @@ class GeminiSTTProvider(STTProvider):
         pcm_bytes: bytes,
         sample_rate: int = 16000,
         language: str = "auto",
+        prompt: str | None = None,
     ) -> str:
         if not self.api_key:
             raise ValueError("Gemini API key is not configured for STT")
@@ -51,9 +54,9 @@ class GeminiSTTProvider(STTProvider):
         wav_bytes = pcm_to_wav_bytes(pcm_bytes, sample_rate=sample_rate)
         audio_b64 = base64.b64encode(wav_bytes).decode("ascii")
         lang_hint = _LANG_LABELS.get(norm_lang, _LANG_LABELS["auto"])
-        vocab_hint = build_stt_prompt(norm_lang)
+        vocab_hint = redact_outbound_text(prompt if prompt is not None else build_stt_prompt(norm_lang))
 
-        prompt_str = (
+        prompt_str = redact_outbound_text(
             f"Transcribe the user's spoken command in this audio ({lang_hint}). "
             "Output ONLY the exact verbatim transcript text with no explanation, quotes, or markdown. "
             "If there is only silence or background noise, return an empty string. "
@@ -62,7 +65,7 @@ class GeminiSTTProvider(STTProvider):
 
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model}:generateContent?key={self.api_key}"
+            f"{self.model}:generateContent"
         )
         body = {
             "contents": [
@@ -83,7 +86,7 @@ class GeminiSTTProvider(STTProvider):
 
         try:
             async with httpx.AsyncClient(**client_kwargs) as client:
-                resp = await client.post(url, json=body)
+                resp = await client.post(url, headers={"x-goog-api-key": self.api_key}, json=body)
         except httpx.TimeoutException as exc:
             raise TimeoutError("Gemini STT request timed out") from exc
         except httpx.RequestError as exc:

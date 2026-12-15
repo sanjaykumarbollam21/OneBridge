@@ -70,6 +70,7 @@ def pcm_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000, num_channels: i
 
 class STTProvider(ABC):
     name: str
+    is_cloud: bool = False
 
     @abstractmethod
     async def transcribe(

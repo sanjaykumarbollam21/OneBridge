@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 class LLMProvider(ABC):
     name: str
+    is_cloud: bool = False
 
     @abstractmethod
     async def complete(
@@ -24,9 +25,10 @@ class MockLLMProvider(LLMProvider):
     """
     name = "mock"
 
-    def __init__(self, responses: list[Any] | None = None):
+    def __init__(self, responses: list[Any] | None = None, is_cloud: bool = False):
         self.responses: list[Any] = responses or []
         self.call_history: list[dict[str, Any]] = []
+        self.is_cloud = is_cloud
 
     def set_response(self, response: Any):
         self.responses = [response]

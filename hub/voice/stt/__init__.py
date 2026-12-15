@@ -1,6 +1,7 @@
 import logging
 
 from hub.config import settings
+from hub.security.redaction import is_cloud_provider, redact_outbound_text
 from hub.voice.stt.base import (
     SUPPORTED_STT_LANGUAGES,
     LanguageHint,
@@ -43,6 +44,7 @@ class STTOrchestrator:
         sample_rate: int = 16000,
         custom_providers: list[STTProvider] | None = None,
         language: str | None = None,
+        prompt: str | None = None,
     ) -> str:
         providers = custom_providers or self.get_providers()
         norm_lang = normalize_language_hint(language or settings.STT_LANGUAGE)
@@ -66,14 +68,34 @@ class STTOrchestrator:
                     p.name,
                     norm_lang,
                 )
+                outbound_prompt = (
+                    redact_outbound_text(prompt)
+                    if (prompt is not None and is_cloud_provider(p))
+                    else prompt
+                )
                 try:
-                    transcript = await p.transcribe(
-                        pcm_bytes,
-                        sample_rate=sample_rate,
-                        language=norm_lang,
-                    )
+                    if outbound_prompt is not None:
+                        transcript = await p.transcribe(
+                            pcm_bytes,
+                            sample_rate=sample_rate,
+                            language=norm_lang,
+                            prompt=outbound_prompt,
+                        )
+                    else:
+                        transcript = await p.transcribe(
+                            pcm_bytes,
+                            sample_rate=sample_rate,
+                            language=norm_lang,
+                        )
                 except TypeError:
-                    transcript = await p.transcribe(pcm_bytes, sample_rate=sample_rate)
+                    try:
+                        transcript = await p.transcribe(
+                            pcm_bytes,
+                            sample_rate=sample_rate,
+                            language=norm_lang,
+                        )
+                    except TypeError:
+                        transcript = await p.transcribe(pcm_bytes, sample_rate=sample_rate)
                 if transcript is not None:
                     breaker.record_success()
                     metrics_collector.record_stt_latency(time.time() - start_t)
