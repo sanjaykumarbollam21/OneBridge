@@ -87,13 +87,28 @@ async def process_text_command(
                 prompt=conf.prompt
             )
 
-        # No confirmation required, execute immediately
+        # No confirmation required for step 1, execute plan (still enforces later step gates)
         plan = turn_result.plan or [intent]
         exec_res = await command_router.execute_plan(
             user_id=current_device.user_id,
             sender_device_id=current_device.id,
-            plan=plan
+            plan=plan,
+            goal=payload.text,
         )
+
+        if exec_res.get("status") == "confirm_required":
+            return TextCommandResponse(
+                status="confirm_required",
+                intent={
+                    "skill": exec_res.get("skill"),
+                    "target": exec_res.get("target"),
+                    "params": exec_res.get("params") or {},
+                },
+                confirmation_id=exec_res.get("confirmation_id"),
+                confirmation_level=exec_res.get("confirmation_level"),
+                prompt=exec_res.get("prompt"),
+                result=exec_res,
+            )
 
         if exec_res.get("status") == "ok":
             return TextCommandResponse(
@@ -140,8 +155,23 @@ async def confirm_command(
     exec_res = await command_router.execute_plan(
         user_id=current_device.user_id,
         sender_device_id=current_device.id,
-        plan=plan
+        plan=plan,
+        confirmed_indices={0},
     )
+
+    if exec_res.get("status") == "confirm_required":
+        return TextCommandResponse(
+            status="confirm_required",
+            intent={
+                "skill": exec_res.get("skill"),
+                "target": exec_res.get("target"),
+                "params": exec_res.get("params") or {},
+            },
+            confirmation_id=exec_res.get("confirmation_id"),
+            confirmation_level=exec_res.get("confirmation_level"),
+            prompt=exec_res.get("prompt"),
+            result=exec_res,
+        )
 
     if exec_res.get("status") == "ok":
         return TextCommandResponse(
@@ -172,3 +202,48 @@ async def cancel_command(
             detail=msg
         )
     return {"status": "cancelled", "confirmation_id": payload.confirmation_id}
+
+
+@router.get("/traces")
+async def list_execution_traces(
+    limit: int = 20,
+    current_device: Device = Depends(get_current_device),
+):
+    from hub.agent.trace import execution_trace_store
+    traces = execution_trace_store.list_traces(current_device.user_id, limit=limit)
+    return {"traces": [t.to_public_dict() for t in traces]}
+
+
+@router.get("/traces/{trace_id}")
+async def get_execution_trace(
+    trace_id: str,
+    current_device: Device = Depends(get_current_device),
+):
+    from hub.agent.trace import execution_trace_store
+    trace = execution_trace_store.get_trace(trace_id, current_device.user_id)
+    if not trace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Trace not found",
+        )
+    return trace.to_public_dict()
+
+
+@router.post("/undo/{trace_id}")
+async def undo_execution_trace(
+    trace_id: str,
+    step: int | None = None,
+    current_device: Device = Depends(get_current_device),
+):
+    res = await command_router.undo_trace(
+        trace_id=trace_id,
+        user_id=current_device.user_id,
+        sender_device_id=current_device.id,
+        step_index=step,
+    )
+    if res.get("status") == "not_found":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Trace not found",
+        )
+    return res

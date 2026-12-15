@@ -328,35 +328,199 @@ class CommandRouter:
         user_id: str,
         sender_device_id: str,
         plan: list,
-        start_step: int = 0
+        start_step: int = 0,
+        confirmed_indices: set[int] | None = None,
+        goal: str = "",
     ) -> dict[str, Any]:
+        from hub.agent.planner import agent_planner
+        from hub.agent.trace import execution_trace_store
+        from hub.agent.undo import undo_registry
+        from hub.confirm import confirmation_gate
+
+        exec_plan = agent_planner.build_plan(plan, user_id=user_id, goal=goal)
+        trace = execution_trace_store.create_trace(
+            user_id=user_id,
+            goal=goal or " + ".join(s.intent.skill.name for s in exec_plan.steps),
+            highest_risk=exec_plan.highest_risk,
+        )
+        preconfirmed = confirmed_indices or set()
         results = []
-        for i in range(start_step, len(plan)):
-            intent = plan[i]
+        undoable_steps = []
+
+        for i in range(start_step, len(exec_plan.steps)):
+            plan_step = exec_plan.steps[i]
+            intent = plan_step.intent
+
+            if plan_step.requires_confirmation and i not in preconfirmed:
+                conf = confirmation_gate.create_confirmation(
+                    user_id=user_id,
+                    sender_device_id=sender_device_id,
+                    intent=intent,
+                    remaining_plan=plan[i + 1:],
+                )
+                execution_trace_store.append_step(
+                    trace_id=trace.trace_id,
+                    step_index=i + 1,
+                    skill_name=intent.skill.name,
+                    target_device=intent.target_device,
+                    risk_tier=plan_step.risk_tier,
+                    confirmation_level=plan_step.confirmation_level,
+                    params=intent.params,
+                    status="awaiting_confirmation",
+                )
+                execution_trace_store.set_status(trace.trace_id, "awaiting_confirmation")
+                return {
+                    "status": "confirm_required",
+                    "confirmation_id": conf.id,
+                    "confirmation_level": plan_step.confirmation_level,
+                    "prompt": conf.prompt,
+                    "paused_at_step": i + 1,
+                    "skill": intent.skill.name,
+                    "target": intent.target_device,
+                    "params": intent.params,
+                    "completed_steps": results,
+                    "trace_id": trace.trace_id,
+                    "highest_risk": exec_plan.highest_risk,
+                }
+
             res = await self.execute_intent(
                 user_id=user_id,
                 sender_device_id=sender_device_id,
                 target=intent.target_device,
                 action=intent.skill.get_action_name(),
-                params=intent.params
+                params=intent.params,
             )
-            results.append({
+
+            is_ok = res.get("status") == "ok"
+            undo_action = (
+                undo_registry.build_undo_action(
+                    skill_name=intent.skill.name,
+                    target_device=intent.target_device,
+                    params=intent.params,
+                    result=res,
+                )
+                if is_ok and plan_step.risk_tier == "reversible"
+                else None
+            )
+
+            execution_trace_store.append_step(
+                trace_id=trace.trace_id,
+                step_index=i + 1,
+                skill_name=intent.skill.name,
+                target_device=intent.target_device,
+                risk_tier=plan_step.risk_tier,
+                confirmation_level=plan_step.confirmation_level,
+                params=intent.params,
+                status="ok" if is_ok else "failed",
+                outcome=res.get("outcome"),
+                error=None if is_ok else str(res.get("error") or res.get("status") or "failed"),
+                undo_action=undo_action,
+            )
+
+            step_record = {
                 "step": i + 1,
                 "skill": intent.skill.name,
-                "result": res
-            })
-            if res.get("status") != "ok":
+                "risk_tier": plan_step.risk_tier,
+                "undoable": undo_action is not None,
+                "result": res,
+            }
+            if undo_action is not None:
+                step_record["undo_description"] = undo_action.description
+                undoable_steps.append({
+                    "step": i + 1,
+                    "skill": intent.skill.name,
+                    "description": undo_action.description,
+                })
+            results.append(step_record)
+
+            if not is_ok:
+                execution_trace_store.set_status(trace.trace_id, "failed")
                 return {
                     "status": "failed",
                     "outcome": res.get("outcome", "failed"),
                     "failed_step": i + 1,
                     "skill": intent.skill.name,
                     "error": res.get("error") or res.get("status"),
-                    "completed_steps": results
+                    "completed_steps": results,
+                    "trace_id": trace.trace_id,
+                    "highest_risk": exec_plan.highest_risk,
                 }
+
+        execution_trace_store.set_status(trace.trace_id, "ok")
         return {
             "status": "ok",
-            "completed_steps": results
+            "completed_steps": results,
+            "trace_id": trace.trace_id,
+            "highest_risk": exec_plan.highest_risk,
+            "undoable_steps": undoable_steps,
+        }
+
+    async def undo_trace(
+        self,
+        trace_id: str,
+        user_id: str,
+        sender_device_id: str,
+        step_index: int | None = None,
+    ) -> dict[str, Any]:
+        from hub.agent.trace import execution_trace_store
+
+        trace = execution_trace_store.get_trace(trace_id, user_id)
+        if not trace:
+            return {"status": "not_found", "trace_id": trace_id, "undone_steps": []}
+
+        candidates = [
+            s
+            for s in reversed(trace.steps)
+            if s.status == "ok"
+            and not s.undone
+            and s.undo_action is not None
+            and (step_index is None or s.step_index == step_index)
+        ]
+        if not candidates:
+            return {"status": "nothing_to_undo", "trace_id": trace_id, "undone_steps": []}
+
+        undone_steps = []
+        for step in candidates:
+            ua = step.undo_action
+            if ua is None:
+                continue
+            res = await self.execute_intent(
+                user_id=user_id,
+                sender_device_id=sender_device_id,
+                target=ua.target_device,
+                action=ua.action,
+                params=ua.params,
+            )
+            if res.get("status") == "ok":
+                step.undone = True
+                step.status = "undone"
+                undone_steps.append({
+                    "step": step.step_index,
+                    "skill": step.skill_name,
+                    "undo_action": ua.skill_name,
+                    "description": ua.description,
+                })
+            else:
+                return {
+                    "status": "failed",
+                    "trace_id": trace_id,
+                    "failed_step": step.step_index,
+                    "error": res.get("error") or res.get("status"),
+                    "undone_steps": undone_steps,
+                }
+
+        remaining_undoable = any(
+            s.status == "ok" and not s.undone and s.undo_action is not None
+            for s in trace.steps
+        )
+        execution_trace_store.set_status(
+            trace.trace_id,
+            "partially_undone" if remaining_undoable else "undone",
+        )
+        return {
+            "status": "ok",
+            "trace_id": trace_id,
+            "undone_steps": undone_steps,
         }
 
 command_router = CommandRouter()

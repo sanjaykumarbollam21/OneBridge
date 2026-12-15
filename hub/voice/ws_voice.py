@@ -309,8 +309,19 @@ async def voice_websocket_endpoint(
                     exec_res = await command_router.execute_plan(
                         user_id=user_id,
                         sender_device_id=device_id,
-                        plan=plan
+                        plan=plan,
+                        confirmed_indices={0},
                     )
+                    if exec_res.get("status") == "confirm_required":
+                        session.set_pending_confirmation(str(exec_res.get("confirmation_id") or ""))
+                        await send_spoken_reply(
+                            reply_text=str(exec_res.get("prompt") or "Confirm?"),
+                            expect_reply=True,
+                            action="confirm",
+                        )
+                        session.start_listening()
+                        await websocket.send_json({"type": "listening"})
+                        return
                     reply_msg = format_execution_reply(
                         record.intent.skill.name,
                         record.intent.target_device,
@@ -385,8 +396,19 @@ async def voice_websocket_endpoint(
                 exec_res = await command_router.execute_plan(
                     user_id=user_id,
                     sender_device_id=device_id,
-                    plan=turn_result.plan or [intent]
+                    plan=turn_result.plan or [intent],
+                    goal=text,
                 )
+                if exec_res.get("status") == "confirm_required":
+                    session.set_pending_confirmation(str(exec_res.get("confirmation_id") or ""))
+                    await send_spoken_reply(
+                        reply_text=str(exec_res.get("prompt") or "Confirm?"),
+                        expect_reply=True,
+                        action="confirm",
+                    )
+                    session.start_listening()
+                    await websocket.send_json({"type": "listening"})
+                    return
                 reply_msg = format_execution_reply(
                     intent.skill.name,
                     intent.target_device,

@@ -209,22 +209,34 @@ async def websocket_endpoint(
                             exec_res = await command_router.execute_plan(
                                 user_id=user_id,
                                 sender_device_id=device_id,
-                                plan=turn_result.plan or [intent]
+                                plan=turn_result.plan or [intent],
+                                goal=text,
                             )
-                            reply_text = format_execution_reply(
-                                exec_res.get("skill") or intent.skill.name,
-                                intent.target_device,
-                                exec_res,
-                                confirmed=False,
-                            )
-                            await websocket.send_json({
-                                "type": "command_status",
-                                "status": exec_res.get("status"),
-                                "outcome": exec_res.get("outcome"),
-                                "error": exec_res.get("error"),
-                                "reply": reply_text,
-                                "data": exec_res,
-                            })
+                            if exec_res.get("status") == "confirm_required":
+                                await websocket.send_json({
+                                    "type": "confirm_request",
+                                    "confirmation_id": exec_res.get("confirmation_id"),
+                                    "confirmation_level": exec_res.get("confirmation_level"),
+                                    "skill": exec_res.get("skill"),
+                                    "target": exec_res.get("target"),
+                                    "params": exec_res.get("params") or {},
+                                    "prompt": exec_res.get("prompt"),
+                                })
+                            else:
+                                reply_text = format_execution_reply(
+                                    exec_res.get("skill") or intent.skill.name,
+                                    intent.target_device,
+                                    exec_res,
+                                    confirmed=False,
+                                )
+                                await websocket.send_json({
+                                    "type": "command_status",
+                                    "status": exec_res.get("status"),
+                                    "outcome": exec_res.get("outcome"),
+                                    "error": exec_res.get("error"),
+                                    "reply": reply_text,
+                                    "data": exec_res,
+                                })
                     elif turn_result.type == "error":
                         await websocket.send_json({
                             "type": "command_status",
@@ -251,22 +263,34 @@ async def websocket_endpoint(
                         exec_res = await command_router.execute_plan(
                             user_id=user_id,
                             sender_device_id=device_id,
-                            plan=plan
+                            plan=plan,
+                            confirmed_indices={0},
                         )
-                        reply_text = format_execution_reply(
-                            exec_res.get("skill") or record.intent.skill.name,
-                            record.intent.target_device,
-                            exec_res,
-                            confirmed=True,
-                        )
-                        await websocket.send_json({
-                            "type": "command_status",
-                            "status": exec_res.get("status"),
-                            "outcome": exec_res.get("outcome"),
-                            "error": exec_res.get("error"),
-                            "reply": reply_text,
-                            "data": exec_res,
-                        })
+                        if exec_res.get("status") == "confirm_required":
+                            await websocket.send_json({
+                                "type": "confirm_request",
+                                "confirmation_id": exec_res.get("confirmation_id"),
+                                "confirmation_level": exec_res.get("confirmation_level"),
+                                "skill": exec_res.get("skill"),
+                                "target": exec_res.get("target"),
+                                "params": exec_res.get("params") or {},
+                                "prompt": exec_res.get("prompt"),
+                            })
+                        else:
+                            reply_text = format_execution_reply(
+                                exec_res.get("skill") or record.intent.skill.name,
+                                record.intent.target_device,
+                                exec_res,
+                                confirmed=True,
+                            )
+                            await websocket.send_json({
+                                "type": "command_status",
+                                "status": exec_res.get("status"),
+                                "outcome": exec_res.get("outcome"),
+                                "error": exec_res.get("error"),
+                                "reply": reply_text,
+                                "data": exec_res,
+                            })
                     else:
                         await websocket.send_json({
                             "type": "command_status",

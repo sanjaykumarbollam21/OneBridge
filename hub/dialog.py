@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hub.config import settings
-from hub.intent.resolver import ResolvedIntent, intent_resolver
+from hub.intent.resolver import ResolvedIntent
 
 logger = logging.getLogger(__name__)
 
@@ -149,14 +149,16 @@ class DialogManager:
         else:
             state.clear_pending()
 
-        # 2. Fresh intent resolution
-        resolved_plan = await intent_resolver.resolve(
+        # 2. Fresh intent resolution via Agent v2 multi-step planner
+        from hub.agent.planner import agent_planner
+        exec_plan = await agent_planner.plan_from_text(
             text=text,
             sender_platform=sender_platform,
             sender_device_id=sender_device_id,
             context_intent=state.last_resolved_intent,
-            user_id=user_id
+            user_id=user_id,
         )
+        resolved_plan = exec_plan.intents
 
         if not resolved_plan:
             msg = "Didn't catch that."
