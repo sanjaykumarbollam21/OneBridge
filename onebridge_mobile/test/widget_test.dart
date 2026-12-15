@@ -1114,4 +1114,95 @@ void main() {
     expect(events.last, 'idle');
     cap.dispose();
   });
+
+  testWidgets(
+      'Screen mirroring requires explicit consent, shows persistent privacy banner, and stops immediately',
+      (WidgetTester tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'hub_url': 'http://127.0.0.1:8000',
+      'device_token': 'tok-mirror-1',
+      'device_id': 'dev-phone-1',
+    });
+    final statusNotifier = ValueNotifier<String>('connected');
+    addTearDown(statusNotifier.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BeruTheme.light(),
+        home: BeruHomePage(
+          connectionStatusNotifierForTest: statusNotifier,
+          initialOnlineDevicesForTest: const [
+            {'id': 'pc-device-1234', 'name': 'SanjayPC', 'platform': 'windows'},
+          ],
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+
+    // Go to Devices tab
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BeruFloatingNavBar),
+        matching: find.text('Devices'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Scroll Devices tab down to Screen mirroring control row
+    final devicesListView = find.byWidgetPredicate(
+      (w) => w is ListView && w.physics is AlwaysScrollableScrollPhysics,
+    ).last;
+    await tester.drag(devicesListView, const Offset(0, -360));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('Screen mirroring'), findsOneWidget);
+    expect(find.byKey(const ValueKey('screen_mirror_privacy_banner')), findsNothing);
+
+    // Toggle Screen mirroring ON -> must show explicit consent dialog
+    final screenMirrorSwitch = find.descendant(
+      of: find.ancestor(
+        of: find.text('Screen mirroring'),
+        matching: find.byType(Row),
+      ),
+      matching: find.byType(Switch),
+    );
+    await tester.tap(screenMirrorSwitch);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Share screen (View-only)?'), findsOneWidget);
+    expect(find.textContaining('View-only mode'), findsOneWidget);
+
+    // Decline first -> privacy banner stays off
+    await tester.tap(find.byKey(const ValueKey('mirror_consent_decline_btn')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('screen_mirror_privacy_banner')), findsNothing);
+
+    // Toggle ON again and accept -> persistent privacy banner appears
+    await tester.tap(screenMirrorSwitch);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('mirror_consent_allow_btn')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(const ValueKey('screen_mirror_privacy_banner')), findsOneWidget);
+    expect(
+      find.text('Sharing screen (View-only) with SanjayPC'),
+      findsOneWidget,
+    );
+
+    // Switch back to Home tab -> persistent privacy indicator remains visible
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BeruFloatingNavBar),
+        matching: find.text('Home'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('screen_mirror_privacy_banner')), findsOneWidget);
+
+    // Tap Stop -> immediately disappears
+    await tester.tap(find.byKey(const ValueKey('screen_mirror_stop_btn')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('screen_mirror_privacy_banner')), findsNothing);
+  });
 }

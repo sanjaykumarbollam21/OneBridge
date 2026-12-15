@@ -1183,21 +1183,49 @@ button:focus-visible, input:focus-visible {
   place-items: center;
 }
 .desktop-mirror {
-  width: 400px;
+  width: 390px;
   right: 28px;
   bottom: 24px;
 }
 .desktop-mirror-view {
-  height: 290px;
-  margin-top: 14px;
-  background: #1c1613;
+  height: 410px;
+  margin-top: 12px;
+  background: #14100e;
   border-radius: 12px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   position: relative;
   color: white;
-  padding: 16px;
+  padding: 10px;
   text-align: center;
+  overflow: hidden;
+}
+.desktop-mirror-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #0d0a09;
+  pointer-events: none;
+  user-select: none;
+  display: none;
+}
+.desktop-mirror-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.desktop-mirror-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--d-caramel);
 }
 .desktop-phone-view {
   width: 132px;

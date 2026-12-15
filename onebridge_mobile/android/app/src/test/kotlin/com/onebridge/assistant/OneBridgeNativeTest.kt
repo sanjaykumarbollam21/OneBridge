@@ -191,4 +191,33 @@ class OneBridgeNativeTest {
         assertEquals(-1, OneBridgeTelephonyActions.computeBatteryPct(50, 0))
         assertEquals(100, OneBridgeTelephonyActions.computeBatteryPct(120, 100))
     }
+
+    @Test
+    fun screenMirrorLanIceFilterAndPrivacyNotification() {
+        assertFalse(OneBridgeScreenMirrorController.isActive())
+        assertTrue(
+            OneBridgeScreenMirrorController.isLocalLanIceCandidate(
+                "candidate:1 1 udp 2122260223 192.168.1.24 54321 typ host generation 0",
+            ),
+        )
+        assertFalse(
+            OneBridgeScreenMirrorController.isLocalLanIceCandidate(
+                "candidate:2 1 udp 1686052607 203.0.113.5 54321 typ srflx raddr 192.168.1.24 typ srflx",
+            ),
+        )
+        assertFalse(
+            OneBridgeScreenMirrorController.isLocalLanIceCandidate(
+                "candidate:3 1 udp 41885439 198.51.100.2 3478 typ relay raddr 0.0.0.0",
+            ),
+        )
+
+        val (w, h) = OneBridgeScreenMirrorController.computeScaledCaptureSize(1080, 2400, 720)
+        assertEquals(720, w)
+        assertEquals(1600, h)
+
+        val (title, body) = OneBridgeScreenMirrorService.formatPrivacyNotification("SanjayPC")
+        assertEquals("Sharing screen (View-only)", title)
+        assertTrue(body.contains("SanjayPC"))
+        assertTrue(body.contains("Stop"))
+    }
 }

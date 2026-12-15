@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' mediastream: blob:;">
   <title>OneBridge — Windows Desktop</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="desktop-app.css">
@@ -393,20 +393,25 @@
       </main>
     </div>
 
-    <!-- Floating Mirror Dialog -->
+    <!-- Floating Mirror Dialog (View-only P2P LAN WebRTC) -->
     <div class="desktop-floating desktop-mirror" id="mirrorModal" style="display:none;">
       <header>
-        <b><span class="nav-icon" data-icon="monitor"></span> <span id="mirrorDeviceName">Phone · Screen mirror</span></b>
+        <b><span class="nav-icon" data-icon="monitor"></span> <span id="mirrorDeviceName">Phone · View-only mirror</span></b>
         <button id="closeMirrorBtn" aria-label="Close"></button>
       </header>
       <div class="desktop-mirror-view">
-        <div class="desktop-phone-view">
+        <video id="mirrorVideo" class="desktop-mirror-video" autoplay playsinline muted></video>
+        <div class="desktop-phone-view" id="mirrorPlaceholderBox">
           <div style="font-size: 20px; font-weight: 600;">OneBridge</div>
           <span>
-            <b>Priority 3 (v1.0)</b>
-            <div style="font-size: 10px; opacity: 0.85; margin-top: 3px;">WebRTC MediaProjection pending Priority 2 hardware checks</div>
+            <b id="mirrorStageTitle">View-only LAN mirror</b>
+            <div id="mirrorStageHint" style="font-size: 10px; opacity: 0.85; margin-top: 3px;">Waiting for consent on phone</div>
           </span>
         </div>
+      </div>
+      <div class="desktop-mirror-footer">
+        <span class="desktop-mirror-badge" id="mirrorStatusBadge">View-only · Direct LAN</span>
+        <button class="desktop-danger" id="stopMirrorBtn" style="padding:6px 12px; font-size:12px;">Stop mirroring</button>
       </div>
     </div>
 
@@ -508,10 +513,13 @@
     document.getElementById("seeAllActivityBtn").addEventListener("click", () => switchPane("agent"));
     document.getElementById("quickPairBtn").addEventListener("click", () => switchPane("devices"));
     document.getElementById("openMirrorBtn").addEventListener("click", () => {
-      document.getElementById("mirrorModal").style.display = "block";
+      startMirrorFlow("");
     });
     document.getElementById("closeMirrorBtn").addEventListener("click", () => {
-      document.getElementById("mirrorModal").style.display = "none";
+      stopMirrorFlow("viewer_closed");
+    });
+    document.getElementById("stopMirrorBtn").addEventListener("click", () => {
+      stopMirrorFlow("viewer_stopped");
     });
     document.getElementById("openTraceBtn").addEventListener("click", () => {
       document.getElementById("traceModal").style.display = "block";
@@ -527,7 +535,7 @@
         document.getElementById("quickSearchInput").focus();
       }
       if (e.key === "Escape") {
-        document.getElementById("mirrorModal").style.display = "none";
+        stopMirrorFlow("viewer_closed");
         document.getElementById("traceModal").style.display = "none";
         if (state.pendingConfirm) {
           window.onebridgeApi.cancelPending(state.pendingConfirm.confirmationId);
@@ -782,6 +790,7 @@
             </div>
             ${!isSelf ? `
               <div class="field-row">
+                ${dev.platform === "android" ? `<button class="desktop-secondary" onclick="startMirrorFlow('${escapeHtml(dev.id)}')">Mirror</button>` : ''}
                 <button class="desktop-secondary" onclick="window.onebridgeApi.sendCommand('${dev.id}','lock')">Lock</button>
                 <button class="desktop-secondary" onclick="window.onebridgeApi.sendCommand('${dev.id}','ping')">Ping</button>
                 <button class="desktop-danger" onclick="window.onebridgeApi.revokeDevice('${dev.id}')">Revoke</button>
@@ -1226,6 +1235,150 @@
         };
         src.start();
       } catch (_) {}
+    });
+
+    // --- View-only LAN WebRTC Screen Mirroring ---
+    let mirrorPc = null;
+    let activeMirrorSessionId = "";
+
+    function teardownMirrorPeer() {
+      if (mirrorPc) {
+        try { mirrorPc.ontrack = null; } catch (_) {}
+        try { mirrorPc.onicecandidate = null; } catch (_) {}
+        try { mirrorPc.close(); } catch (_) {}
+        mirrorPc = null;
+      }
+      const vid = document.getElementById("mirrorVideo");
+      if (vid) {
+        try { vid.srcObject = null; } catch (_) {}
+        vid.style.display = "none";
+      }
+      const box = document.getElementById("mirrorPlaceholderBox");
+      if (box) box.style.display = "flex";
+    }
+
+    window.startMirrorFlow = async (targetDeviceId = "") => {
+      const devices = state.onlineDevices || [];
+      const androidDev = targetDeviceId
+        ? devices.find(d => d.id === targetDeviceId)
+        : devices.find(d => d.platform === "android");
+      if (!androidDev) {
+        document.getElementById("mirrorDeviceName").innerText = "Phone · Offline";
+        document.getElementById("mirrorStageTitle").innerText = "Phone offline";
+        document.getElementById("mirrorStageHint").innerText = "Connect your phone on the same Wi-Fi to mirror.";
+        document.getElementById("mirrorStatusBadge").innerText = "Offline · View-only";
+        document.getElementById("mirrorModal").style.display = "block";
+        return;
+      }
+
+      teardownMirrorPeer();
+      activeMirrorSessionId = "";
+      document.getElementById("mirrorDeviceName").innerText = `${androidDev.name} · View-only`;
+      document.getElementById("mirrorStageTitle").innerText = "Waiting for consent";
+      document.getElementById("mirrorStageHint").innerText = `Tap "Allow & share" on ${androidDev.name}.`;
+      document.getElementById("mirrorStatusBadge").innerText = "Pending consent · View-only";
+      document.getElementById("mirrorModal").style.display = "block";
+
+      const res = await window.onebridgeApi.requestScreenMirror(androidDev.id);
+      if (!res || !res.ok) {
+        document.getElementById("mirrorStageTitle").innerText = "Not connected";
+        document.getElementById("mirrorStageHint").innerText = (res && res.error) || "Connect to Hub first.";
+      }
+    };
+
+    window.stopMirrorFlow = (reason = "viewer_closed") => {
+      const sid = activeMirrorSessionId;
+      activeMirrorSessionId = "";
+      teardownMirrorPeer();
+      document.getElementById("mirrorModal").style.display = "none";
+      if (sid || (state.mirrorSession && state.mirrorSession.sessionId)) {
+        window.onebridgeApi.stopScreenMirror(sid || state.mirrorSession.sessionId, reason);
+      }
+    };
+
+    window.onebridgeApi.onMirrorSignal(async (signal) => {
+      if (!signal || !signal.type) return;
+      const modal = document.getElementById("mirrorModal");
+      const badge = document.getElementById("mirrorStatusBadge");
+      const stageTitle = document.getElementById("mirrorStageTitle");
+      const stageHint = document.getElementById("mirrorStageHint");
+
+      if (signal.type === "screen_mirror_status") {
+        const st = signal.status;
+        if (signal.session_id) activeMirrorSessionId = signal.session_id;
+        if (signal.source_name) {
+          document.getElementById("mirrorDeviceName").innerText = `${signal.source_name} · View-only`;
+        }
+        if (st === "pending_consent") {
+          modal.style.display = "block";
+          stageTitle.innerText = "Waiting for consent";
+          stageHint.innerText = "Tap Allow & share on your phone.";
+          badge.innerText = "Pending consent · View-only";
+        } else if (st === "active") {
+          modal.style.display = "block";
+          stageTitle.innerText = "Connecting LAN stream…";
+          stageHint.innerText = "Establishing direct local P2P WebRTC video.";
+          badge.innerText = "Connecting · LAN P2P";
+        } else if (st === "declined" || st === "stopped" || st === "revoked" || st === "offline" || st === "rejected") {
+          activeMirrorSessionId = "";
+          teardownMirrorPeer();
+          stageTitle.innerText = st === "declined" ? "Declined on phone" : "Mirroring stopped";
+          stageHint.innerText = signal.error || "Session ended.";
+          badge.innerText = "Stopped · View-only";
+        }
+      } else if (signal.type === "screen_mirror_offer") {
+        if (!signal.sdp || !signal.session_id) return;
+        activeMirrorSessionId = signal.session_id;
+        modal.style.display = "block";
+        teardownMirrorPeer();
+        // Strictly P2P LAN WebRTC: empty iceServers (zero cloud STUN/TURN relay)
+        mirrorPc = new RTCPeerConnection({ iceServers: [] });
+        mirrorPc.ontrack = (evt) => {
+          const vid = document.getElementById("mirrorVideo");
+          const box = document.getElementById("mirrorPlaceholderBox");
+          if (evt.streams && evt.streams[0]) {
+            vid.srcObject = evt.streams[0];
+          } else {
+            const ms = new MediaStream();
+            ms.addTrack(evt.track);
+            vid.srcObject = ms;
+          }
+          vid.style.display = "block";
+          if (box) box.style.display = "none";
+          badge.innerText = "Live · View-only · LAN P2P";
+        };
+        mirrorPc.onicecandidate = (evt) => {
+          const cand = evt.candidate && evt.candidate.candidate;
+          if (cand && !cand.includes(" typ relay ") && !cand.includes(" typ srflx ")) {
+            window.onebridgeApi.sendMirrorIce({
+              sessionId: signal.session_id,
+              candidate: cand,
+              sdpMid: evt.candidate.sdpMid,
+              sdpMLineIndex: evt.candidate.sdpMLineIndex
+            });
+          }
+        };
+        await mirrorPc.setRemoteDescription({ type: "offer", sdp: signal.sdp });
+        const answer = await mirrorPc.createAnswer();
+        await mirrorPc.setLocalDescription(answer);
+        await window.onebridgeApi.sendMirrorAnswer(signal.session_id, answer.sdp);
+      } else if (signal.type === "screen_mirror_ice") {
+        if (mirrorPc && signal.candidate && signal.session_id === activeMirrorSessionId) {
+          try {
+            await mirrorPc.addIceCandidate({
+              candidate: signal.candidate,
+              sdpMid: signal.sdpMid || "0",
+              sdpMLineIndex: Number.isInteger(signal.sdpMLineIndex) ? signal.sdpMLineIndex : 0
+            });
+          } catch (_) {}
+        }
+      } else if (signal.type === "screen_mirror_stop") {
+        activeMirrorSessionId = "";
+        teardownMirrorPeer();
+        stageTitle.innerText = "Sharing stopped";
+        stageHint.innerText = "Phone ended screen sharing.";
+        badge.innerText = "Stopped · View-only";
+      }
     });
   </script>
 </body>

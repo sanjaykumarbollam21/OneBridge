@@ -132,6 +132,7 @@ class BeruHomePage extends StatefulWidget {
   final ValueNotifier<String>? connectionStatusNotifierForTest;
   final List<Map<String, String>>? initialRecentTransfersForTest;
   final ValueChanged<Map<String, String>>? onOpenTransferForTest;
+  final List<Map<String, dynamic>>? initialOnlineDevicesForTest;
 
   const BeruHomePage({
     super.key,
@@ -142,6 +143,7 @@ class BeruHomePage extends StatefulWidget {
     this.connectionStatusNotifierForTest,
     this.initialRecentTransfersForTest,
     this.onOpenTransferForTest,
+    this.initialOnlineDevicesForTest,
   });
 
   @override
@@ -250,6 +252,12 @@ class _BeruHomePageState extends State<BeruHomePage> {
   bool _isRefreshing = false;
   Map<String, bool> _permStatus = {};
 
+  // View-only screen mirroring (per-session explicit consent)
+  bool _screenMirrorActive = false;
+  bool _mirrorConsentOpen = false;
+  String? _mirrorSessionId;
+  String _mirrorPeerName = 'Windows PC';
+
   BeruStrings get _strings => BeruStrings(widget.localeCode);
 
   @override
@@ -265,6 +273,11 @@ class _BeruHomePageState extends State<BeruHomePage> {
     );
     if (widget.initialRecentTransfersForTest != null) {
       _recentTransfers.addAll(widget.initialRecentTransfersForTest!);
+    }
+    if (widget.initialOnlineDevicesForTest != null) {
+      _onlineDevices = List<Map<String, dynamic>>.from(
+        widget.initialOnlineDevicesForTest!,
+      );
     }
     if (widget.connectionStatusNotifierForTest != null) {
       _connectionStatus = widget.connectionStatusNotifierForTest!.value;
@@ -697,6 +710,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
   }
 
   void _disconnectWebSocket() {
+    _stopScreenMirror(reason: 'disconnected');
     _shouldReconnect = false;
     _reconnectTimer?.cancel();
     _telemetryTimer?.cancel();
@@ -886,6 +900,60 @@ class _BeruHomePageState extends State<BeruHomePage> {
           break;
         case 'execute':
           _handleExecuteCommand(msg);
+          break;
+        case 'screen_mirror_request':
+          _promptMirrorConsent(
+            sessionId: (msg['session_id'] ?? '').toString(),
+            peerName: (msg['viewer_name'] ?? 'Windows PC').toString(),
+            remoteViewerInitiated: true,
+          );
+          break;
+        case 'screen_mirror_status':
+          final mirrorStatus = (msg['status'] ?? '').toString();
+          final sid = (msg['session_id'] ?? '').toString();
+          if (mirrorStatus == 'active' && sid.isNotEmpty) {
+            final peer = (msg['viewer_name'] ?? _mirrorPeerName).toString();
+            if (!_screenMirrorActive && _mirrorSessionId == null) {
+              // Phone-initiated request acknowledged by Hub
+              _beginLocalScreenMirrorCapture(sessionId: sid, peerName: peer);
+            }
+          } else if (mirrorStatus == 'declined' ||
+              mirrorStatus == 'stopped' ||
+              mirrorStatus == 'revoked' ||
+              mirrorStatus == 'offline' ||
+              mirrorStatus == 'rejected') {
+            if (_screenMirrorActive || _mirrorSessionId == sid) {
+              _stopScreenMirror(reason: mirrorStatus, notifyPeer: false);
+            }
+            final err = msg['error']?.toString();
+            if (err != null && err.isNotEmpty) {
+              _showSnack(err);
+            }
+          }
+          break;
+        case 'screen_mirror_answer':
+          final sid = (msg['session_id'] ?? '').toString();
+          final sdp = (msg['sdp'] ?? '').toString();
+          if (_screenMirrorActive && sid == _mirrorSessionId && sdp.isNotEmpty) {
+            _nativeBridge.handleScreenMirrorAnswer(sessionId: sid, sdp: sdp);
+          }
+          break;
+        case 'screen_mirror_ice':
+          final sid = (msg['session_id'] ?? '').toString();
+          final cand = (msg['candidate'] ?? '').toString();
+          if (_screenMirrorActive && sid == _mirrorSessionId && cand.isNotEmpty) {
+            _nativeBridge.addScreenMirrorIceCandidate(
+              sessionId: sid,
+              candidate: cand,
+              sdpMid: msg['sdpMid']?.toString(),
+              sdpMLineIndex: int.tryParse('${msg['sdpMLineIndex'] ?? 0}') ?? 0,
+            );
+          }
+          break;
+        case 'screen_mirror_stop':
+          final reason = (msg['reason'] ?? 'peer_stopped').toString();
+          _stopScreenMirror(reason: reason, notifyPeer: false);
+          _showSnack('Screen sharing stopped.');
           break;
       }
     } catch (_) {}
@@ -1200,7 +1268,44 @@ class _BeruHomePageState extends State<BeruHomePage> {
       _addActivity('Connection', 'Disconnected from notification');
       return;
     }
+    if (evtType == 'screen_mirror_stopped' || evtType == 'screen_mirror_error') {
+      final sid = (event['session_id'] ?? _mirrorSessionId ?? '').toString();
+      final reason = (event['reason'] ?? 'stopped').toString();
+      if (_screenMirrorActive || (_mirrorSessionId != null && _mirrorSessionId == sid)) {
+        _stopScreenMirror(reason: reason, notifyPeer: true, callNativeStop: false);
+      }
+      if (evtType == 'screen_mirror_error') {
+        _showSnack('Screen mirroring error: ${event['error'] ?? 'stopped'}');
+      }
+      return;
+    }
     if (_channel == null || _connectionStatus != 'connected') return;
+
+    if (evtType == 'screen_mirror_offer') {
+      final sid = (event['session_id'] ?? _mirrorSessionId ?? '').toString();
+      if (_screenMirrorActive && sid.isNotEmpty) {
+        _channel!.sink.add(jsonEncode({
+          'type': 'screen_mirror_offer',
+          'session_id': sid,
+          'sdp': (event['sdp'] ?? '').toString(),
+          'view_only': true,
+        }));
+      }
+      return;
+    }
+    if (evtType == 'screen_mirror_ice') {
+      final sid = (event['session_id'] ?? _mirrorSessionId ?? '').toString();
+      if (_screenMirrorActive && sid.isNotEmpty) {
+        _channel!.sink.add(jsonEncode({
+          'type': 'screen_mirror_ice',
+          'session_id': sid,
+          'candidate': (event['candidate'] ?? '').toString(),
+          'sdpMid': event['sdpMid'],
+          'sdpMLineIndex': event['sdpMLineIndex'] ?? 0,
+        }));
+      }
+      return;
+    }
 
     if (evtType == 'notification_posted' ||
         evtType == 'notification_removed' ||
@@ -1213,6 +1318,192 @@ class _BeruHomePageState extends State<BeruHomePage> {
       outbound.remove('event_type');
       _channel!.sink.add(jsonEncode(outbound));
     }
+  }
+
+  Future<void> _promptMirrorConsent({
+    required String sessionId,
+    required String peerName,
+    required bool remoteViewerInitiated,
+    String? viewerDeviceId,
+  }) async {
+    if (!mounted || _mirrorConsentOpen) return;
+    _mirrorConsentOpen = true;
+    final cleanPeer = peerName.trim().isNotEmpty ? peerName.trim() : 'Windows PC';
+
+    final accepted = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Share screen (View-only)?'),
+            content: Text(
+              'Allow $cleanPeer to view your phone screen over local Wi-Fi?\n\n'
+              'View-only mode — your PC cannot tap, swipe, or control this phone. '
+              'You can stop sharing anytime.',
+            ),
+            actions: [
+              TextButton(
+                key: const ValueKey('mirror_consent_decline_btn'),
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Decline'),
+              ),
+              ElevatedButton(
+                key: const ValueKey('mirror_consent_allow_btn'),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Allow & share'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    _mirrorConsentOpen = false;
+    if (!mounted) return;
+
+    if (!accepted) {
+      if (remoteViewerInitiated && sessionId.isNotEmpty) {
+        _channel?.sink.add(jsonEncode({
+          'type': 'screen_mirror_response',
+          'session_id': sessionId,
+          'accepted': false,
+        }));
+      }
+      setState(() {
+        _screenMirrorActive = false;
+        _mirrorSessionId = null;
+      });
+      return;
+    }
+
+    if (remoteViewerInitiated) {
+      _channel?.sink.add(jsonEncode({
+        'type': 'screen_mirror_response',
+        'session_id': sessionId,
+        'accepted': true,
+      }));
+      await _beginLocalScreenMirrorCapture(
+        sessionId: sessionId,
+        peerName: cleanPeer,
+      );
+    } else {
+      final targetPcId = (viewerDeviceId ?? '').trim();
+      setState(() => _mirrorPeerName = cleanPeer);
+      if (widget.initialOnlineDevicesForTest != null) {
+        // Test-mode path without live WebSocket channel
+        await _beginLocalScreenMirrorCapture(
+          sessionId: 'sm-local-test',
+          peerName: cleanPeer,
+        );
+      } else {
+        _channel?.sink.add(jsonEncode({
+          'type': 'screen_mirror_request',
+          if (targetPcId.isNotEmpty) 'target_device_id': targetPcId,
+        }));
+      }
+    }
+  }
+
+  Future<void> _beginLocalScreenMirrorCapture({
+    required String sessionId,
+    required String peerName,
+  }) async {
+    setState(() {
+      _screenMirrorActive = true;
+      _mirrorSessionId = sessionId;
+      _mirrorPeerName = peerName;
+    });
+
+    final started = await _nativeBridge.startScreenMirror(
+      sessionId: sessionId,
+      peerName: peerName,
+    );
+    if (!mounted) return;
+    if (!started) {
+      _stopScreenMirror(
+        reason: 'os_permission_denied',
+        notifyPeer: true,
+        callNativeStop: false,
+      );
+      _showSnack('Screen capture permission was not granted.');
+      return;
+    }
+    _addActivity('Mirror', 'Sharing screen (view-only) with $peerName');
+  }
+
+  void _stopScreenMirror({
+    String reason = 'user_stopped',
+    bool notifyPeer = true,
+    bool callNativeStop = true,
+  }) {
+    final prevSid = _mirrorSessionId;
+    final wasActive = _screenMirrorActive || prevSid != null;
+    if (callNativeStop) {
+      _nativeBridge.stopScreenMirror(reason: reason);
+    }
+    if (notifyPeer && prevSid != null && prevSid.isNotEmpty) {
+      try {
+        _channel?.sink.add(jsonEncode({
+          'type': 'screen_mirror_stop',
+          'session_id': prevSid,
+          'reason': reason,
+        }));
+      } catch (_) {}
+    }
+    if (wasActive && mounted) {
+      setState(() {
+        _screenMirrorActive = false;
+        _mirrorSessionId = null;
+      });
+    } else {
+      _screenMirrorActive = false;
+      _mirrorSessionId = null;
+    }
+  }
+
+  Widget _buildMirrorPrivacyBanner(BeruPalette palette) {
+    final bgColor = palette.terracotta;
+    return Material(
+      key: const ValueKey('screen_mirror_privacy_banner'),
+      color: bgColor,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.cast_connected_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Sharing screen (View-only) with $_mirrorPeerName',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const ValueKey('screen_mirror_stop_btn'),
+              onPressed: () => _stopScreenMirror(reason: 'user_stopped'),
+              style: TextButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: bgColor,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Stop',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // --- Voice & Command Actions ---
@@ -1939,13 +2230,20 @@ class _BeruHomePageState extends State<BeruHomePage> {
             const SizedBox(width: 4),
           ],
         ),
-        body: IndexedStack(
-          index: _tabIndex,
+        body: Column(
           children: [
-            _buildHomeTab(palette),
-            _buildFilesTab(palette),
-            _buildDevicesTab(palette),
-            _buildSettingsTab(palette),
+            if (_screenMirrorActive) _buildMirrorPrivacyBanner(palette),
+            Expanded(
+              child: IndexedStack(
+                index: _tabIndex,
+                children: [
+                  _buildHomeTab(palette),
+                  _buildFilesTab(palette),
+                  _buildDevicesTab(palette),
+                  _buildSettingsTab(palette),
+                ],
+              ),
+            ),
           ],
         ),
         bottomNavigationBar: BeruFloatingNavBar(
@@ -2697,10 +2995,22 @@ class _BeruHomePageState extends State<BeruHomePage> {
             palette: palette,
             icon: Icons.desktop_windows_outlined,
             label: 'Screen mirroring',
-            value: false,
-            onChanged: (_) {
-              _showSnack(
-                  'Screen mirroring (WebRTC) is scheduled for v1.0 Priority 3.');
+            value: _screenMirrorActive,
+            onChanged: (v) {
+              if (!v) {
+                _stopScreenMirror(reason: 'user_stopped');
+                return;
+              }
+              if (!pcOnline) {
+                _showSnack('Connect Windows PC to share your screen.');
+                return;
+              }
+              _promptMirrorConsent(
+                sessionId: '',
+                peerName: pcTitle,
+                remoteViewerInitiated: false,
+                viewerDeviceId: pcDevice['id']?.toString(),
+              );
             },
           ),
           const SizedBox(height: 20),
@@ -2748,7 +3058,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
                                     fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                  '${dev['platform']} • ${dev['id'].toString().substring(0, 8)}',
+                                  '${dev['platform']} • ${dev['id'].toString().length > 8 ? dev['id'].toString().substring(0, 8) : dev['id']}',
                                   style: TextStyle(
                                       color: palette.textSecondary,
                                       fontSize: 12)),

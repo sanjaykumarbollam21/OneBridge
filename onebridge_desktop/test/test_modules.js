@@ -670,5 +670,30 @@ console.log("PASS: PersonalizationViewController verified");
   assert.deepStrictEqual(langEvents[0], { type: "set_language", language: "hi" });
   console.log("PASS: Desktop voice hardening (HotkeyManager isBusy sync & live setLanguage) verified");
 
+  // View-only LAN WebRTC mirror helpers
+  const {
+    createLanOnlyRtcConfig,
+    isLanHostIceCandidate,
+    buildMirrorStopPayload,
+    selectMirrorTargetDevice
+  } = require("../mirror_helper");
+  const rtcCfg = createLanOnlyRtcConfig();
+  assert.deepStrictEqual(rtcCfg, { iceServers: [] });
+  assert.strictEqual(isLanHostIceCandidate("candidate:1 1 udp 2122260223 192.168.1.10 54321 typ host"), true);
+  assert.strictEqual(isLanHostIceCandidate("candidate:2 1 udp 1686052607 203.0.113.5 54321 typ srflx"), false);
+  assert.strictEqual(isLanHostIceCandidate("candidate:3 1 udp 41885439 198.51.100.2 3478 typ relay"), false);
+  assert.deepStrictEqual(buildMirrorStopPayload("sm-1", "viewer_closed"), {
+    type: "screen_mirror_stop",
+    session_id: "sm-1",
+    reason: "viewer_closed",
+    view_only: true
+  });
+  const selectedPhone = selectMirrorTargetDevice([
+    { id: "pc-1", platform: "windows", name: "PC" },
+    { id: "ph-1", platform: "android", name: "Phone" }
+  ]);
+  assert.strictEqual(selectedPhone && selectedPhone.id, "ph-1");
+  console.log("PASS: Desktop view-only LAN WebRTC helpers verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

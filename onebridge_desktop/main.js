@@ -40,6 +40,7 @@ const TTSPlayer = require("./voice/tts_player");
 const DesktopVoiceClient = require("./voice/voice_client");
 const HotkeyManager = require("./voice/hotkey");
 const { PersonalizationViewController } = require("./settings/personalization_view");
+const { buildMirrorStopPayload } = require("./mirror_helper");
 
 const WINDOWS_CAPABILITIES = [
   "lock",
@@ -98,6 +99,7 @@ let appState = {
   overlayPosition: null,
   hotkeyLabel: "Super+Alt+B",
   transfers: [],
+  mirrorSession: null,
   activityLog: []
 };
 
@@ -283,6 +285,7 @@ function buildRendererState() {
     speechLanguage: appState.speechLanguage,
     hotkeyLabel: appState.hotkeyLabel,
     transfers: appState.transfers,
+    mirrorSession: appState.mirrorSession,
     activityLog: appState.activityLog
   };
 }
@@ -465,6 +468,17 @@ async function connectWebSocket(allowLocalRecovery = true) {
 }
 
 function handleWsDisconnect() {
+  if (appState.mirrorSession) {
+    const sid = appState.mirrorSession.sessionId;
+    appState.mirrorSession = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("onebridge:mirror-signal", {
+        type: "screen_mirror_stop",
+        session_id: sid,
+        reason: "disconnected"
+      });
+    }
+  }
   if (!appState.isRegistered) return;
   appState.connectionStatus = "reconnecting";
   pushStateToRenderer();
@@ -605,6 +619,32 @@ function handleWsMessage(raw) {
         }
         pushStateToRenderer();
       }
+    } else if (
+      type === "screen_mirror_status" ||
+      type === "screen_mirror_offer" ||
+      type === "screen_mirror_ice" ||
+      type === "screen_mirror_stop"
+    ) {
+      if (type === "screen_mirror_status") {
+        const st = String(msg.status || "");
+        if (st === "pending_consent" || st === "active") {
+          appState.mirrorSession = {
+            sessionId: msg.session_id,
+            status: st,
+            sourceName: msg.source_name || "Phone",
+            sourceDeviceId: msg.source_device_id || "",
+            viewOnly: true
+          };
+        } else {
+          appState.mirrorSession = null;
+        }
+      } else if (type === "screen_mirror_stop") {
+        appState.mirrorSession = null;
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("onebridge:mirror-signal", msg);
+      }
+      pushStateToRenderer();
     }
   } catch (e) {
     console.error("[WS] Message routing error:", e);
@@ -1136,6 +1176,53 @@ ipcMain.handle("onebridge:reset-personalization", async () => {
   if (!token || !appState.hubUrl) return { ok: false, error: "Not connected" };
   const ctrl = new PersonalizationViewController(appState.hubUrl, token);
   await ctrl.resetAll();
+  return { ok: true };
+});
+
+ipcMain.handle("onebridge:mirror-request", (_event, { targetDeviceId } = {}) => {
+  if (!wsClient || wsClient.readyState !== WebSocket.OPEN) {
+    return { ok: false, error: "Not connected to Hub" };
+  }
+  wsClient.send(JSON.stringify({
+    type: "screen_mirror_request",
+    target_device_id: targetDeviceId || ""
+  }));
+  return { ok: true };
+});
+
+ipcMain.handle("onebridge:mirror-stop", (_event, { sessionId, reason } = {}) => {
+  const sid = sessionId || (appState.mirrorSession && appState.mirrorSession.sessionId) || "";
+  appState.mirrorSession = null;
+  if (wsClient && wsClient.readyState === WebSocket.OPEN && sid) {
+    wsClient.send(JSON.stringify(buildMirrorStopPayload(sid, reason || "viewer_closed")));
+  }
+  pushStateToRenderer();
+  return { ok: true };
+});
+
+ipcMain.handle("onebridge:mirror-answer", (_event, { sessionId, sdp } = {}) => {
+  if (!wsClient || wsClient.readyState !== WebSocket.OPEN || !sessionId || !sdp) {
+    return { ok: false };
+  }
+  wsClient.send(JSON.stringify({
+    type: "screen_mirror_answer",
+    session_id: sessionId,
+    sdp
+  }));
+  return { ok: true };
+});
+
+ipcMain.handle("onebridge:mirror-ice", (_event, { sessionId, candidate, sdpMid, sdpMLineIndex } = {}) => {
+  if (!wsClient || wsClient.readyState !== WebSocket.OPEN || !sessionId || !candidate) {
+    return { ok: false };
+  }
+  wsClient.send(JSON.stringify({
+    type: "screen_mirror_ice",
+    session_id: sessionId,
+    candidate,
+    sdpMid: sdpMid || "0",
+    sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : 0
+  }));
   return { ok: true };
 });
 

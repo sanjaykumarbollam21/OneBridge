@@ -64,5 +64,6 @@ flutter {
 }
 
 dependencies {
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
     testImplementation("junit:junit:4.13.2")
 }

@@ -30,6 +30,15 @@ contextBridge.exposeInMainWorld("onebridgeApi", {
   openTransferLocation: (filePath) => ipcRenderer.invoke("onebridge:open-transfer-location", filePath),
   toggleVoice: () => ipcRenderer.invoke("onebridge:toggle-voice"),
   hideOverlay: () => ipcRenderer.invoke("onebridge:hide-overlay"),
+  requestScreenMirror: (targetDeviceId) => ipcRenderer.invoke("onebridge:mirror-request", { targetDeviceId }),
+  stopScreenMirror: (sessionId, reason = "viewer_closed") => ipcRenderer.invoke("onebridge:mirror-stop", { sessionId, reason }),
+  sendMirrorAnswer: (sessionId, sdp) => ipcRenderer.invoke("onebridge:mirror-answer", { sessionId, sdp }),
+  sendMirrorIce: (payload) => ipcRenderer.invoke("onebridge:mirror-ice", payload),
+  onMirrorSignal: (callback) => {
+    const handler = (_event, signal) => callback(signal);
+    ipcRenderer.on("onebridge:mirror-signal", handler);
+    return () => ipcRenderer.removeListener("onebridge:mirror-signal", handler);
+  },
   sendAudioChunk: (pcmArrayBuffer) => ipcRenderer.send("onebridge:audio-chunk", pcmArrayBuffer),
   reportAudioError: (errDetail) => ipcRenderer.send("onebridge:audio-error", errDetail),
   reportTtsState: (active) => ipcRenderer.send("onebridge:tts-state", !!active),

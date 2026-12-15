@@ -216,6 +216,76 @@ class BeruNativeBridgeService {
     return (await _nativeChannel.invokeMethod<bool>('clearNotifications')) ?? false;
   }
 
+  /// Launches Android OS MediaProjection consent and starts the view-only WebRTC stream.
+  Future<bool> startScreenMirror({
+    required String sessionId,
+    required String peerName,
+  }) async {
+    if (!_useAndroid) return true;
+    try {
+      return (await _nativeChannel.invokeMethod<bool>('startScreenMirror', {
+            'session_id': sessionId,
+            'peer_name': peerName,
+          })) ??
+          false;
+    } catch (e) {
+      debugPrint('[NativeBridge] startScreenMirror error: $e');
+      return false;
+    }
+  }
+
+  Future<bool> handleScreenMirrorAnswer({
+    required String sessionId,
+    required String sdp,
+  }) async {
+    if (!_useAndroid) return true;
+    try {
+      return (await _nativeChannel.invokeMethod<bool>('handleScreenMirrorAnswer', {
+            'session_id': sessionId,
+            'sdp': sdp,
+          })) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> addScreenMirrorIceCandidate({
+    required String sessionId,
+    required String candidate,
+    String? sdpMid,
+    int? sdpMLineIndex,
+  }) async {
+    if (!_useAndroid) return true;
+    try {
+      return (await _nativeChannel.invokeMethod<bool>('addScreenMirrorIceCandidate', {
+            'session_id': sessionId,
+            'candidate': candidate,
+            'sdpMid': sdpMid,
+            'sdpMLineIndex': sdpMLineIndex ?? 0,
+          })) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> stopScreenMirror({String reason = 'user_stopped'}) async {
+    if (!_useAndroid) return;
+    try {
+      await _nativeChannel.invokeMethod('stopScreenMirror', {'reason': reason});
+    } catch (_) {}
+  }
+
+  Future<bool> isScreenMirrorActive() async {
+    if (!_useAndroid) return false;
+    try {
+      return (await _nativeChannel.invokeMethod<bool>('isScreenMirrorActive')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Map<String, dynamic>> getDeviceTelemetry() async {
     if (!_useAndroid) {
       return {

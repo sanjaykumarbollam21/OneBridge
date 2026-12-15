@@ -12,6 +12,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,6 +39,9 @@ class MainActivity : FlutterActivity() {
 
     private var pendingPermResult: MethodChannel.Result? = null
     private var pendingFileResult: MethodChannel.Result? = null
+    private var pendingMirrorResult: MethodChannel.Result? = null
+    private var pendingMirrorSessionId: String? = null
+    private var pendingMirrorPeerName: String = "Windows PC"
     private var callMonitor: OneBridgeCallMonitor? = null
     private var audioEngine: OneBridgeAudioEngine? = null
 
@@ -54,6 +58,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        OneBridgeScreenMirrorController.stopActiveMirror("app_closed")
         callMonitor?.stop()
         audioEngine?.dispose()
         super.onDestroy()
@@ -304,6 +309,51 @@ class MainActivity : FlutterActivity() {
                     "openDownloadLocation" -> {
                         val filePath = call.argument<String>("file_path")
                         result.success(openDownloadLocation(filePath))
+                    }
+                    "startScreenMirror" -> {
+                        val sessionId = call.argument<String>("session_id") ?: ""
+                        val peerName = call.argument<String>("peer_name") ?: "Windows PC"
+                        if (sessionId.isBlank() || pendingMirrorResult != null) {
+                            result.success(false)
+                        } else {
+                            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+                            if (mpm == null) {
+                                result.success(false)
+                            } else {
+                                pendingMirrorResult = result
+                                pendingMirrorSessionId = sessionId
+                                pendingMirrorPeerName = peerName
+                                @Suppress("DEPRECATION")
+                                startActivityForResult(mpm.createScreenCaptureIntent(), 105)
+                            }
+                        }
+                    }
+                    "handleScreenMirrorAnswer" -> {
+                        val sessionId = call.argument<String>("session_id") ?: ""
+                        val sdp = call.argument<String>("sdp") ?: ""
+                        result.success(OneBridgeScreenMirrorController.applyRemoteAnswer(sessionId, sdp))
+                    }
+                    "addScreenMirrorIceCandidate" -> {
+                        val sessionId = call.argument<String>("session_id") ?: ""
+                        val candidate = call.argument<String>("candidate") ?: ""
+                        val sdpMid = call.argument<String>("sdpMid")
+                        val sdpMLineIndex = call.argument<Int>("sdpMLineIndex") ?: 0
+                        result.success(
+                            OneBridgeScreenMirrorController.addRemoteIceCandidate(
+                                sessionId,
+                                candidate,
+                                sdpMid,
+                                sdpMLineIndex,
+                            )
+                        )
+                    }
+                    "stopScreenMirror" -> {
+                        val reason = call.argument<String>("reason") ?: "user_stopped"
+                        OneBridgeScreenMirrorController.stopActiveMirror(reason)
+                        result.success(true)
+                    }
+                    "isScreenMirrorActive" -> {
+                        result.success(OneBridgeScreenMirrorController.isActive())
                     }
                     else -> result.notImplemented()
                 }
@@ -665,6 +715,26 @@ class MainActivity : FlutterActivity() {
             } catch (_: Throwable) {
                 cb.success(null)
             }
+        } else if (requestCode == 105) {
+            val cb = pendingMirrorResult
+            val sid = pendingMirrorSessionId ?: ""
+            val peerName = pendingMirrorPeerName
+            pendingMirrorResult = null
+            pendingMirrorSessionId = null
+            if (cb == null) return
+            if (resultCode != Activity.RESULT_OK || data == null || sid.isBlank()) {
+                cb.success(false)
+                return
+            }
+            val svc = Intent(this, OneBridgeScreenMirrorService::class.java).apply {
+                action = OneBridgeScreenMirrorService.ACTION_START_MIRROR
+                putExtra(OneBridgeScreenMirrorService.EXTRA_SESSION_ID, sid)
+                putExtra(OneBridgeScreenMirrorService.EXTRA_PEER_NAME, peerName)
+                putExtra(OneBridgeScreenMirrorService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(OneBridgeScreenMirrorService.EXTRA_DATA_INTENT, data)
+            }
+            ContextCompat.startForegroundService(this, svc)
+            cb.success(true)
         }
     }
 }

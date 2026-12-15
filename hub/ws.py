@@ -9,6 +9,7 @@ from hub.confirm import confirmation_gate
 from hub.db import Device, SessionLocal, utcnow
 from hub.dialog import dialog_manager
 from hub.handover.manager import handover_manager
+from hub.mirror.manager import screen_mirror_manager
 from hub.notifications.relay import notification_relay
 from hub.registry import registry
 from hub.router import command_router
@@ -404,6 +405,170 @@ async def websocket_endpoint(
                     clean_tel["wifi_connected"] = bool(raw_tel.get("wifi_connected"))
                 await registry.update_telemetry(device_id, clean_tel, broadcast=True)
 
+            elif msg_type == "screen_mirror_request":
+                await registry.update_heartbeat(device_id)
+                target_id = str(data.get("target_device_id") or "").strip()
+                target_dev = await registry.resolve_target(
+                    user_id=user_id,
+                    sender_device_id=device_id,
+                    target=target_id or ("windows" if device_platform == "android" else "android"),
+                )
+                if not target_dev or target_dev.user_id != user_id or target_dev.device_id == device_id:
+                    await websocket.send_json({
+                        "type": "screen_mirror_status",
+                        "status": "offline",
+                        "view_only": True,
+                        "error": "Target device is offline",
+                    })
+                else:
+                    if device_platform == "android":
+                        source_dev = await registry.get_device(device_id)
+                        viewer_dev = target_dev
+                    else:
+                        viewer_dev = await registry.get_device(device_id)
+                        source_dev = target_dev
+                    viewer_name = viewer_dev.name if viewer_dev else "Windows PC"
+                    source_name = source_dev.name if source_dev else "Phone"
+                    session, displaced = screen_mirror_manager.create_request(
+                        user_id=user_id,
+                        requester_device_id=device_id,
+                        viewer_device_id=viewer_dev.device_id if viewer_dev else device_id,
+                        source_device_id=source_dev.device_id if source_dev else target_dev.device_id,
+                        viewer_name=viewer_name,
+                        source_name=source_name,
+                    )
+                    for old_sess, peer_id in displaced:
+                        peer_dev = await registry.get_device(peer_id)
+                        if peer_dev and peer_dev.user_id == user_id:
+                            try:
+                                await peer_dev.websocket.send_json({
+                                    "type": "screen_mirror_stop",
+                                    "session_id": old_sess.session_id,
+                                    "reason": "superseded",
+                                    "view_only": True,
+                                })
+                            except Exception:
+                                pass
+
+                    if session.status == "active":
+                        # Phone initiated after explicit local consent prompt
+                        if viewer_dev:
+                            await viewer_dev.websocket.send_json(
+                                session.to_status_payload()
+                            )
+                        await websocket.send_json(session.to_status_payload())
+                    else:
+                        # Desktop requested: ask phone for per-session explicit consent
+                        if source_dev:
+                            await source_dev.websocket.send_json({
+                                "type": "screen_mirror_request",
+                                "session_id": session.session_id,
+                                "viewer_device_id": session.viewer_device_id,
+                                "viewer_name": session.viewer_name,
+                                "view_only": True,
+                            })
+                        await websocket.send_json(session.to_status_payload())
+
+            elif msg_type == "screen_mirror_response":
+                await registry.update_heartbeat(device_id)
+                session_id = str(data.get("session_id") or "")
+                accepted = bool(data.get("accepted"))
+                ok_resp, session_rec, err_msg = screen_mirror_manager.respond_consent(
+                    session_id=session_id,
+                    user_id=user_id,
+                    responder_device_id=device_id,
+                    accepted=accepted,
+                )
+                if not ok_resp or not session_rec:
+                    await websocket.send_json({
+                        "type": "screen_mirror_status",
+                        "session_id": session_id,
+                        "status": "rejected",
+                        "view_only": True,
+                        "error": err_msg,
+                    })
+                else:
+                    status_payload = session_rec.to_status_payload()
+                    await websocket.send_json(status_payload)
+                    viewer_dev = await registry.get_device(session_rec.viewer_device_id)
+                    if viewer_dev and viewer_dev.user_id == user_id:
+                        await viewer_dev.websocket.send_json(status_payload)
+
+            elif msg_type in ("screen_mirror_offer", "screen_mirror_answer", "screen_mirror_ice"):
+                await registry.update_heartbeat(device_id)
+                session_id = str(data.get("session_id") or "")
+                kind_map = {
+                    "screen_mirror_offer": "offer",
+                    "screen_mirror_answer": "answer",
+                    "screen_mirror_ice": "ice",
+                }
+                ok_sig, _rec, peer_id, sig_err = screen_mirror_manager.validate_signal(
+                    session_id=session_id,
+                    user_id=user_id,
+                    sender_device_id=device_id,
+                    signal_kind=kind_map[msg_type],  # type: ignore[arg-type]
+                )
+                if not ok_sig or not peer_id:
+                    await websocket.send_json({
+                        "type": "screen_mirror_status",
+                        "session_id": session_id,
+                        "status": "rejected",
+                        "view_only": True,
+                        "error": sig_err,
+                    })
+                else:
+                    peer_dev = await registry.get_device(peer_id)
+                    if peer_dev and peer_dev.user_id == user_id:
+                        if msg_type == "screen_mirror_ice":
+                            relay_payload = {
+                                "type": "screen_mirror_ice",
+                                "session_id": session_id,
+                                "candidate": str(data.get("candidate") or ""),
+                                "sdpMid": data.get("sdpMid"),
+                                "sdpMLineIndex": data.get("sdpMLineIndex"),
+                                "view_only": True,
+                            }
+                        else:
+                            relay_payload = {
+                                "type": msg_type,
+                                "session_id": session_id,
+                                "sdp": str(data.get("sdp") or ""),
+                                "view_only": True,
+                            }
+                        await peer_dev.websocket.send_json(relay_payload)
+
+            elif msg_type == "screen_mirror_stop":
+                await registry.update_heartbeat(device_id)
+                session_id = str(data.get("session_id") or "")
+                reason = str(data.get("reason") or "stopped")
+                rec, peer_id = screen_mirror_manager.stop_session(
+                    session_id=session_id,
+                    user_id=user_id,
+                    actor_device_id=device_id,
+                    reason=reason,
+                )
+                if rec:
+                    stop_payload = {
+                        "type": "screen_mirror_stop",
+                        "session_id": rec.session_id,
+                        "reason": reason,
+                        "view_only": True,
+                    }
+                    await websocket.send_json(stop_payload)
+                    if peer_id:
+                        peer_dev = await registry.get_device(peer_id)
+                        if peer_dev and peer_dev.user_id == user_id:
+                            await peer_dev.websocket.send_json(stop_payload)
+
+            elif msg_type in ("screen_mirror_input", "remote_input", "remote_tap", "remote_swipe"):
+                await websocket.send_json({
+                    "type": "screen_mirror_status",
+                    "session_id": str(data.get("session_id") or ""),
+                    "status": "rejected",
+                    "view_only": True,
+                    "error": "view_only_enforced",
+                })
+
             else:
                 logger.debug(f"Unknown message type '{msg_type}' from {device_id}")
 
@@ -413,6 +578,23 @@ async def websocket_endpoint(
     except Exception as e:
         logger.info(f"WebSocket connection ended for {device_id}: {e}")
     finally:
+        revoked_mirrors = screen_mirror_manager.revoke_device_sessions(
+            user_id=user_id,
+            device_id=device_id,
+            reason="disconnected",
+        )
+        for sess, peer_id in revoked_mirrors:
+            peer_dev = await registry.get_device(peer_id)
+            if peer_dev and peer_dev.user_id == user_id:
+                try:
+                    await peer_dev.websocket.send_json({
+                        "type": "screen_mirror_stop",
+                        "session_id": sess.session_id,
+                        "reason": "peer_disconnected",
+                        "view_only": True,
+                    })
+                except Exception:
+                    pass
         await registry.unregister(device_id)
         try:
             with SessionLocal() as db:

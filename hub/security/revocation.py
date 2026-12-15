@@ -30,6 +30,20 @@ async def revoke_device(db: Session, user_id: str, device_id: str) -> bool:
     db.commit()
 
     # Immediately disconnect live connection if active
+    from hub.mirror.manager import screen_mirror_manager
+    revoked_mirrors = screen_mirror_manager.revoke_device_sessions(user_id, device_id, reason="revoked")
+    for sess, peer_id in revoked_mirrors:
+        peer_dev = await registry.get_device(peer_id)
+        if peer_dev and peer_dev.user_id == user_id:
+            try:
+                await peer_dev.websocket.send_json({
+                    "type": "screen_mirror_stop",
+                    "session_id": sess.session_id,
+                    "reason": "revoked",
+                    "view_only": True,
+                })
+            except Exception:
+                pass
     await registry.disconnect_device(device_id, code=1008, reason="Device revoked")
 
     audit_logger.log_event(
