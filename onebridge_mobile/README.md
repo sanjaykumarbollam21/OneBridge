@@ -6,13 +6,12 @@ The Android client for OneBridge. A Flutter app with Kotlin native integration, 
 
 ## Features
 
-- **Warm Design System** — Espresso/Caramel palette, WCAG 2.1 AA contrast, 55 design tokens
-- **Ember Orb** — 9-state animated voice indicator (idle → listening → thinking → speaking → …)
-- **7-Step Onboarding** — Hub connection, device pairing, permissions, OEM battery fix, try-it, done
-- **Voice Input** — Push-to-Talk + Tap-to-Talk ("Hey OneBridge" / legacy "Hey Beru" wake phrase stripping), Silero VAD, full-duplex streaming STT
+- **Warm & Dark Modes** — Warm Espresso/Caramel/Sand light theme plus pure black-and-white monochrome dark mode with static/rotating particle orb in `VoiceModeScreen`
+- **Dedicated Voice Mode & Continuity Dashboard** — Full-screen `VoiceModeScreen` triggered from center mic or wake phrase, keeping Home focused on quick actions & continuity
+- **QR Camera Pairing Scanner** — Dedicated `PairingScannerScreen` with 6-character code fallback
 - **TTS** — Native Android TextToSpeech with fallback to Hub Piper TTS
-- **Phone Skills** — `make_call` (ACTION_CALL with dial fallback), `send_whatsapp` (wa.me deep link + optional AccessibilityService auto-send)
-- **System Skills** — `set_timer` (AlarmClock), `toggle_dnd` (NotificationManager), `quick_settings` (brightness direct, WiFi/BT/data/airplane via Settings panel), `media_control` (AudioManager key dispatch), `add_calendar_event` (CalendarContract), `navigate_to` (Google Maps intent)
+- **Phone Skills** — `make_call` (`ACTION_CALL` with `ACTION_DIAL` emergency guard), `send_whatsapp` (`wa.me` pre-filled compose → `opened_ui` `"Message is ready, tap send."`), `send_sms`, `get_battery` (live battery/charging/Wi-Fi telemetry), dynamic `PackageManager` `open_app`, `open_website`
+- **System Skills** — `set_timer` (AlarmClock), `toggle_dnd` (NotificationManager), `quick_settings` (brightness direct with `WRITE_SETTINGS`, WiFi/BT/data/airplane via Settings panel `opened_ui`), `media_control` (AudioManager key dispatch), `add_calendar_event` (CalendarContract), `navigate_to` (Google Maps intent)
 - **Notification Mirroring** — Low-overhead listener with sensitive-app allowlist filtering
 - **File Transfer** — Scoped-storage file sender, AES-128 encrypted chunked upload
 - **Clipboard Sync** — Share sheet / quick tile clipboard trigger
@@ -26,37 +25,34 @@ The Android client for OneBridge. A Flutter app with Kotlin native integration, 
 ```
 onebridge_mobile/
 ├── lib/
-│   ├── main.dart                        # App entry point, theme, router
-│   ├── design/                          # BeruColors, BeruOrb, BeruFloatingNavBar, loaders
-│   ├── onboarding/                      # 7-step onboarding screens
-│   │   ├── welcome_screen.dart
-│   │   ├── hub_connection_screen.dart
-│   │   ├── pair_or_register_screen.dart
-│   │   ├── permission_wizard_screen.dart
-│   │   ├── battery_background_screen.dart
-│   │   ├── try_it_screen.dart
-│   │   └── done_screen.dart
-│   ├── voice/                           # Wake word, VAD, STT, TTS
-│   ├── skills/                          # Flutter-side skill bridge
-│   ├── files/                           # Scoped-storage search, transfer client
+│   ├── main.dart                        # App entry point, router, continuity dashboard
 │   ├── clipboard/                       # Clipboard sync action
+│   ├── files/                           # Scoped-storage index, transfer client, send files UI
 │   ├── handover/                        # Session handover client
-│   ├── settings/                        # Personalization screen
-│   └── wake/                            # Wake claim client
+│   ├── l10n/                            # Localization (English / Hindi)
+│   ├── screens/                         # onboarding_screen, pairing_scanner_screen, voice_mode_screen
+│   ├── services/                        # native_bridge.dart (MethodChannel/EventChannel bridge)
+│   ├── settings/                        # app_permissions_screen, personalization_screen
+│   ├── theme/                           # Light warm & monochrome dark theme tokens
+│   ├── voice/                           # audio_capture, tts_player, voice_client, wake_word_service
+│   ├── wake/                            # wake_claim_client.dart
+│   └── widgets/                         # acoustic_stage, orbs, floating nav bar, pair sheet, confirmation card
 ├── android/
 │   ├── app/src/main/
 │   │   ├── kotlin/com/onebridge/assistant/
 │   │   │   ├── MainActivity.kt               # Flutter activity, method channel setup
-│   │   │   ├── OneBridgeNativeBridge.kt      # Event channels: audio, notifications, calls
-│   │   │   ├── OneBridgeTelephonyActions.kt  # Native skill execution (call, WhatsApp, timer, …)
+│   │   │   ├── OneBridgeAudioEngine.kt       # AudioRecord / AudioTrack / TextToSpeech
+│   │   │   ├── OneBridgeCallTracker.kt       # PhoneStateListener call state tracker
+│   │   │   ├── OneBridgeForegroundService.kt # Sticky continuity service
 │   │   │   ├── OneBridgeNotificationListener.kt
+│   │   │   ├── OneBridgeTelephonyActions.kt  # Native actions (calls, SMS, WhatsApp, openApp, battery/Wi-Fi)
+│   │   │   ├── OneBridgeFileUtils.kt
 │   │   │   └── BootReceiver.kt               # Restart background service after reboot
 │   │   ├── AndroidManifest.xml
 │   │   └── res/
-│   └── app/build.gradle.kts
+│   └── app/src/test/kotlin/com/onebridge/assistant/OneBridgeNativeTest.kt
 ├── test/
-│   ├── onboarding_test.dart             # Widget tests for all 7 onboarding steps
-│   └── widget_test.dart
+│   └── widget_test.dart                 # 22 Flutter unit & widget tests
 └── pubspec.yaml
 ```
 
@@ -129,7 +125,6 @@ The app requests the following permissions, all skippable in the permission wiza
 | `ACCESS_NOTIFICATION_POLICY` | Do Not Disturb toggle |
 | `WRITE_SETTINGS` | Brightness control |
 | `READ/WRITE_CALENDAR` | Calendar event creation |
-| `BIND_ACCESSIBILITY_SERVICE` | Optional: WhatsApp auto-send (OFF by default) |
 
 ---
 
@@ -139,10 +134,9 @@ The following behaviours can only be verified on physical hardware:
 
 | Skill | Requirement |
 |---|---|
-| `make_call` ACTION_CALL | CALL_PHONE permission granted on real phone |
-| `send_whatsapp` | WhatsApp installed |
+| `make_call` ACTION_CALL | CALL_PHONE permission granted on real phone (emergency numbers always use dialer) |
+| `send_whatsapp` | WhatsApp installed (opens compose UI pre-filled) |
 | `toggle_dnd` | ACCESS_NOTIFICATION_POLICY granted (Settings screen) |
 | `quick_settings` brightness | WRITE_SETTINGS granted (Settings screen) |
-| WhatsApp auto-send | Real device + Accessibility Service enabled in Settings |
 | `navigate_to` | Google Maps installed |
 | `media_control` | Media actively playing on device |

@@ -7,15 +7,17 @@ The Windows desktop client for OneBridge. Runs in the system tray, listens for a
 ## Features
 
 - **System Tray** — persistent background process with context menu (Open, Settings, Check for Updates, Quit)
-- **Global Hotkey** — `Ctrl+Shift+Space` activates voice input from any window
-- **Onboarding UI** — guided pairing flow using 6-character codes with lockout and pending-approval handling
-- **Calls Overlay** — floating window for answering or rejecting phone calls mirrored from the Android app
-- **Notification Toasts** — sanitised cross-device notifications with Reply/Dismiss actions; lock-screen redaction
-- **Ember Orb** — animated voice-state indicator matching the mobile warm design system
-- **File Transfer** — receive and open files sent from the phone; background sweeper cleans stale chunks
+- **Global Hotkey & Manual Voice** — `Super+Alt+B` (with `Ctrl+Shift+Space` fallback), orb button, or overlay **Talk/Stop** toggle starts voice explicitly (no always-on wake word)
+- **Draggable Floating Overlay** — persisted screen-clamped position, subtle idle dimming, high-contrast active focus, compact Talk/Dismiss actions
+- **Desktop Telemetry Surface** — live phone battery percentage, charging state, and Wi-Fi indicator on Devices view & sidebar
+- **Onboarding UI** — guided pairing flow using QR code or 6-character codes with lockout and pending-approval handling
+- **Calls Overlay** — floating window for incoming, outgoing, and ongoing calls mirrored from Android
+- **Notification Toasts** — sanitized cross-device notifications with Reply/Dismiss actions; lock-screen redaction
+- **Ember Orb & 3D Stage** — animated voice-state indicator matching the warm Espresso/Caramel/Sand design system
+- **File Transfer** — receive and open files sent from the phone (`Open location`); background sweeper cleans stale chunks
 - **Clipboard Sync** — bi-directional clipboard with loop prevention and 10-minute TTL
 - **Session Handover** — receive active task context from the mobile app and continue seamlessly
-- **Desktop Skills** — `set_timer`, `toggle_dnd`, `media_control`, `pc_file_and_system`, `web_search`
+- **Desktop Skills** — `open_app`, `open_website`, `web_search`, `find_file`, `pc_file_and_system` (`open_file`, `open_folder`, `show_desktop`, `minimize_window`, `maximize_window`, `snap_left`, `snap_right`, `sleep_display`), `set_timer`, `set_reminder`, `toggle_dnd`, `quick_settings`, `media_control`
 - **Power Monitoring** — detects sleep/resume and auto-reconnects the WebSocket
 - **Single-Instance Lock** — prevents duplicate desktop instances
 
@@ -25,39 +27,40 @@ The Windows desktop client for OneBridge. Runs in the system tray, listens for a
 
 ```
 onebridge_desktop/
-├── main.js                    # Electron main process: tray, IPC, power, updater
-├── updater.js                 # Auto-updater logic
+├── main.js                    # Electron main process: tray, IPC, power, overlay, updater
+├── preload.js                 # Context-isolated IPC bridge
+├── env_config.js              # ONEBRIDGE_* / legacy BERU_* env resolution
+├── device_telemetry.js        # Phone battery/charging/Wi-Fi telemetry formatter
+├── overlay_bounds.js          # Screen-clamped draggable overlay bounds helper
+├── registration_client.js     # Pairing, QR session polling, LAN IP recovery
+├── updater.js                 # Auto-updater lifecycle
 ├── package.json
-├── renderer/
-│   ├── index.html             # Main window shell
-│   ├── onboarding.js          # Pairing / registration UI
-│   ├── calls_overlay.js       # Floating call management window
-│   ├── notifications.js       # Toast notification renderer
-│   └── orb_loaders.js         # Ember Orb state animations
-├── voice/
-│   ├── audio_capture.js       # Microphone capture and VAD
-│   ├── voice_client.js        # WebSocket voice session
-│   ├── tts_player.js          # TTS audio playback
-│   └── hotkey.js              # Global hotkey registration
-├── skills/
-│   └── desktop_skills_handler.js  # Handlers for desktop-side skills
+├── calls/
+│   └── call_overlay.js        # Incoming/outgoing/ongoing call state controller
+├── clipboard/
+│   └── clipboard_watcher.js   # Bi-directional clipboard watcher with loop guard
 ├── files/
-│   ├── file_index.js          # Local folder index for cross-device search
+│   ├── file_index.js          # Bounded local folder index + path safety checks
 │   └── transfer_client.js     # Chunked encrypted file transfer client
 ├── handover/
 │   └── handover_client.js     # Session handover receive/send
-├── wake/
-│   ├── wake_word.js           # Wake word detection
-│   └── wake_claim_client.js   # Arbitration claim sender
+├── notifications/
+│   └── notification_client.js # Mirrored notification state manager
+├── renderer/
+│   ├── index.html             # Main desktop UI shell
+│   ├── overlay.html           # Floating draggable voice & confirmation overlay
+│   └── desktop-app.css        # Warm Espresso/Caramel/Sand theme tokens & 3D stage
 ├── settings/
-│   └── personalization_view.js # Settings / personalization UI
+│   └── personalization_view.js # Settings / personalization UI controller
+├── skills/
+│   └── desktop_skills.js      # Windows API skills, file opener, web URL opener
+├── voice/
+│   ├── audio_capture.js       # 16 kHz mono PCM capture bridge
+│   ├── voice_client.js        # Manual /voice WebSocket session + anti-echo ducking
+│   ├── tts_player.js          # Web Speech / PCM playback controller
+│   └── hotkey.js              # Global hotkey registration + conflict fallback
 └── test/
-    ├── test_modules.js        # Core module unit tests
-    ├── test_notifications.js  # Notification renderer tests
-    ├── test_calls_overlay.js  # Calls overlay tests
-    ├── test_orb_loaders.js    # Orb animation tests
-    ├── test_desktop_onboarding.js # Onboarding flow tests
-    └── test_phase8_skills.js  # Phase 8 desktop skill tests
+    └── test_modules.js        # Desktop module unit tests
 ```
 
 ---
@@ -108,10 +111,13 @@ Environment variables (optional, for advanced use):
 
 | Skill | Trigger example | Confirmation |
 |---|---|---|
+| `open_app` | "Launch VS Code" / "Open Chrome" | None |
+| `open_website` | "Open github.com" / "Visit https://docs.python.org" | None |
+| `web_search` | "Search on youtube for lofi beats" | None |
+| `find_file` | "Find file resume.pdf" | None |
 | `set_timer` | "Set a timer for 10 minutes" | None |
-| `toggle_dnd` | "Turn on Do Not Disturb" | Soft |
+| `toggle_dnd` | "Turn on Do Not Disturb" | None (`opened_ui`) |
 | `media_control` | "Pause the music" | None |
-| `pc_file_and_system` | "Take a screenshot" / "Sleep the PC" | None / Hard |
-| `web_search_and_weather` | "Search for Python tutorials" | None |
+| `pc_file_and_system` | "Open resume.pdf" / "Show desktop" / "Snap window left" / "Take a screenshot" / "Sleep the PC" | None (`Hard` for power & executable files) |
 
-> **Note:** Desktop DND uses the Focus Assist registry key; elevated permissions may be required. The in-app DND indicator is always set as a fallback.
+> **Note:** Desktop DND opens Windows Focus Assist settings (`ms-settings:quiethours`) and reports `opened_ui`. Safe PC window controls use Win32 `user32.dll` / `Shell.Application` without unrestricted input automation.

@@ -60,9 +60,9 @@ When switching from home Wi-Fi to cellular data:
 
 ## 4. Limited / Offline Mode
 
-If cloud AI providers (Groq, Gemini) become unreachable or trip circuit breakers:
+If optional cloud providers (Gemini, Groq) become unreachable or trip circuit breakers:
 - The Hub degrades gracefully into **Limited Mode**.
-- Voice commands are routed through local rule matching and local `faster-whisper` / Piper TTS.
+- Voice commands use local `faster-whisper` STT (when installed), local rule matching, and Piper / on-device TTS.
 - OneBridge explicitly informs the user: *"Operating in offline mode. Basic controls remain available."*
 - Circuit breakers periodically send trial requests in `HALF_OPEN` state and automatically restore full cloud AI functionality once the providers recover.
 

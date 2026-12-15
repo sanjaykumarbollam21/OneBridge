@@ -31,10 +31,10 @@ OneBridge connects an **Android phone** (Android 8.0+ / `minSdk = 26`) and a **W
 
 | Category | Features |
 |---|---|
-| **Voice** | Wake phrase (`"Hey OneBridge"` + legacy `"Hey Beru"` alias), Silero VAD, Groq Whisper STT → local `faster-whisper` fallback, Piper neural / Android TTS |
-| **Intent** | Regex rules → RapidFuzz fuzzy → LLM tool calling (Groq / Gemini / Ollama) |
-| **Skills (Phase 8)** | make_call, send_whatsapp, set_timer, toggle_dnd, quick_settings, media_control, add_calendar_event, navigate_to, web_search, pc_file_and_system |
-| **Cross-device** | Route commands from PC to phone and back; wake word arbitration across all devices |
+| **Voice** | Manual Desktop activation (orb, Talk button, hotkey) + Mobile Push-to-Talk & wake phrase (`"Hey OneBridge"` + legacy `"Hey Beru"` alias), Silero / adaptive VAD, local `faster-whisper` (`large-v3-turbo`) STT → optional `GeminiSTTProvider` audio fallback, Piper / Android / Web Speech TTS |
+| **Intent** | Regex rules (EN + Hinglish + Tenglish) → RapidFuzz fuzzy → LLM tool calling (Groq / Gemini / Ollama fallback) |
+| **Skills** | `make_call`, `send_whatsapp`, `send_sms`, `get_battery`, `open_app`, `open_website`, `web_search`, `find_file`, `send_file`, `pc_file_and_system` (`open_file`, `open_folder`, safe window controls), `set_timer`, `set_alarm`, `toggle_dnd`, `quick_settings`, `media_control`, `add_calendar_event`, `navigate_to` |
+| **Cross-device** | Route commands between PC and phone, live phone battery/Wi-Fi telemetry (`device_telemetry`), and mobile wake-word arbitration |
 | **File Transfer** | Encrypted chunked transfer (AES-128-CBC + HMAC), resumable, 500 MB cap |
 | **Clipboard Sync** | Sub-millisecond fan-out, loop prevention, in-memory only (no disk logging) |
 | **Session Handover** | Migrate active tasks between phone and PC mid-conversation |
@@ -64,10 +64,12 @@ OneBridge/
 │   ├── lib/                # Dart source (onboarding, voice, skills bridge)
 │   └── android/            # Kotlin native bridge, permissions, manifest
 ├── onebridge_desktop/      # Electron Windows client
-│   ├── main.js             # Tray, IPC, power monitoring
-│   ├── skills/             # Desktop skill handlers (timer, DND, media, files)
-│   └── renderer/           # HTML/JS UI (onboarding, calls overlay, orb)
-├── tests/                  # pytest suite (146 test functions across 28 Python files)
+│   ├── main.js             # Tray, IPC, power monitoring, draggable overlay
+│   ├── device_telemetry.js # Live phone battery/charging/Wi-Fi formatter
+│   ├── overlay_bounds.js   # Screen-clamped floating overlay bounds
+│   ├── skills/             # Desktop skill handlers (window controls, files, web, media)
+│   └── renderer/           # HTML/JS UI (dashboard, 3D stage, floating overlay)
+├── tests/                  # pytest suite (169 test cases across 25 Python files)
 ├── migrations/             # Alembic DB migrations
 ├── deploy/                 # Dockerfile, docker-compose, Caddyfile
 ├── docs/                   # Architecture, setup, hardware verification checklist, specs
@@ -146,7 +148,7 @@ make verify
 Individual suite commands:
 
 ```bash
-# Hub (Python — 146 test functions)
+# Hub (Python — 169 test cases)
 python -m pytest tests/ -q
 
 # Desktop (Node)
@@ -175,7 +177,7 @@ See [`docs/SKILLS_REFERENCE.md`](docs/SKILLS_REFERENCE.md) for the full skill ca
 ```bash
 # Docker (Hub only)
 cd deploy
-cp .env.example .env     # fill in GROQ_API_KEY, GEMINI_API_KEY, etc.
+cp .env.example .env     # fill in encryption keys and optional GEMINI_API_KEY / GROQ_API_KEY
 docker compose up -d
 ```
 

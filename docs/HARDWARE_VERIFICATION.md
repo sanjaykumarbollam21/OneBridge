@@ -39,3 +39,16 @@ Record exact device hardware, OS builds, and drivers before executing Priority 2
 | 7b | Electron: `ms-settings:`, Overlay Focus & Web Audio | Trigger `quick_settings` (`wifi`, `data`, `brightness`) + `toggle_dnd`; show overlay over fullscreen window; speak via Web Audio mic. | Settings/Focus Assist URIs launch; overlay appears cleanly; 16 kHz PCM transcribes on Hub and plays TTS reply. | `[ ] PASS / [ ] FAIL` | `` |
 | 8 | Pairing: Real Camera QR over LAN + Caddy TLS | Start `deploy/docker-compose.yml` (`hub` + `caddy` `tls internal`), trust root cert on phone/PC, scan PC QR from Android `MobileScanner`. | QR scans via camera, pairs via `POST /pair/complete`, connects over `wss://<LAN-IP>/ws?ticket=...`. | `[ ] PASS / [ ] FAIL` | `` |
 | 9 | End-to-End Continuity Flow | On real Phone + PC: voice command -> 10 MB encrypted file transfer -> notification reply -> `continue_on_device` handover. | All 4 cross-device flows succeed cleanly on LAN with zero leaked PII in logs. | `[ ] PASS / [ ] FAIL` | `` |
+
+---
+
+## Voice & Phase B Agentic Verification (Manual Desktop + Cross-Device Skills)
+
+| # | Test Area | Sample Utterances / Actions | Expected Result | Status | Failure Notes |
+|---|---|---|---|---|---|
+| V1 | Manual Desktop voice start/stop | Click orb / **Talk** button / `Super+Alt+B` (or `Ctrl+Shift+Space`); verify Settings shows manual activation with no wake toggle. | Draggable overlay appears, mic captures only while active, stops cleanly on **Stop**/pause, uses `local_whisper` or `GeminiSTTProvider` (no Groq/AssemblyAI STT). | `[ ] PASS / [ ] FAIL` | `` |
+| V2 | Open app by name (Phone + PC) | PC: *"please open Google Chrome on my pc"* / *"launch VS Code on laptop"*; Phone: *"open Spotify app on my phone"* / *"kholo WhatsApp on phone"*. | Launches requested app; unknown apps return `unsupported`. | `[ ] PASS / [ ] FAIL` | `` |
+| V3 | WhatsApp / SMS confirmation | *"please send whatsapp to Alice Smith saying reached safely"* / *"text Mom saying on my way"* / *"Ravi Kumar ko whatsapp pe hello bhejo"*. | Always prompts hard confirmation before opening WhatsApp (`"Message is ready, tap send."`) or sending SMS (`"SMS sent."`). | `[ ] PASS / [ ] FAIL` | `` |
+| V4 | File search / open file / open folder | *"resume file khojo"*, *"open resume.pdf on my pc"*, *"show my documents folder"* (plus confirm `"..\\.."` fails safely). | Bounded search + safe approved-root opening only (`Downloads`, `Documents`, `Desktop`). | `[ ] PASS / [ ] FAIL` | `` |
+| V5 | Web search / open website | *"search on youtube for lofi beats on pc"*, *"open github.com on my pc"* (rejects `javascript:` / `file:`). | Browser opens `https://...` cleanly and speaks search/website result. | `[ ] PASS / [ ] FAIL` | `` |
+| V6 | PC window controls & live telemetry | *"show desktop"*, *"snap window left"*, *"minimize window"*, *"maximize window"*, *"snap window right"*, *"sleep display"*; check Devices card battery/Wi-Fi badge. | Safe Windows APIs perform each action cleanly; Desktop Devices displays live phone battery % / charging / Wi-Fi state. | `[ ] PASS / [ ] FAIL` | `` |

@@ -1,6 +1,6 @@
 # OneBridge Skills Reference
 
-This document catalogues all built-in OneBridge skills across Phases 2–8, including parameters, confirmation tiers, target platforms, and English + Hinglish example phrases.
+This document catalogues all built-in OneBridge skills across Phases 2–8 and Phase B updates, including parameters, confirmation tiers, target platforms, and English / Hinglish / Tenglish example phrases.
 
 ---
 
@@ -22,12 +22,13 @@ This document catalogues all built-in OneBridge skills across Phases 2–8, incl
 |---|---|---|---|---|---|
 | `lock_device` | `windows`, `android` | `pc` | `hard` | `force?: bool`, `message?: str` | `"lock my pc"` / `"pc lock karo"` |
 | `set_volume` | `windows`, `android` | `self` | `none` | `level: int (0-100)` | `"set volume to 65"` / `"volume 50 karo"` |
-| `open_app` | `windows`, `android` | `self` | `none` | `app_name: str` | `"open Spotify"` |
+| `open_app` | `windows`, `android` | `self` | `none` | `app_name: str` | `"open Spotify"` / `"launch VS Code on laptop"` / `"kholo WhatsApp"` |
 | `toggle_flashlight` | `android` | `phone` | `none` | `state: on\|off\|toggle` | `"turn on flashlight"` / `"torch jalao"` |
 | `toggle_dnd` | `android`, `windows` | `phone` | `none` | `state: on\|off\|toggle` | `"turn on do not disturb"` / `"dnd band karo"` |
 | `quick_settings` | `android`, `windows` | `phone` | `none` | `setting`, `state?`, `value?` | `"turn on wifi"` / `"set brightness to 75"` |
 | `media_control` | `windows`, `android` | `self` | `none` | `command: play\|pause\|toggle\|next\|previous\|stop\|mute\|unmute` | `"pause music"` / `"agla gaana"` |
-| `pc_file_and_system` | `windows` | `pc` | `none` (`hard` for `shutdown`/`restart`/`sleep`) | `operation`, `path?` | `"take a screenshot"` / `"open downloads folder"` |
+| `get_battery` | `android` | `phone` | `none` | *(none)* | `"phone battery"` / `"phone battery entha"` / `"phone ki battery kitni hai"` |
+| `pc_file_and_system` | `windows` | `pc` | `none` (`hard` for `shutdown`/`restart`/`sleep` or executable/archive `open_file`) | `operation` (`screenshot`, `shutdown`, `restart`, `sleep`, `open_folder`, `open_file`, `disk_usage`, `battery_status`, `list_processes`, `show_desktop`, `minimize_window`, `maximize_window`, `snap_left`, `snap_right`, `sleep_display`), `path?` | `"take a screenshot"` / `"open resume.pdf on my pc"` / `"show desktop"` / `"snap window left"` |
 
 ### Calls, SMS, Messaging & Notifications
 
@@ -36,8 +37,8 @@ This document catalogues all built-in OneBridge skills across Phases 2–8, incl
 | `make_call` | `android` | `phone` | `hard` | `recipient: str`, `number?: str` | `"call Mom"` / `"Mom ko call karo"` |
 | `answer_call` | `android` | `phone` | `soft` | `call_id?: str` | `"answer the call"` / `"call uthao"` |
 | `reject_call` | `android` | `phone` | `none` | `call_id?: str` | `"reject the call"` / `"call kaat do"` |
-| `send_sms` | `android` | `phone` | `hard` (new) / `soft` (repeat in session) | `recipient`, `text`, `number?`, `recipient_label?` | `"send sms to Mom saying I am home"` / `"Mom ko sms bhejo I am home"` |
-| `send_whatsapp` | `android` | `phone` | `hard` | `recipient: str`, `message: str` | `"send whatsapp to Alice saying on my way"` |
+| `send_sms` | `android` | `phone` | `hard` (new) / `soft` (repeat in session) | `recipient`, `text`, `number?`, `recipient_label?` | `"text Mom saying I am home"` / `"Mom ko sms bhejo I am home"` |
+| `send_whatsapp` | `android` | `phone` | `hard` | `recipient: str`, `message: str` | `"please send whatsapp to Alice Smith saying on my way"` / `"Ravi Kumar ko whatsapp pe hello bhejo"` |
 | `send_message` | `android` | `phone` | `hard` | `recipient`, `message`, `app?` | `"send a message to Bob saying Running late"` |
 | `read_notifications` | `windows`, `android` | `self` | `none` | `app_name?`, `limit?` | `"read my notifications"` / `"mere notifications padho"` |
 | `reply_to_notification` | `android` | `phone` | `soft` | `reply_text`, `notification_id?`, `app_name?` | `"reply to notification saying okay"` |
@@ -53,13 +54,14 @@ This document catalogues all built-in OneBridge skills across Phases 2–8, incl
 | `set_timer` | `windows`, `android` | `self` | `none` | `duration: str`, `label?: str` | `"set a timer for 5 minutes"` / `"10 minutes ka timer lagao"` |
 | `add_calendar_event` | `android`, `windows` | `phone` | `soft` | `title`, `start_time`, `end_time?`, `location?` | `"add calendar event Design Review at 4 pm"` |
 | `navigate_to` | `android` | `phone` | `none` | `destination`, `mode?` | `"navigate to Bangalore Airport"` / `"Airport ka rasta dikhao"` |
-| `web_search` | `windows`, `android` | `self` | `none` | `query: str`, `engine?` | `"search google for FastAPI websockets"` |
+| `web_search` | `windows`, `android` | `self` | `none` | `query: str`, `engine?` | `"search on youtube for lofi beats on pc"` / `"youtube search FastAPI"` |
+| `open_website` | `windows`, `android` | `self` | `none` | `url: str` (`http`/`https` only) | `"open github.com on my pc"` / `"visit website https://docs.python.org/3/"` |
 
 ### Files, Clipboard, Handover & Personalization
 
 | Skill | Platforms | Default Target | Confirmation | Parameters | Examples (EN / Hinglish) |
 |---|---|---|---|---|---|
-| `find_file` | `windows`, `android` | `self` | `none` | `query: str`, `device?: str` | `"find file resume.pdf"` |
+| `find_file` | `windows`, `android` | `self` | `none` | `query: str`, `device?: str` | `"find file resume.pdf"` / `"resume file khojo"` |
 | `send_file` | `windows`, `android` | `self` | `soft` (`hard` for executables/archives) | `query`, `from_device?`, `to_device?` | `"send report.pdf to my phone"` |
 | `copy_to_device` | `windows`, `android` | `self` | `none` | `text`, `target_device?` | `"copy this to my laptop"` |
 | `paste_from_device` | `windows`, `android` | `self` | `none` | `source_device?` | `"paste from phone"` |
