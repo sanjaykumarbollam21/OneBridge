@@ -731,12 +731,25 @@ void main() {
     );
     expect(find.textContaining('4.0'), findsNothing);
     expect(find.textContaining('absent'), findsNothing);
+    expect(find.byIcon(Icons.zoom_in), findsNothing);
+    expect(find.byIcon(Icons.zoom_out), findsNothing);
 
     final stageSize = tester.getSize(find.byKey(const ValueKey('pairing_camera_stage')));
     expect(stageSize.width, closeTo(stageSize.height, 0.5));
     expect(stageSize.width, lessThanOrEqualTo(316.0));
     final scanRect = PairingScannerScreen.computeScanWindowRect(stageSize);
-    expect(scanRect.width / stageSize.width, greaterThanOrEqualTo(0.78));
+    expect(scanRect.width / stageSize.width, greaterThanOrEqualTo(0.86));
+    expect(scanRect.center.dx, closeTo(stageSize.width / 2, 0.5));
+    expect(scanRect.center.dy, closeTo(stageSize.height / 2, 0.5));
+    expect(find.byKey(const ValueKey('pairing_scan_overlay')), findsOneWidget);
+    expect(
+      PairingScannerScreen.scanScrimOpacity(isDark: false),
+      greaterThanOrEqualTo(0.80),
+    );
+    expect(
+      PairingScannerScreen.scanScrimOpacity(isDark: true),
+      greaterThanOrEqualTo(0.84),
+    );
 
     // Invalid QR state + Scan again reset
     responder = (_) async => const PairingAttemptResult.invalidQr();

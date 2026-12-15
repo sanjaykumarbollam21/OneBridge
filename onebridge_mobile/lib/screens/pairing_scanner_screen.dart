@@ -63,15 +63,20 @@ class PairingScannerScreen extends StatefulWidget {
   final Duration successAutoPopDelay;
 
   /// Computes the active QR scan frame rectangle inside [stageSize], ensuring
-  /// visual brackets and [MobileScanner.scanWindow] share exact coordinates.
+  /// visual brackets and [MobileScanner.scanWindow] share exact coordinates
+  /// with minimal wasted preview area around the frame.
   static Rect computeScanWindowRect(Size stageSize) {
-    final windowSide = (stageSize.shortestSide * 0.80).clamp(176.0, 268.0);
+    final windowSide = (stageSize.shortestSide * 0.88).clamp(192.0, 286.0);
     return Rect.fromCenter(
       center: Offset(stageSize.width / 2, stageSize.height / 2),
       width: windowSide,
       height: windowSide,
     );
   }
+
+  /// Opacity for the dimmed matte scrim outside the active QR scan cutout.
+  static double scanScrimOpacity({required bool isDark}) =>
+      isDark ? 0.86 : 0.82;
 
   const PairingScannerScreen({
     super.key,
@@ -308,8 +313,8 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final viewportHeight = constraints.maxHeight;
-            final maxStageWidth = (constraints.maxWidth - 52).clamp(220.0, 316.0);
-            final maxStageHeight = (viewportHeight * 0.44).clamp(220.0, 316.0);
+            final maxStageWidth = (constraints.maxWidth - 48).clamp(220.0, 316.0);
+            final maxStageHeight = (viewportHeight * 0.46).clamp(220.0, 316.0);
             final stageSide = math.min(maxStageWidth, maxStageHeight);
 
             return SingleChildScrollView(
@@ -499,7 +504,11 @@ class _PairingScannerScreenState extends State<PairingScannerScreen> {
                               painter: _ScanFramePainter(
                                 scanRect: scanRect,
                                 bracketColor: frameColor,
-                                scrimColor: Colors.black.withValues(alpha: 0.62),
+                                scrimColor: Colors.black.withValues(
+                                  alpha: PairingScannerScreen.scanScrimOpacity(
+                                    isDark: palette.isDark,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -799,7 +808,7 @@ class _ScanFramePainter extends CustomPainter {
     canvas.drawPath(overlayPath, Paint()..color = scrimColor);
 
     final borderPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
+      ..color = Colors.white.withValues(alpha: 0.22)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     canvas.drawRRect(windowRRect, borderPaint);
@@ -807,11 +816,11 @@ class _ScanFramePainter extends CustomPainter {
     final bracketPaint = Paint()
       ..color = bracketColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.2
+      ..strokeWidth = 4.4
       ..strokeCap = StrokeCap.round;
 
     const cornerRadius = 18.0;
-    const arm = 30.0;
+    const arm = 32.0;
 
     // Top-left
     canvas.drawPath(
