@@ -1,4 +1,4 @@
-/// Voice client streaming audio frames and receiving responses from Beru Hub (/voice)
+/// Voice client streaming audio frames and receiving responses from OneBridge Hub (/voice)
 /// Uses short-lived single-use ticket authentication (POST /auth/ticket -> ?ticket=...).
 library;
 
@@ -19,6 +19,8 @@ class BeruVoiceClient {
   final String deviceToken;
   final AudioCapture audioCapture;
   final TTSPlayer ttsPlayer;
+  final int echoCooldownMs;
+  final int Function() _nowMs;
 
   TranscriptCallback? onTranscript;
   StateChangeCallback? onStateChange;
@@ -28,29 +30,67 @@ class BeruVoiceClient {
   StreamSubscription? _wsSubscription;
   WebSocketChannel? _channel;
   bool _inSession = false;
+  bool _isStarting = false;
+  bool _cancelRequested = false;
+  bool _endRequested = false;
+  int _duckUntilMs = 0;
 
   BeruVoiceClient({
     required this.hubBaseUrl,
     required this.deviceToken,
     required this.audioCapture,
     required this.ttsPlayer,
-  });
+    this.echoCooldownMs = 450,
+    int Function()? nowMsFn,
+  }) : _nowMs = nowMsFn ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   bool get inSession => _inSession;
+  bool get isStarting => _isStarting;
+  bool get isBusy => _inSession || _isStarting;
+
+  bool isMicDucked() {
+    if (ttsPlayer.isPlaying) return true;
+    return _nowMs() < _duckUntilMs;
+  }
+
+  void attachAudioStreamForTest() {
+    _audioSubscription?.cancel();
+    _audioSubscription = audioCapture.audioStream.listen((pcmChunk) {
+      if (_inSession && !isMicDucked()) {
+        _sendWsBytes(Uint8List.fromList(pcmChunk));
+      }
+    });
+  }
+
+  void setSessionActiveForTest(bool active) {
+    _inSession = active;
+  }
+
+  static String normalizeLanguageHint(String language) {
+    final clean = language.trim().toLowerCase();
+    return (clean == 'en' || clean == 'hi' || clean == 'te') ? clean : 'auto';
+  }
 
   static Map<String, dynamic> buildVoiceStartPayload({
     String mode = 'push_to_talk',
     String tts = 'client',
     String language = 'auto',
   }) {
-    final clean = language.trim().toLowerCase();
-    final normLang = (clean == 'en' || clean == 'hi' || clean == 'te') ? clean : 'auto';
     return {
       'type': 'voice_start',
       'mode': mode,
       'tts': tts,
-      'language': normLang,
+      'language': normalizeLanguageHint(language),
     };
+  }
+
+  void updateSpeechLanguage(String language) {
+    if (_inSession && _channel != null) {
+      _sendWsText(jsonEncode({
+        'type': 'set_language',
+        'language': normalizeLanguageHint(language),
+      }));
+    }
   }
 
   /// Acquires a single-use 30s ticket and opens /voice WebSocket session.
@@ -59,7 +99,15 @@ class BeruVoiceClient {
     String tts = 'client',
     String language = 'auto',
   }) async {
-    _inSession = true;
+    if (_inSession || _isStarting) return;
+    if (hubBaseUrl.trim().isEmpty || deviceToken.trim().isEmpty) {
+      onStateChange?.call('error: Connect and pair with Hub first.');
+      return;
+    }
+
+    _isStarting = true;
+    _cancelRequested = false;
+    _endRequested = false;
     onStateChange?.call('connecting');
 
     try {
@@ -73,29 +121,51 @@ class BeruVoiceClient {
           )
           .timeout(const Duration(seconds: 5));
 
+      if (_cancelRequested || _endRequested) {
+        await _cleanupAbortedStart();
+        return;
+      }
+
       if (ticketRes.statusCode != 200) {
+        _isStarting = false;
         _inSession = false;
         onStateChange?.call('error: Ticket denied (${ticketRes.statusCode})');
         return;
       }
 
       final ticket = (jsonDecode(ticketRes.body)['ticket'] ?? '').toString();
+      if (ticket.isEmpty) {
+        _isStarting = false;
+        _inSession = false;
+        onStateChange?.call('error: Empty voice authentication ticket.');
+        return;
+      }
+
       final wsBase = hubBaseUrl
           .replaceFirst(RegExp(r'^https://'), 'wss://')
           .replaceFirst(RegExp(r'^http://'), 'ws://');
       final uri = Uri.parse('$wsBase/voice?ticket=$ticket&protocol_version=2.0');
 
-      _channel = WebSocketChannel.connect(uri);
-      await _channel!.ready.timeout(const Duration(seconds: 5));
-      _wsSubscription = _channel!.stream.listen(
+      final sock = WebSocketChannel.connect(uri);
+      _channel = sock;
+      await sock.ready.timeout(const Duration(seconds: 5));
+
+      if (_cancelRequested || _endRequested) {
+        await _cleanupAbortedStart();
+        return;
+      }
+
+      _wsSubscription = sock.stream.listen(
         handleIncomingMessage,
         onError: (_) {
+          _isStarting = false;
           _inSession = false;
           audioCapture.stopRecording();
           _audioSubscription?.cancel();
-          onStateChange?.call('error: Voice stream disconnected');
+          onStateChange?.call('error: Voice stream disconnected.');
         },
         onDone: () {
+          _isStarting = false;
           if (_inSession) {
             _inSession = false;
             audioCapture.stopRecording();
@@ -107,33 +177,63 @@ class BeruVoiceClient {
 
       await _audioSubscription?.cancel();
       _audioSubscription = audioCapture.audioStream.listen((pcmChunk) {
-        if (_inSession) {
+        if (_inSession && !isMicDucked()) {
           _sendWsBytes(Uint8List.fromList(pcmChunk));
         }
       });
 
       final started = await audioCapture.startRecording();
+      if (_cancelRequested || _endRequested) {
+        await _cleanupAbortedStart();
+        return;
+      }
       if (!started) {
+        _isStarting = false;
         _inSession = false;
         await _audioSubscription?.cancel();
         await _wsSubscription?.cancel();
         await _channel?.sink.close();
+        _channel = null;
         onStateChange?.call('error: Microphone permission missing or unavailable');
         return;
       }
 
+      _isStarting = false;
+      _inSession = true;
       _sendWsText(jsonEncode(buildVoiceStartPayload(
         mode: mode,
         tts: tts,
         language: language,
       )));
     } catch (e) {
+      if (_cancelRequested || _endRequested) {
+        await _cleanupAbortedStart();
+        return;
+      }
+      _isStarting = false;
       _inSession = false;
       await audioCapture.stopRecording();
       await _audioSubscription?.cancel();
+      await _wsSubscription?.cancel();
       await _channel?.sink.close();
-      onStateChange?.call('error: $e');
+      _channel = null;
+      onStateChange?.call('error: Voice connection failed.');
     }
+  }
+
+  Future<void> _cleanupAbortedStart() async {
+    _isStarting = false;
+    _inSession = false;
+    _cancelRequested = false;
+    _endRequested = false;
+    await audioCapture.stopRecording();
+    await _audioSubscription?.cancel();
+    await _wsSubscription?.cancel();
+    try {
+      await _channel?.sink.close();
+    } catch (_) {}
+    _channel = null;
+    onStateChange?.call('idle');
   }
 
   void handleIncomingMessage(dynamic message) async {
@@ -167,23 +267,31 @@ class BeruVoiceClient {
 
         if (speak == true && tts == 'client' && text.isNotEmpty) {
           await ttsPlayer.speakWithNativeTTS(text);
+          if (echoCooldownMs > 0) {
+            _duckUntilMs = _nowMs() + echoCooldownMs;
+          }
         }
 
         if (expectReply) {
           onStateChange?.call('listening_reply');
         }
       } else if (type == 'done') {
+        _isStarting = false;
         _inSession = false;
         await audioCapture.stopRecording();
         await _audioSubscription?.cancel();
         onStateChange?.call('idle');
         await _channel?.sink.close();
+        _channel = null;
       } else if (type == 'error') {
+        _isStarting = false;
         _inSession = false;
         await audioCapture.stopRecording();
         await _audioSubscription?.cancel();
-        onStateChange?.call('error: ${data['message']}');
+        final errMsg = (data['message'] ?? '').toString().trim();
+        onStateChange?.call(errMsg.isNotEmpty ? 'error: $errMsg' : 'error: Voice error');
         await _channel?.sink.close();
+        _channel = null;
       }
     } else if (message is List<int>) {
       await ttsPlayer.playAudioChunk(Uint8List.fromList(message));
@@ -191,17 +299,32 @@ class BeruVoiceClient {
   }
 
   void endSession() {
-    _sendWsText(jsonEncode({'type': 'voice_end'}));
     audioCapture.stopRecording();
+    if (_isStarting) {
+      _endRequested = true;
+      onStateChange?.call('idle');
+      return;
+    }
+    if (_inSession) {
+      _sendWsText(jsonEncode({'type': 'voice_end'}));
+      onStateChange?.call('thinking');
+    }
   }
 
   void cancelSession() {
+    _cancelRequested = true;
+    _isStarting = false;
+    final wasActive = _inSession;
     _inSession = false;
-    _sendWsText(jsonEncode({'type': 'voice_cancel'}));
+    if (wasActive) {
+      _sendWsText(jsonEncode({'type': 'voice_cancel'}));
+    }
     audioCapture.stopRecording();
+    ttsPlayer.stop();
     _audioSubscription?.cancel();
     _wsSubscription?.cancel();
     _channel?.sink.close();
+    _channel = null;
     onStateChange?.call('idle');
   }
 

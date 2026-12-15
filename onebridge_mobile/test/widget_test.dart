@@ -1056,4 +1056,49 @@ void main() {
     final siteBad = await bridge.executeSkillAction('open_website', {'url': 'javascript:alert(1)'});
     expect(siteBad['status'], 'error');
   });
+
+  test('BeruVoiceClient hardens ducking, language normalization, and cancel state', () async {
+    int fakeNow = 1000;
+    final cap = AudioCapture();
+    final tts = TTSPlayer();
+    final events = <String>[];
+    final vc = BeruVoiceClient(
+      hubBaseUrl: '',
+      deviceToken: '',
+      audioCapture: cap,
+      ttsPlayer: tts,
+      echoCooldownMs: 450,
+      nowMsFn: () => fakeNow,
+    )..onStateChange = events.add;
+
+    // Missing credentials fails fast with clean error without hanging
+    await vc.startVoiceSession();
+    expect(vc.isBusy, isFalse);
+    expect(events.last, contains('error:'));
+
+    // Language normalization clamps unsupported hints to 'auto'
+    expect(BeruVoiceClient.normalizeLanguageHint('te'), 'te');
+    expect(BeruVoiceClient.normalizeLanguageHint('HI'), 'hi');
+    expect(BeruVoiceClient.normalizeLanguageHint('fr'), 'auto');
+
+    // TTS reply triggers cooldown ducking and expires cleanly
+    vc.setSessionActiveForTest(true);
+    vc.handleIncomingMessage(jsonEncode({
+      'type': 'reply',
+      'text': 'Done.',
+      'speak': true,
+      'tts': 'client',
+      'expect_reply': true,
+      'action': 'none',
+    }));
+    await Future<void>.delayed(Duration.zero);
+    expect(vc.isMicDucked(), isTrue);
+    fakeNow += 500;
+    expect(vc.isMicDucked(), isFalse);
+
+    vc.cancelSession();
+    expect(vc.isBusy, isFalse);
+    expect(events.last, 'idle');
+    cap.dispose();
+  });
 }

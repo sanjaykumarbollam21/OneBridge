@@ -331,3 +331,47 @@ def test_voice_ws_manual_push_to_talk_tiny_audio_returns_no_speech(client):
         err_msg = ws_voice.receive_json()
         assert err_msg["type"] == "error"
         assert err_msg["code"] == "no_speech"
+
+
+def test_voice_ws_pure_silence_skips_stt_and_stt_error_is_sanitized(client):
+    from hub.voice.stt.base import STTProvider
+
+    phone, _ = register_user_phone_and_pc(client)
+    calls_before = stt_orchestrator.mock_provider.call_count
+    tkt_phone = get_ticket(client, phone["token"])
+
+    # 1. Pure zero digital silence (>=1600 bytes) must return no_speech without hitting STT
+    with client.websocket_connect(f"/voice?ticket={tkt_phone}") as ws_voice:
+        ws_voice.send_json({"type": "voice_start", "mode": "push_to_talk", "tts": "client"})
+        assert ws_voice.receive_json()["type"] == "listening"
+        ws_voice.send_bytes(b"\x00\x00" * 1600)
+        ws_voice.send_json({"type": "voice_end"})
+        assert ws_voice.receive_json()["type"] == "thinking"
+        err_msg = ws_voice.receive_json()
+        assert err_msg["type"] == "error"
+        assert err_msg["code"] == "no_speech"
+    assert stt_orchestrator.mock_provider.call_count == calls_before
+
+    # 2. STT unavailability yields friendly user-facing error without raw tracebacks
+    class UnavailableSTT(STTProvider):
+        name = "unavailable_test"
+
+        async def transcribe(self, pcm_bytes, sample_rate=16000, language="auto"):
+            raise RuntimeError("faster-whisper is not installed for local STT")
+
+    stt_orchestrator.mock_provider = UnavailableSTT()
+    tkt_phone2 = get_ticket(client, phone["token"])
+    with client.websocket_connect(f"/voice?ticket={tkt_phone2}") as ws_voice2:
+        ws_voice2.send_json({"type": "voice_start", "mode": "push_to_talk", "tts": "client"})
+        assert ws_voice2.receive_json()["type"] == "listening"
+        ws_voice2.send_json({"type": "set_language", "language": "te"})
+        lang_ack = ws_voice2.receive_json()
+        assert lang_ack == {"type": "language_updated", "language": "te"}
+
+        ws_voice2.send_bytes(generate_pcm_sine(duration_sec=0.2))
+        ws_voice2.send_json({"type": "voice_end"})
+        assert ws_voice2.receive_json()["type"] == "thinking"
+        stt_err = ws_voice2.receive_json()
+        assert stt_err["type"] == "error"
+        assert stt_err["code"] == "stt_failed"
+        assert "ONEBRIDGE_GEMINI_API_KEY" in stt_err["message"]

@@ -640,5 +640,35 @@ console.log("PASS: PersonalizationViewController verified");
   assert.strictEqual(badFileScheme.status, "error");
   console.log("PASS: Slice 4 open_website sanitization & execution verified");
 
+  // Voice hardening: HotkeyManager state sync with voiceClient.isBusy & live setLanguage
+  let syncStarts = 0;
+  let syncEnds = 0;
+  const syncVc = {
+    isBusy: false,
+    startSession() { syncStarts++; this.isBusy = true; },
+    endSession() { syncEnds++; this.isBusy = false; }
+  };
+  const syncHk = new HotkeyManager(syncVc, "Super+Alt+B", "CommandOrControl+Shift+Space", fakeShortcutPrimaryOk);
+  syncHk.toggleVoice(); // starts
+  assert.strictEqual(syncStarts, 1);
+  // Session stops externally via VAD / done without hotkey press:
+  syncVc.isBusy = false;
+  syncHk.toggleVoice(); // must start cleanly (no double-tap inversion)
+  assert.strictEqual(syncStarts, 2);
+  syncHk.toggleVoice(); // stops
+  assert.strictEqual(syncEnds, 1);
+
+  const langEvents = [];
+  const langSock = new EventEmitter();
+  langSock.readyState = 1;
+  langSock.send = (m) => langEvents.push(JSON.parse(String(m)));
+  const langVc = new DesktopVoiceClient("http://192.168.88.10:8000", "tok", audioCapture, ttsPlayer, "en");
+  langVc.ws = langSock;
+  langVc.inSession = true;
+  langVc.setLanguage("hi");
+  assert.strictEqual(langEvents.length, 1);
+  assert.deepStrictEqual(langEvents[0], { type: "set_language", language: "hi" });
+  console.log("PASS: Desktop voice hardening (HotkeyManager isBusy sync & live setLanguage) verified");
+
   console.log("\nALL DESKTOP UNIT TESTS PASSED!");
 })();

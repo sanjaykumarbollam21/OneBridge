@@ -153,6 +153,25 @@ def format_execution_reply(skill_name: str, target_device: str, exec_res: dict, 
     return "Done."
 
 
+def format_stt_error_message(exc: Exception) -> str:
+    """Return a clean, user-facing STT failure message without leaking internals."""
+    detail = str(exc or "").lower()
+    if "not installed" in detail or "not configured" in detail:
+        return (
+            "Speech recognition is unavailable. Install faster-whisper locally "
+            "or set ONEBRIDGE_GEMINI_API_KEY."
+        )
+    if isinstance(exc, TimeoutError) or "timed out" in detail or "timeout" in detail:
+        return "Speech recognition timed out. Please try again."
+    if isinstance(exc, PermissionError) or "auth error" in detail or "401" in detail or "403" in detail:
+        return "Speech recognition authentication failed. Check ONEBRIDGE_GEMINI_API_KEY."
+    if "rate limit" in detail or "429" in detail:
+        return "Speech recognition is busy. Please try again in a moment."
+    if isinstance(exc, ConnectionError) or "network" in detail:
+        return "Could not reach speech recognition service. Check your connection."
+    return "Speech recognition failed. Please try again."
+
+
 @router.websocket("/voice")
 async def voice_websocket_endpoint(
     websocket: WebSocket,
@@ -233,17 +252,19 @@ async def voice_websocket_endpoint(
 
     async def handle_complete_utterance():
         session.state = "thinking"
+        had_speech = session.vad.has_speech
         audio_bytes = session.get_audio_bytes()
+        avg_energy = session.vad._calculate_energy(audio_bytes) if len(audio_bytes) >= 1600 else 0.0
         # Reset VAD immediately so trailing frames cannot re-trigger STT on old audio
         session.vad.reset()
         await websocket.send_json({"type": "thinking"})
 
-        if len(audio_bytes) < 1600:
+        if len(audio_bytes) < 1600 or (not had_speech and avg_energy < 0.005):
             session.state = "idle"
             await websocket.send_json({
                 "type": "error",
                 "code": "no_speech",
-                "message": "No audio received"
+                "message": "No audio detected. Check your microphone.",
             })
             return
 
@@ -254,12 +275,12 @@ async def voice_websocket_endpoint(
                 language=session.language,
             )
         except Exception as e:
-            logger.error(f"STT failed: {e}")
+            logger.error("STT failed (%s)", type(e).__name__)
             session.state = "idle"
             await websocket.send_json({
                 "type": "error",
                 "code": "stt_failed",
-                "message": str(e)
+                "message": format_stt_error_message(e),
             })
             return
 

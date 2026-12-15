@@ -44,6 +44,10 @@ class DesktopVoiceClient {
     return this._now() < this._duckUntilMs;
   }
 
+  get isBusy() {
+    return this.inSession || this._isStarting;
+  }
+
   _normalizeLanguage(lang) {
     const clean = String(lang || "auto").trim().toLowerCase();
     return ["auto", "en", "hi", "te"].includes(clean) ? clean : "auto";
@@ -51,6 +55,11 @@ class DesktopVoiceClient {
 
   setLanguage(language) {
     this.language = this._normalizeLanguage(language);
+    if (this.inSession && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify({ type: "set_language", language: this.language }));
+      } catch (_) {}
+    }
   }
 
   setCredentials(hubUrl, token) {
@@ -83,20 +92,29 @@ class DesktopVoiceClient {
     this._isStarting = true;
     this._cancelRequested = false;
     this._endRequested = false;
+    this._ticketAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
     this._pendingPreRoll = preRollAudio && preRollAudio.length ? preRollAudio : null;
     if (this.onEvent) {
       this.onEvent({ type: "connecting" });
     }
 
     let ticket = null;
+    let ticketTimer = null;
     try {
       const httpUrl = this.hubUrl.replace(/^ws/, "http");
+      if (this._ticketAbort) {
+        ticketTimer = setTimeout(() => {
+          try { this._ticketAbort.abort(); } catch (_) {}
+        }, 5000);
+        if (ticketTimer.unref) ticketTimer.unref();
+      }
       const res = await fetch(`${httpUrl}/auth/ticket`, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${this.token}`,
           "Content-Type": "application/json"
-        }
+        },
+        ...(this._ticketAbort ? { signal: this._ticketAbort.signal } : {})
       });
       if (res.ok) {
         const data = await res.json();
@@ -107,9 +125,20 @@ class DesktopVoiceClient {
         return;
       }
     } catch (e) {
+      if (this._cancelRequested || this._endRequested) {
+        this._isStarting = false;
+        this._cancelRequested = false;
+        this._endRequested = false;
+        if (this.audioCapture) this.audioCapture.stop();
+        if (this.onEvent) this.onEvent({ type: "done" });
+        return;
+      }
       console.error("[VoiceClient] Failed to acquire ticket:", e && e.name ? e.name : "error");
       this._emitVoiceError("ticket_failed", "Could not reach Hub for voice authentication.");
       return;
+    } finally {
+      if (ticketTimer) clearTimeout(ticketTimer);
+      this._ticketAbort = null;
     }
 
     if (this._cancelRequested || this._endRequested) {
@@ -246,6 +275,9 @@ class DesktopVoiceClient {
     this.audioCapture.stop();
     if (this._isStarting) {
       this._endRequested = true;
+      if (this._ticketAbort) {
+        try { this._ticketAbort.abort(); } catch (_) {}
+      }
       return;
     }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -258,6 +290,9 @@ class DesktopVoiceClient {
 
   cancelSession() {
     this._cancelRequested = true;
+    if (this._ticketAbort) {
+      try { this._ticketAbort.abort(); } catch (_) {}
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type: "voice_cancel" }));
     }
@@ -265,6 +300,7 @@ class DesktopVoiceClient {
     this.inSession = false;
     this.audioCapture.stop();
     this._closeSocket();
+    if (this.onEvent) this.onEvent({ type: "done" });
   }
 }
 

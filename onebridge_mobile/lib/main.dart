@@ -215,6 +215,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
   final ValueNotifier<VoiceModeViewState> _voiceModeNotifier =
       ValueNotifier<VoiceModeViewState>(const VoiceModeViewState());
   bool _voiceModeOpen = false;
+  bool _voiceTogglePending = false;
   bool _disposing = false;
   final List<Map<String, String>> _recentActivity = [];
   final AudioCapture _audioCapture = AudioCapture();
@@ -1230,8 +1231,9 @@ class _BeruHomePageState extends State<BeruHomePage> {
 
   void _handleVoiceModeClosed() {
     _voiceModeOpen = false;
+    _voiceTogglePending = false;
     if (_disposing) return;
-    if (_voiceClient != null && _voiceClient!.inSession) {
+    if (_voiceClient != null && _voiceClient!.isBusy) {
       _wakeWordService.endPushToTalk();
       _voiceClient!.onStateChange = null;
       _voiceClient!.cancelSession();
@@ -1284,7 +1286,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
           )
           .whenComplete(_handleVoiceModeClosed);
     }
-    if (startListening && (_voiceClient == null || !_voiceClient!.inSession)) {
+    if (startListening && (_voiceClient == null || !_voiceClient!.isBusy)) {
       await _toggleVoiceOrb();
     }
   }
@@ -1295,82 +1297,94 @@ class _BeruHomePageState extends State<BeruHomePage> {
       return;
     }
 
-    if (_voiceClient != null && _voiceClient!.inSession) {
+    if (_voiceClient != null && _voiceClient!.isBusy) {
+      _voiceTogglePending = false;
       _wakeWordService.endPushToTalk();
       _voiceClient!.endSession();
-      setState(() => _orbState = BeruOrbState.transcribing);
+      if (_voiceClient!.inSession) {
+        setState(() => _orbState = BeruOrbState.transcribing);
+      } else {
+        setState(() => _orbState = BeruOrbState.idle);
+      }
       _syncVoiceMode();
       return;
     }
 
-    final micOk = await _nativeBridge.requestMicrophonePermission();
-    if (!micOk) {
-      if (mounted) {
-        setState(() {
-          _orbState = BeruOrbState.error;
-          _assistantReply =
-              'Microphone permission is required for voice commands.';
-        });
-        _syncVoiceMode();
-        _showSnack('Grant Microphone permission to record voice.');
-      }
-      return;
-    }
-
-    _wakeWordService.beginPushToTalk(source: 'orb');
-    _voiceClient = BeruVoiceClient(
-      hubBaseUrl: _hubUrl,
-      deviceToken: _deviceToken,
-      audioCapture: _audioCapture,
-      ttsPlayer: _ttsPlayer,
-    )
-      ..onStateChange = (st) {
-        if (!mounted) return;
-        setState(() {
-          if (st == 'listening' || st == 'listening_reply') {
-            _orbState = BeruOrbState.listening;
-          } else if (st == 'thinking') {
-            _orbState = BeruOrbState.thinking;
-          } else if (st == 'speaking') {
-            _orbState = BeruOrbState.speaking;
-          } else if (st.startsWith('error')) {
+    if (_voiceTogglePending) return;
+    _voiceTogglePending = true;
+    try {
+      final micOk = await _nativeBridge.requestMicrophonePermission();
+      if (!micOk) {
+        if (mounted) {
+          setState(() {
             _orbState = BeruOrbState.error;
-            final detail =
-                st.startsWith('error:') ? st.substring(6).trim() : '';
-            _assistantReply = detail.isNotEmpty
-                ? detail
-                : 'Didn\'t catch that.';
-          } else {
-            _orbState = BeruOrbState.idle;
-          }
-        });
-        _syncVoiceMode();
+            _assistantReply =
+                'Microphone permission is required for voice commands.';
+          });
+          _syncVoiceMode();
+          _showSnack('Grant Microphone permission to record voice.');
+        }
+        return;
       }
-      ..onTranscript = (text, isFinal) {
-        if (!mounted) return;
-        setState(() {
-          _liveTranscript = text;
-          if (isFinal) _addActivity('You said', text);
-        });
-        _syncVoiceMode();
-      }
-      ..onReply = (text, _, __) {
-        if (!mounted) return;
-        setState(() => _assistantReply = text);
-        _syncVoiceMode();
-        _addActivity('OneBridge', text);
-      };
+      if (!_voiceModeOpen) return;
 
-    setState(() {
-      _orbState = BeruOrbState.listening;
-      _liveTranscript = '';
-    });
-    _syncVoiceMode();
-    await _voiceClient!.startVoiceSession(
-      mode: 'push_to_talk',
-      tts: 'client',
-      language: _speechLanguage,
-    );
+      _wakeWordService.beginPushToTalk(source: 'orb');
+      _voiceClient = BeruVoiceClient(
+        hubBaseUrl: _hubUrl,
+        deviceToken: _deviceToken,
+        audioCapture: _audioCapture,
+        ttsPlayer: _ttsPlayer,
+      )
+        ..onStateChange = (st) {
+          if (!mounted) return;
+          setState(() {
+            if (st == 'listening' || st == 'listening_reply') {
+              _orbState = BeruOrbState.listening;
+            } else if (st == 'thinking') {
+              _orbState = BeruOrbState.thinking;
+            } else if (st == 'speaking') {
+              _orbState = BeruOrbState.speaking;
+            } else if (st.startsWith('error')) {
+              _orbState = BeruOrbState.error;
+              final detail =
+                  st.startsWith('error:') ? st.substring(6).trim() : '';
+              _assistantReply = detail.isNotEmpty
+                  ? detail
+                  : 'Didn\'t catch that.';
+            } else {
+              _orbState = BeruOrbState.idle;
+            }
+          });
+          _syncVoiceMode();
+        }
+        ..onTranscript = (text, isFinal) {
+          if (!mounted) return;
+          setState(() {
+            _liveTranscript = text;
+            if (isFinal) _addActivity('You said', text);
+          });
+          _syncVoiceMode();
+        }
+        ..onReply = (text, _, __) {
+          if (!mounted) return;
+          setState(() => _assistantReply = text);
+          _syncVoiceMode();
+          _addActivity('OneBridge', text);
+        };
+
+      setState(() {
+        _orbState = BeruOrbState.listening;
+        _liveTranscript = '';
+      });
+      _syncVoiceMode();
+      await _voiceClient!.startVoiceSession(
+        mode: 'push_to_talk',
+        tts: 'client',
+        language: _speechLanguage,
+      );
+    } finally {
+      _voiceTogglePending = false;
+    }
   }
 
   String _normalizeSpeechLanguage(String? raw) {
@@ -1395,6 +1409,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
   Future<void> _setSpeechLanguage(String code) async {
     final clean = _normalizeSpeechLanguage(code);
     await _storage.write(key: 'speech_language', value: clean);
+    _voiceClient?.updateSpeechLanguage(clean);
     if (!mounted) return;
     setState(() => _speechLanguage = clean);
     if (_hubUrl.isNotEmpty && _deviceToken.isNotEmpty) {

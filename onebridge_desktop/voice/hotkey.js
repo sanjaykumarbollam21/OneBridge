@@ -84,7 +84,11 @@ class HotkeyManager {
 
   toggleVoice() {
     if (!this.voiceClient) return;
-    if (!this.isListening) {
+    const currentlyActive =
+      typeof this.voiceClient.isBusy === "boolean"
+        ? this.voiceClient.isBusy
+        : this.isListening;
+    if (!currentlyActive) {
       this.isListening = true;
       this.voiceClient.startSession("push_to_talk");
     } else {

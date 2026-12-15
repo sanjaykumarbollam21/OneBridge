@@ -190,3 +190,30 @@ def test_local_whisper_resolve_compute_type_fallbacks():
     assert resolve_compute_type("cpu", "int8", ctranslate2_module=FakeCT2({"int8", "float32"})) == "int8"
     assert resolve_compute_type("cuda", "float16", ctranslate2_module=FakeCT2({"int8", "float32"})) == "int8"
     assert resolve_compute_type("cpu", "int8", ctranslate2_module=FakeCT2({"float32"})) == "float32"
+
+
+@pytest.mark.asyncio
+async def test_gemini_stt_error_paths_and_empty_audio():
+    empty_prov = GeminiSTTProvider(api_key="gem-key")
+    assert await empty_prov.transcribe(b"") == ""
+
+    def err_handler(status_code: int):
+        return lambda _req: httpx.Response(status_code, json={"error": {"message": "fail"}})
+
+    with pytest.raises(PermissionError, match="auth error 401"):
+        await GeminiSTTProvider(api_key="bad", transport=httpx.MockTransport(err_handler(401))).transcribe(b"\x01\x00" * 1600)
+
+    with pytest.raises(RuntimeError, match="rate limit 429"):
+        await GeminiSTTProvider(api_key="k", transport=httpx.MockTransport(err_handler(429))).transcribe(b"\x01\x00" * 1600)
+
+    def timeout_handler(_req):
+        raise httpx.ReadTimeout("slow")
+
+    with pytest.raises(TimeoutError, match="timed out"):
+        await GeminiSTTProvider(api_key="k", transport=httpx.MockTransport(timeout_handler)).transcribe(b"\x01\x00" * 1600)
+
+    def net_handler(_req):
+        raise httpx.ConnectError("offline")
+
+    with pytest.raises(ConnectionError, match="network error"):
+        await GeminiSTTProvider(api_key="k", transport=httpx.MockTransport(net_handler)).transcribe(b"\x01\x00" * 1600)

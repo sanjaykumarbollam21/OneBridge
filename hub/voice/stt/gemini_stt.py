@@ -44,6 +44,8 @@ class GeminiSTTProvider(STTProvider):
     ) -> str:
         if not self.api_key:
             raise ValueError("Gemini API key is not configured for STT")
+        if not pcm_bytes:
+            return ""
 
         norm_lang = normalize_language_hint(language)
         wav_bytes = pcm_to_wav_bytes(pcm_bytes, sample_rate=sample_rate)
@@ -79,14 +81,25 @@ class GeminiSTTProvider(STTProvider):
         if self._transport is not None:
             client_kwargs["transport"] = self._transport
 
-        async with httpx.AsyncClient(**client_kwargs) as client:
-            resp = await client.post(url, json=body)
-            if resp.status_code != 200:
-                raise RuntimeError(f"Gemini STT error {resp.status_code}")
-            payload = resp.json()
-            candidates = payload.get("candidates") or []
-            if not candidates:
-                return ""
-            parts = (candidates[0].get("content") or {}).get("parts") or []
-            joined = " ".join(str(p.get("text") or "").strip() for p in parts if p.get("text"))
-            return joined.strip()
+        try:
+            async with httpx.AsyncClient(**client_kwargs) as client:
+                resp = await client.post(url, json=body)
+        except httpx.TimeoutException as exc:
+            raise TimeoutError("Gemini STT request timed out") from exc
+        except httpx.RequestError as exc:
+            raise ConnectionError("Gemini STT network error") from exc
+
+        if resp.status_code in (401, 403):
+            raise PermissionError(f"Gemini STT auth error {resp.status_code}")
+        if resp.status_code == 429:
+            raise RuntimeError("Gemini STT rate limit 429")
+        if resp.status_code != 200:
+            raise RuntimeError(f"Gemini STT error {resp.status_code}")
+
+        payload = resp.json()
+        candidates = payload.get("candidates") or []
+        if not candidates:
+            return ""
+        parts = (candidates[0].get("content") or {}).get("parts") or []
+        joined = " ".join(str(p.get("text") or "").strip() for p in parts if p.get("text"))
+        return joined.strip()
