@@ -375,3 +375,15 @@ def test_voice_ws_pure_silence_skips_stt_and_stt_error_is_sanitized(client):
         assert stt_err["type"] == "error"
         assert stt_err["code"] == "stt_failed"
         assert "ONEBRIDGE_GEMINI_API_KEY" in stt_err["message"]
+
+
+def test_format_stt_error_message_sanitizes_all_failure_modes():
+    from hub.voice.ws_voice import format_stt_error_message
+
+    assert "ONEBRIDGE_GEMINI_STT_MODEL" in format_stt_error_message(LookupError("Gemini STT model unavailable (404) raw=secret"))
+    assert "temporarily unavailable" in format_stt_error_message(ConnectionError("STT circuit breaker open"))
+    assert "timed out" in format_stt_error_message(TimeoutError("Gemini STT request timed out"))
+    assert "authentication failed" in format_stt_error_message(PermissionError("Gemini STT auth error 403"))
+    assert "busy" in format_stt_error_message(RuntimeError("Gemini STT rate limit 429"))
+    assert "Check your connection" in format_stt_error_message(ConnectionError("Gemini STT network error"))
+    assert "unavailable" in format_stt_error_message(RuntimeError("faster-whisper is not installed for local STT"))

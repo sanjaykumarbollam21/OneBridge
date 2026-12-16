@@ -1605,6 +1605,7 @@ class _BeruHomePageState extends State<BeruHomePage> {
     _voiceTogglePending = true;
     try {
       final micOk = await _nativeBridge.requestMicrophonePermission();
+      unawaited(_refreshPermissions());
       if (!micOk) {
         if (mounted) {
           setState(() {

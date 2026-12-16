@@ -161,6 +161,10 @@ def format_stt_error_message(exc: Exception) -> str:
             "Speech recognition is unavailable. Install faster-whisper locally "
             "or set ONEBRIDGE_GEMINI_API_KEY."
         )
+    if isinstance(exc, LookupError) or "404" in detail or "model unavailable" in detail:
+        return "Speech recognition model unavailable. Check ONEBRIDGE_GEMINI_STT_MODEL."
+    if "circuit breaker" in detail or "temporarily unavailable" in detail:
+        return "Speech recognition is temporarily unavailable. Please try again shortly."
     if isinstance(exc, TimeoutError) or "timed out" in detail or "timeout" in detail:
         return "Speech recognition timed out. Please try again."
     if isinstance(exc, PermissionError) or "auth error" in detail or "401" in detail or "403" in detail:

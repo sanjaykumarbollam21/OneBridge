@@ -48,7 +48,8 @@ class STTOrchestrator:
     ) -> str:
         providers = custom_providers or self.get_providers()
         norm_lang = normalize_language_hint(language or settings.STT_LANGUAGE)
-        last_error = None
+        last_error: Exception | None = None
+        missing_local_error: Exception | None = None
 
         import time
 
@@ -56,6 +57,11 @@ class STTOrchestrator:
         from hub.reliability.health import metrics_collector
 
         for p in providers:
+            if isinstance(p, LocalWhisperSTTProvider) and not p.is_available():
+                missing_local_error = RuntimeError("faster-whisper is not installed for local STT")
+                logger.info("Local Whisper STT skipped: faster-whisper not installed; trying configured fallback.")
+                continue
+
             breaker = circuit_registry.get_breaker(p.name)
             if not breaker.can_execute():
                 logger.info(f"Skipping STT provider {p.name}: circuit breaker is OPEN")
@@ -103,10 +109,14 @@ class STTOrchestrator:
             except Exception as e:
                 breaker.record_failure()
                 metrics_collector.record_provider_failure(p.name)
-                logger.warning(f"STT provider {p.name} failed: {e}. Trying fallback...")
+                logger.warning("STT provider %s failed (%s). Trying fallback...", p.name, type(e).__name__)
                 last_error = e
 
-        raise RuntimeError(f"All STT providers failed. Last error: {last_error}")
+        if last_error is not None:
+            raise last_error
+        if missing_local_error is not None:
+            raise missing_local_error
+        raise ConnectionError("STT circuit breaker open; service temporarily unavailable")
 
 
 stt_orchestrator = STTOrchestrator()

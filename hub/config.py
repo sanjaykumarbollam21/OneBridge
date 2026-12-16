@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     # STT & TTS Providers
     DEFAULT_STT_PROVIDER: str = Field(default="local_whisper", validation_alias=_env_alias("DEFAULT_STT_PROVIDER"))
     STT_LANGUAGE: str = Field(default="auto", validation_alias=_env_alias("STT_LANGUAGE"))
-    GEMINI_STT_MODEL: str = Field(default="gemini-2.5-flash", validation_alias=_env_alias("GEMINI_STT_MODEL"))
+    GEMINI_STT_MODEL: str = Field(default="gemini-3.5-flash-lite", validation_alias=_env_alias("GEMINI_STT_MODEL"))
     LOCAL_WHISPER_MODEL: str = Field(default="large-v3-turbo", validation_alias=_env_alias("LOCAL_WHISPER_MODEL"))
     LOCAL_WHISPER_DEVICE: str = Field(default="cpu", validation_alias=_env_alias("LOCAL_WHISPER_DEVICE"))
     LOCAL_WHISPER_COMPUTE_TYPE: str = Field(default="int8", validation_alias=_env_alias("LOCAL_WHISPER_COMPUTE_TYPE"))

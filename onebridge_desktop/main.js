@@ -1088,11 +1088,14 @@ ipcMain.handle("onebridge:hide-overlay", () => {
 
 ipcMain.on("onebridge:audio-error", (_event, errDetail) => {
   if (hotkeyManager) hotkeyManager.reset();
-  if (voiceClient && voiceClient.inSession) {
+  if (voiceClient && voiceClient.isBusy) {
     voiceClient.cancelSession();
   }
   appState.orbState = "error";
-  appState.lastReply = errDetail ? `Microphone error: ${errDetail}` : "Microphone unavailable.";
+  const detailLow = String(errDetail || "").toLowerCase();
+  appState.lastReply = detailLow.includes("permission") || detailLow.includes("notallowed")
+    ? "Microphone permission denied. Allow microphone access in Windows Settings."
+    : "Microphone unavailable. Check your Windows audio input device.";
   pushStateToRenderer();
 });
 

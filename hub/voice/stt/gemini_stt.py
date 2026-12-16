@@ -27,6 +27,7 @@ class GeminiSTTProvider(STTProvider):
 
     name = "gemini"
     is_cloud = True
+    FALLBACK_MODELS: tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-flash-latest")
 
     def __init__(
         self,
@@ -35,8 +36,16 @@ class GeminiSTTProvider(STTProvider):
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self.api_key = settings.GEMINI_API_KEY if api_key is None else api_key
-        self.model = model or settings.GEMINI_STT_MODEL or "gemini-2.5-flash"
+        self.model = (model or settings.GEMINI_STT_MODEL or "gemini-3.5-flash-lite").strip()
         self._transport = transport
+
+    def _candidate_models(self) -> list[str]:
+        seen: list[str] = []
+        for cand in (self.model, *self.FALLBACK_MODELS):
+            clean = (cand or "").strip()
+            if clean and clean not in seen:
+                seen.append(clean)
+        return seen
 
     async def transcribe(
         self,
@@ -63,10 +72,6 @@ class GeminiSTTProvider(STTProvider):
             f"Vocabulary hints: {vocab_hint}"
         )
 
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model}:generateContent"
-        )
         body = {
             "contents": [
                 {
@@ -80,18 +85,31 @@ class GeminiSTTProvider(STTProvider):
             "generationConfig": {"temperature": 0.0},
         }
 
-        client_kwargs: dict = {"timeout": 15.0}
+        client_kwargs: dict = {"timeout": 20.0}
         if self._transport is not None:
             client_kwargs["transport"] = self._transport
 
-        try:
-            async with httpx.AsyncClient(**client_kwargs) as client:
-                resp = await client.post(url, headers={"x-goog-api-key": self.api_key}, json=body)
-        except httpx.TimeoutException as exc:
-            raise TimeoutError("Gemini STT request timed out") from exc
-        except httpx.RequestError as exc:
-            raise ConnectionError("Gemini STT network error") from exc
+        resp: httpx.Response | None = None
+        async with httpx.AsyncClient(**client_kwargs) as client:
+            for model_id in self._candidate_models():
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{model_id}:generateContent"
+                )
+                try:
+                    resp = await client.post(url, headers={"x-goog-api-key": self.api_key}, json=body)
+                except httpx.TimeoutException as exc:
+                    raise TimeoutError("Gemini STT request timed out") from exc
+                except httpx.RequestError as exc:
+                    raise ConnectionError("Gemini STT network error") from exc
 
+                if resp.status_code == 404:
+                    logger.warning("Gemini STT model '%s' unavailable (404); trying fallback model.", model_id)
+                    continue
+                break
+
+        if resp is None or resp.status_code == 404:
+            raise LookupError("Gemini STT model unavailable (404)")
         if resp.status_code in (401, 403):
             raise PermissionError(f"Gemini STT auth error {resp.status_code}")
         if resp.status_code == 429:

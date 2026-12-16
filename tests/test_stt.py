@@ -217,3 +217,59 @@ async def test_gemini_stt_error_paths_and_empty_audio():
 
     with pytest.raises(ConnectionError, match="network error"):
         await GeminiSTTProvider(api_key="k", transport=httpx.MockTransport(net_handler)).transcribe(b"\x01\x00" * 1600)
+
+
+@pytest.mark.asyncio
+async def test_gemini_stt_404_model_fallback_and_missing_local_whisper_graceful(monkeypatch):
+    # Configured/retired model 404 falls back cleanly to live Gemini Flash candidate
+    requested_urls: list[str] = []
+
+    def fallback_handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        if "gemini-2.5-flash" in str(request.url):
+            return httpx.Response(404, json={"error": {"message": "retired"}})
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "lock my pc"}]}}]},
+        )
+
+    gem_fallback = GeminiSTTProvider(
+        api_key="gem-key",
+        model="gemini-2.5-flash",
+        transport=httpx.MockTransport(fallback_handler),
+    )
+    out = await gem_fallback.transcribe(b"\x01\x00" * 1600)
+    assert out == "lock my pc"
+    assert len(requested_urls) == 2
+    assert "gemini-2.5-flash" in requested_urls[0]
+    assert "gemini-3.5-flash-lite" in requested_urls[1]
+
+    # When all candidate models return 404 -> LookupError
+    all_404 = GeminiSTTProvider(
+        api_key="gem-key",
+        model="gemini-2.5-flash",
+        transport=httpx.MockTransport(lambda _r: httpx.Response(404, json={"error": {"message": "missing"}})),
+    )
+    with pytest.raises(LookupError, match="model unavailable"):
+        await all_404.transcribe(b"\x01\x00" * 1600)
+
+    # Missing faster-whisper skips without tripping breaker and falls back to Gemini
+    local_prov = LocalWhisperSTTProvider()
+    monkeypatch.setattr(local_prov, "is_available", lambda: False)
+    res = await stt_orchestrator.transcribe_with_fallback(
+        pcm_bytes=b"\x01\x00" * 1600,
+        custom_providers=[local_prov, gem_fallback],
+    )
+    assert res == "lock my pc"
+
+    # Missing faster-whisper preserves downstream Gemini PermissionError cleanly
+    bad_auth_gem = GeminiSTTProvider(
+        api_key="bad-key",
+        model="gemini-3.5-flash-lite",
+        transport=httpx.MockTransport(lambda _r: httpx.Response(403, json={"error": {"message": "forbidden"}})),
+    )
+    with pytest.raises(PermissionError, match="auth error 403"):
+        await stt_orchestrator.transcribe_with_fallback(
+            pcm_bytes=b"\x01\x00" * 1600,
+            custom_providers=[local_prov, bad_auth_gem],
+        )

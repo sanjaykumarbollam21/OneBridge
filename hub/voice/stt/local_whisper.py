@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 import io
 import logging
 
@@ -88,6 +89,12 @@ class LocalWhisperSTTProvider(STTProvider):
         self.device = device or settings.LOCAL_WHISPER_DEVICE or "cpu"
         self.compute_type = compute_type or settings.LOCAL_WHISPER_COMPUTE_TYPE or "int8"
         self._model = None
+
+    def is_available(self) -> bool:
+        """Return True if a model is loaded or faster_whisper is installed."""
+        if self._model is not None:
+            return True
+        return importlib.util.find_spec("faster_whisper") is not None
 
     def _load_model(self):
         if self._model is None:
