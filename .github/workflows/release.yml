@@ -39,11 +39,11 @@ jobs:
         id: signing
         shell: pwsh
         env:
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          _WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          _WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
-          $hasLink = -not [string]::IsNullOrEmpty($env:CSC_LINK)
-          $hasPass = -not [string]::IsNullOrEmpty($env:CSC_KEY_PASSWORD)
+          $hasLink = -not [string]::IsNullOrWhiteSpace($env:_WIN_CSC_LINK)
+          $hasPass = -not [string]::IsNullOrWhiteSpace($env:_WIN_CSC_KEY_PASSWORD)
           if ($hasLink -xor $hasPass) {
             Write-Error "Partially configured Windows signing secrets: both WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD must be set together."
             exit 1
@@ -58,11 +58,18 @@ jobs:
 
       - name: Build Electron Installer (Signed when WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD secrets configured)
         working-directory: onebridge_desktop
+        shell: pwsh
         env:
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          _WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          _WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
+          Remove-Item Env:CSC_LINK, Env:CSC_KEY_PASSWORD, Env:WIN_CSC_LINK, Env:WIN_CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+          if ('${{ steps.signing.outputs.status }}' -eq 'signed') {
+            $env:CSC_LINK = $env:_WIN_CSC_LINK
+            $env:CSC_KEY_PASSWORD = $env:_WIN_CSC_KEY_PASSWORD
+          }
           npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx electron-builder --win nsis --publish never
 
       - name: Verify Windows Installer Binary
