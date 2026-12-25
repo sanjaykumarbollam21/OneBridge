@@ -136,16 +136,19 @@ async def test_local_whisper_model_presets_and_language_forwarding():
             self.text = text
 
     class FakeModel:
-        def transcribe(self, wav_io, **kwargs):
-            calls.append(kwargs)
+        def transcribe(self, audio_input, **kwargs):
+            calls.append({"audio": audio_input, **kwargs})
             return [FakeSegment("Amma ki call chey")], None
 
+    import numpy as np
     turbo = LocalWhisperSTTProvider()
     assert turbo.model_size == "large-v3-turbo"
     turbo._model = FakeModel()
 
     res_auto = await turbo.transcribe(b"\x00" * 3200, language="auto")
     assert res_auto == "Amma ki call chey"
+    assert isinstance(calls[-1]["audio"], np.ndarray)
+    assert calls[-1]["audio"].dtype == np.float32
     assert calls[-1]["language"] is None
     assert "Hey OneBridge" in calls[-1]["initial_prompt"]
     assert calls[-1]["condition_on_previous_text"] is False
@@ -273,3 +276,74 @@ async def test_gemini_stt_404_model_fallback_and_missing_local_whisper_graceful(
             pcm_bytes=b"\x01\x00" * 1600,
             custom_providers=[local_prov, bad_auth_gem],
         )
+
+
+def test_local_whisper_pcm16_conversion_edge_cases():
+    import numpy as np
+
+    from hub.voice.stt.local_whisper import pcm16_to_float32_16k
+
+    # Empty input returns empty float32 array
+    empty_arr = pcm16_to_float32_16k(b"", sample_rate=16000)
+    assert empty_arr.dtype == np.float32
+    assert empty_arr.size == 0
+
+    # Odd-byte input ignores trailing partial byte cleanly
+    odd_arr = pcm16_to_float32_16k(b"\x00\x40\x7f", sample_rate=16000)
+    assert odd_arr.dtype == np.float32
+    assert len(odd_arr) == 1
+    assert np.isclose(odd_arr[0], 0.5, atol=1e-4)
+
+    # 16 kHz standard conversion preserves amplitude and dtype
+    arr = pcm16_to_float32_16k(b"\x00\x40\x00\xc0", sample_rate=16000)
+    assert arr.dtype == np.float32
+    assert len(arr) == 2
+    assert np.isclose(arr[0], 0.5, atol=1e-4)
+    assert np.isclose(arr[1], -0.5, atol=1e-4)
+
+    # 48 kHz -> 16 kHz downsampling produces 1/3 sample count with expected float32 dtype
+    samples_48k = (0.5 * 32767 * np.sin(2 * np.pi * 440.0 * np.linspace(0.0, 0.1, 4800, endpoint=False))).astype(np.int16)
+    resampled = pcm16_to_float32_16k(samples_48k.tobytes(), sample_rate=48000)
+    assert resampled.dtype == np.float32
+    assert len(resampled) == 1600
+
+
+def test_local_whisper_orchestrator_caching_invalidation_and_fallback(monkeypatch):
+    from hub.voice.stt import STTOrchestrator
+
+    orch = STTOrchestrator()
+    monkeypatch.setattr(settings, "DEFAULT_STT_PROVIDER", "local_whisper")
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_MODEL", "large-v3-turbo")
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_DEVICE", "cpu")
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_COMPUTE_TYPE", "int8")
+
+    # 1. Same config reuses cached provider
+    first = orch.get_providers()[0]
+    second = orch.get_providers()[0]
+    assert first is second
+    assert first._requested_compute_type == "int8"
+
+    # 2. Changing model invalidates cache
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_MODEL", "medium")
+    after_model = orch.get_providers()[0]
+    assert after_model is not first
+    assert after_model.model_size == "medium"
+
+    # 3. Changing device invalidates cache
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_DEVICE", "cuda")
+    after_device = orch.get_providers()[0]
+    assert after_device is not after_model
+    assert after_device.device == "cuda"
+
+    # 4. Changing requested compute type invalidates cache
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_DEVICE", "cpu")
+    monkeypatch.setattr(settings, "LOCAL_WHISPER_COMPUTE_TYPE", "float16")
+    after_compute = orch.get_providers()[0]
+    assert after_compute is not after_device
+    assert after_compute._requested_compute_type == "float16"
+
+    # 5. Runtime compute_type fallback mutation must NOT repeatedly invalidate cache
+    after_compute.compute_type = "int8"
+    after_fallback = orch.get_providers()[0]
+    assert after_fallback is after_compute
+    assert after_fallback.compute_type == "int8"

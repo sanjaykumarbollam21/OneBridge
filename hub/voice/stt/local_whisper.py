@@ -1,14 +1,15 @@
 import asyncio
 import importlib.util
-import io
 import logging
+import threading
+
+import numpy as np
 
 from hub.config import settings
 from hub.voice.stt.base import (
     STTProvider,
     build_stt_prompt,
     normalize_language_hint,
-    pcm_to_wav_bytes,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,6 +77,20 @@ def resolve_compute_type(device: str, requested: str | None, ctranslate2_module=
     return fallback
 
 
+def pcm16_to_float32_16k(pcm_bytes: bytes, sample_rate: int = 16000) -> np.ndarray:
+    """Convert raw 16-bit mono PCM bytes to normalized 16 kHz float32 ndarray (bypassing PyAV)."""
+    trimmed_len = len(pcm_bytes) - (len(pcm_bytes) % 2)
+    if trimmed_len <= 0:
+        return np.empty(0, dtype=np.float32)
+    samples = np.frombuffer(pcm_bytes[:trimmed_len], dtype=np.int16).astype(np.float32) / 32768.0
+    if sample_rate > 0 and sample_rate != 16000 and samples.size > 1:
+        new_len = max(1, round(samples.size * 16000.0 / float(sample_rate)))
+        xp = np.linspace(0.0, 1.0, num=samples.size, endpoint=False)
+        x_new = np.linspace(0.0, 1.0, num=new_len, endpoint=False)
+        samples = np.interp(x_new, xp, samples).astype(np.float32)
+    return samples
+
+
 class LocalWhisperSTTProvider(STTProvider):
     name = "local_whisper"
 
@@ -87,8 +102,11 @@ class LocalWhisperSTTProvider(STTProvider):
     ):
         self.model_size = resolve_local_whisper_model(model_size)
         self.device = device or settings.LOCAL_WHISPER_DEVICE or "cpu"
-        self.compute_type = compute_type or settings.LOCAL_WHISPER_COMPUTE_TYPE or "int8"
+        requested_compute = compute_type or settings.LOCAL_WHISPER_COMPUTE_TYPE or "int8"
+        self._requested_compute_type = requested_compute
+        self.compute_type = requested_compute
         self._model = None
+        self._model_lock = threading.Lock()
 
     def is_available(self) -> bool:
         """Return True if a model is loaded or faster_whisper is installed."""
@@ -97,31 +115,35 @@ class LocalWhisperSTTProvider(STTProvider):
         return importlib.util.find_spec("faster_whisper") is not None
 
     def _load_model(self):
-        if self._model is None:
-            try:
-                from faster_whisper import WhisperModel
+        if self._model is not None:
+            return
+        with self._model_lock:
+            if self._model is None:
+                try:
+                    from faster_whisper import WhisperModel
 
-                resolved_compute = resolve_compute_type(self.device, self.compute_type)
-                self.compute_type = resolved_compute
-                self._model = WhisperModel(
-                    self.model_size,
-                    device=self.device,
-                    compute_type=resolved_compute,
-                )
-                logger.info(
-                    "faster-whisper model loaded (model=%s, device=%s, compute_type=%s).",
-                    self.model_size,
-                    self.device,
-                    resolved_compute,
-                )
-            except ImportError as exc:
-                raise RuntimeError("faster-whisper is not installed for local STT") from exc
+                    resolved_compute = resolve_compute_type(self.device, self._requested_compute_type)
+                    self.compute_type = resolved_compute
+                    self._model = WhisperModel(
+                        self.model_size,
+                        device=self.device,
+                        compute_type=resolved_compute,
+                    )
+                    logger.info(
+                        "faster-whisper model loaded (model=%s, device=%s, compute_type=%s).",
+                        self.model_size,
+                        self.device,
+                        resolved_compute,
+                    )
+                except ImportError as exc:
+                    raise RuntimeError("faster-whisper is not installed for local STT") from exc
 
-    def _run_transcribe(self, wav_bytes: bytes, language: str) -> str:
+    def _run_transcribe(self, audio_f32: np.ndarray, language: str) -> str:
+        if audio_f32.size == 0:
+            return ""
         norm_lang = normalize_language_hint(language)
-        wav_io = io.BytesIO(wav_bytes)
         segments, _ = self._model.transcribe(
-            wav_io,
+            audio_f32,
             beam_size=2,
             language=None if norm_lang == "auto" else norm_lang,
             initial_prompt=build_stt_prompt(norm_lang),
@@ -136,6 +158,8 @@ class LocalWhisperSTTProvider(STTProvider):
         sample_rate: int = 16000,
         language: str = "auto",
     ) -> str:
+        if not pcm_bytes:
+            return ""
         self._load_model()
-        wav_bytes = pcm_to_wav_bytes(pcm_bytes, sample_rate=sample_rate)
-        return await asyncio.to_thread(self._run_transcribe, wav_bytes, language)
+        audio_f32 = pcm16_to_float32_16k(pcm_bytes, sample_rate=sample_rate)
+        return await asyncio.to_thread(self._run_transcribe, audio_f32, language)
