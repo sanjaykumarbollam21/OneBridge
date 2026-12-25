@@ -5,6 +5,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
   build-hub-docker:
     runs-on: ubuntu-latest
@@ -21,6 +24,8 @@ jobs:
 
   build-desktop:
     runs-on: windows-latest
+    outputs:
+      signing_status: ${{ steps.signing.outputs.status }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -30,27 +35,65 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Build Electron Installer (Signed when CSC_LINK + CSC_KEY_PASSWORD secrets configured)
+      - name: Determine Windows Code Signing Status
+        id: signing
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          $hasLink = -not [string]::IsNullOrEmpty($env:CSC_LINK)
+          $hasPass = -not [string]::IsNullOrEmpty($env:CSC_KEY_PASSWORD)
+          if ($hasLink -xor $hasPass) {
+            Write-Error "Partially configured Windows signing secrets: both WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD must be set together."
+            exit 1
+          }
+          if ($hasLink -and $hasPass) {
+            "status=signed" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "Windows code signing secrets detected: Authenticode signing enabled."
+          } else {
+            "status=unsigned" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "Windows code signing secrets not configured: building unsigned NSIS installer."
+          }
+
+      - name: Build Electron Installer (Signed when WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD secrets configured)
         working-directory: onebridge_desktop
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
-          npm ci || npm install
+          npm ci
           npx electron-builder --win nsis --publish never
+
+      - name: Verify Windows Installer Binary
+        shell: pwsh
+        run: |
+          $exes = @(Get-ChildItem -Path onebridge_desktop/dist -Filter *.exe -File)
+          if ($exes.Count -eq 0) {
+            Write-Error "Expected Windows NSIS installer (.exe) was not produced in onebridge_desktop/dist."
+            exit 1
+          }
+          if ($exes.Count -gt 1) {
+            Write-Error ("Ambiguous Windows installer output in onebridge_desktop/dist: expected 1 .exe, found $($exes.Count): " + (($exes | ForEach-Object Name) -join ", "))
+            exit 1
+          }
+          Write-Host "Produced Windows installer: $($exes[0].Name)"
 
       - name: Upload Windows Installer Artifact
         uses: actions/upload-artifact@v7
         with:
           name: onebridge-windows-installer
           path: onebridge_desktop/dist/*.exe
+          if-no-files-found: error
 
   # Android APK Release Build
-  # Signing Status: Produces a cryptographically signed release APK when repository secrets
+  # Signing Status: Produces a release-keystore signed APK when repository secrets
   # (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)
-  # are configured. If secrets are not set, falls back to signing with debug keys for testing.
+  # are configured. If secrets are not set, falls back to debug signing for testing.
   build-android:
     runs-on: ubuntu-latest
+    outputs:
+      signing_status: ${{ steps.signing.outputs.status }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -68,6 +111,7 @@ jobs:
           flutter-version: '3.50.2'
 
       - name: Decode Release Keystore and Configure Signing (if secrets present)
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -75,16 +119,22 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set, but password/alias secrets are incomplete."
+              exit 1
+            fi
             echo "Configuring release signing keystore..."
             echo "$KEYSTORE_BASE64" | base64 --decode > onebridge_mobile/android/app/release.jks
             cat <<EOF > onebridge_mobile/android/key.properties
-            storePassword=$KEYSTORE_PASSWORD
-            keyPassword=$KEY_PASSWORD
-            keyAlias=$KEY_ALIAS
-            storeFile=release.jks
-            EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=release.jks
+          EOF
+            echo "status=release-signed" >> "$GITHUB_OUTPUT"
           else
             echo "No release keystore secret configured; building with fallback debug signing."
+            echo "status=debug-fallback" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Release APK
@@ -93,8 +143,108 @@ jobs:
           flutter pub get
           flutter build apk --release
 
+      - name: Verify Android APK Binary
+        run: |
+          mapfile -t apks < <(find onebridge_mobile/build/app/outputs/flutter-apk -maxdepth 1 -type f -name '*.apk' | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::Expected Android APK was not produced."
+            exit 1
+          fi
+          if [ "${#apks[@]}" -gt 1 ]; then
+            echo "::error::Ambiguous Android APK output: expected 1 .apk, found ${#apks[@]}."
+            exit 1
+          fi
+          echo "Produced Android APK: $(basename "${apks[0]}")"
+
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v7
         with:
           name: onebridge-android-apk
           path: onebridge_mobile/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+
+  publish-release:
+    needs: [build-hub-docker, build-desktop, build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows Installer Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: onebridge-windows-installer
+          path: release-assets/desktop
+
+      - name: Download Android APK Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: onebridge-android-apk
+          path: release-assets/android
+
+      - name: Verify Required Release Binaries & Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          DESKTOP_SIGNING: ${{ needs.build-desktop.outputs.signing_status }}
+          ANDROID_SIGNING: ${{ needs.build-android.outputs.signing_status }}
+        run: |
+          set -euo pipefail
+          mapfile -t exe_files < <(find release-assets/desktop -maxdepth 2 -type f -name '*.exe' | sort)
+          mapfile -t apk_files < <(find release-assets/android -maxdepth 2 -type f -name '*.apk' | sort)
+
+          if [ "${#exe_files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 Windows installer (.exe) artifact, found ${#exe_files[@]}; aborting release upload."
+            exit 1
+          fi
+          if [ "${#apk_files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 Android APK (.apk) artifact, found ${#apk_files[@]}; aborting release upload."
+            exit 1
+          fi
+
+          exe_file="${exe_files[0]}"
+          apk_file="${apk_files[0]}"
+          exe_name="$(basename "$exe_file")"
+          apk_name="$(basename "$apk_file")"
+
+          echo "Verified Windows installer: ${exe_name} (signing: ${DESKTOP_SIGNING})"
+          echo "Verified Android APK: ${apk_name} (signing: ${ANDROID_SIGNING})"
+
+          signing_section=$(cat <<EOF
+          ### Build & Signing Status
+          - **Windows NSIS Installer** (\`${exe_name}\`): \`${DESKTOP_SIGNING}\`
+          - **Android APK** (\`${apk_name}\`): \`${ANDROID_SIGNING}\`
+          EOF
+          )
+
+          prerelease_args=()
+          if [[ "$TAG_NAME" == v0.* || "$TAG_NAME" == *-* ]]; then
+            prerelease_args+=(--prerelease)
+          fi
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Existing GitHub Release found for ${TAG_NAME}; uploading assets without duplicating release..."
+            gh release upload "$TAG_NAME" "$exe_file" "$apk_file" --clobber
+            existing_body="$(gh release view "$TAG_NAME" --json body --jq '.body')"
+            if [[ "$existing_body" != *"### Build & Signing Status"* ]]; then
+              printf '%s\n\n%s\n' "$existing_body" "$signing_section" > release_notes.md
+              gh release edit "$TAG_NAME" --notes-file release_notes.md
+            fi
+          else
+            echo "Creating GitHub Release for ${TAG_NAME} with verified installer and APK assets..."
+            generated_notes="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f "tag_name=${TAG_NAME}" --jq '.body' || true)"
+            if [ -n "$generated_notes" ]; then
+              printf '%s\n\n%s\n' "$generated_notes" "$signing_section" > release_notes.md
+            else
+              printf '%s\n' "$signing_section" > release_notes.md
+            fi
+            gh release create "$TAG_NAME" "$exe_file" "$apk_file" \
+              --title "OneBridge ${TAG_NAME}" \
+              --notes-file release_notes.md \
+              "${prerelease_args[@]}"
+          fi
+
+          {
+            echo "### OneBridge Release Assets (${TAG_NAME})"
+            echo "- **Windows NSIS Installer**: \`${exe_name}\` (Signing: \`${DESKTOP_SIGNING}\`)"
+            echo "- **Android APK**: \`${apk_name}\` (Signing: \`${ANDROID_SIGNING}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"

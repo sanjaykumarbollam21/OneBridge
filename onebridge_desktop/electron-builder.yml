@@ -27,5 +27,5 @@ nsis:
 
 publish:
   provider: github
-  owner: onebridge-assistant
-  repo: onebridge
+  owner: sanjaykumarbollam21
+  repo: OneBridge

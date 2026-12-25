@@ -15,7 +15,7 @@
     "onebridge"
   ],
   "author": "OneBridge",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "dependencies": {
     "electron-log": "^5.1.2",
     "electron-updater": "^6.2.1",

@@ -224,7 +224,18 @@ def test_voice_ws_spoken_confirmation_flow(client):
             assert done_msg["type"] == "done"
 
 
-def test_voice_ws_trailing_frames_after_endpoint_do_not_replay(client):
+def test_voice_ws_trailing_frames_after_endpoint_do_not_replay(client, monkeypatch):
+    from hub.voice.vad import VADDetector
+    from tests.test_vad import _configure_vad_backend
+
+    orig_init_model = VADDetector._init_model
+
+    def _deterministic_init_model(self):
+        orig_init_model(self)
+        _configure_vad_backend(self, "silero_model", monkeypatch)
+
+    monkeypatch.setattr(VADDetector, "_init_model", _deterministic_init_model)
+
     phone, _ = register_user_phone_and_pc(client)
     stt_orchestrator.mock_provider.set_transcript("ping")
     calls_before = stt_orchestrator.mock_provider.call_count

@@ -28,7 +28,7 @@ This guide walks through deploying the OneBridge Hub, setting up TLS termination
    ```bash
    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
    ```
-   Add your keys (`ONEBRIDGE_TRANSFER_ENCRYPTION_KEY`, `ONEBRIDGE_BACKUP_ENCRYPTION_KEY`) and optional AI provider keys (`ONEBRIDGE_GROQ_API_KEY`, `ONEBRIDGE_GEMINI_API_KEY`) to `.env` (legacy `BERU_*` and unprefixed aliases remain supported until v1.1).
+   Add your keys (`ONEBRIDGE_TRANSFER_ENCRYPTION_KEY`, `ONEBRIDGE_BACKUP_ENCRYPTION_KEY`) and optional AI provider keys (`ONEBRIDGE_GEMINI_API_KEY` for optional STT fallback/LLM, `ONEBRIDGE_GROQ_API_KEY` for optional LLM intent fallback only — Groq and AssemblyAI are not used for STT) to `.env` (legacy `BERU_*` and unprefixed aliases remain supported until v1.1).
 
 3. **Start the Hub and TLS Reverse Proxy:**
    ```bash

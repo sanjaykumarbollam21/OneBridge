@@ -6,7 +6,7 @@ This document covers common operational issues, device background killers, netwo
 
 ## 1. Android Background Listening & Battery Optimizations
 
-Android device manufacturers aggressively kill background services. For reliable "Hey OneBridge" (and legacy "Hey Beru") voice interaction when your screen is locked:
+Android device manufacturers aggressively kill background services. For reliable mobile `"Hey OneBridge"` (and legacy `"Hey Beru"`) voice interaction when your screen is locked (note: Windows Desktop uses manual voice activation only with no always-on wake word):
 
 ### General (All Android Devices)
 1. Go to **Settings > Apps > OneBridge > Battery**.
@@ -60,7 +60,7 @@ When switching from home Wi-Fi to cellular data:
 
 ## 4. Limited / Offline Mode
 
-If optional cloud providers (Gemini, Groq) become unreachable or trip circuit breakers:
+If optional cloud providers (Gemini STT/LLM, Groq LLM intent fallback) become unreachable or trip circuit breakers:
 - The Hub degrades gracefully into **Limited Mode**.
 - Voice commands use local `faster-whisper` STT (when installed), local rule matching, and Piper / on-device TTS.
 - OneBridge explicitly informs the user: *"Operating in offline mode. Basic controls remain available."*

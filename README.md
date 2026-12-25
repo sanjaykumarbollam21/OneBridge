@@ -31,16 +31,18 @@ OneBridge connects an **Android phone** (Android 8.0+ / `minSdk = 26`) and a **W
 
 | Category | Features |
 |---|---|
-| **Voice** | Manual Desktop activation (orb, Talk button, hotkey) + Mobile Push-to-Talk & wake phrase (`"Hey OneBridge"` + legacy `"Hey Beru"` alias), Silero / adaptive VAD, local `faster-whisper` (`large-v3-turbo`) STT → optional `GeminiSTTProvider` audio fallback, Piper / Android / Web Speech TTS |
-| **Intent** | Regex rules (EN + Hinglish + Tenglish) → RapidFuzz fuzzy → LLM tool calling (Groq / Gemini / Ollama fallback) |
+| **Voice** | Manual Desktop activation (orb, Talk button, hotkey; no wake word) + Mobile Push-to-Talk & wake phrase (`"Hey OneBridge"` + legacy `"Hey Beru"` alias), Silero / adaptive VAD, local `faster-whisper` (`large-v3-turbo`) STT → optional `GeminiSTTProvider` audio fallback (Groq & AssemblyAI removed from STT), Piper / Android / Web Speech TTS |
+| **Intent** | Regex rules (EN + Hinglish + Tenglish) → RapidFuzz fuzzy → optional LLM fallback (Groq / Gemini / Ollama) |
+| **Agent v2** | Multi-step planner over skill registry with 3-tier risk policy (`read_only` / `reversible` / `irreversible`), confirmation gates, PII-redacted execution traces, and undo hooks (`hub/agent/`) |
+| **Screen Mirroring** | View-only Android `MediaProjection` → peer-to-peer LAN WebRTC viewing on Windows Desktop with per-session consent, persistent privacy indicator, and immediate stop/revoke (`hub/mirror/`, Hub signaling only) |
 | **Skills** | `make_call`, `send_whatsapp`, `send_sms`, `get_battery`, `open_app`, `open_website`, `web_search`, `find_file`, `send_file`, `pc_file_and_system` (`open_file`, `open_folder`, safe window controls), `set_timer`, `set_alarm`, `toggle_dnd`, `quick_settings`, `media_control`, `add_calendar_event`, `navigate_to` |
 | **Cross-device** | Route commands between PC and phone, live phone battery/Wi-Fi telemetry (`device_telemetry`), and mobile wake-word arbitration |
-| **File Transfer** | Encrypted chunked transfer (AES-128-CBC + HMAC), resumable, 500 MB cap |
+| **File Transfer** | Encrypted chunked transfer (Fernet AES-128-CBC + HMAC-SHA256) with SHA-256 verification, resumable, 500 MB cap |
 | **Clipboard Sync** | Sub-millisecond fan-out, loop prevention, in-memory only (no disk logging) |
 | **Session Handover** | Migrate active tasks between phone and PC mid-conversation |
 | **Personalization** | Explicit preference store, transparent learning, named multi-step routines |
-| **Security** | Salted HMAC tokens, per-IP rate limiting, ticket-based auth, full audit log |
-| **Privacy** | No PII in logs; phone numbers and message bodies always redacted |
+| **Security** | Salted HMAC tokens, per-IP/device rate limiting, single-use WS ticket auth, device revocation, append-only audit log |
+| **Privacy** | No audio/PII in logs; outbound cloud LLM/STT prompts redact OTPs, card numbers, phone numbers, and secrets (`hub/security/redaction.py`) |
 
 ---
 
@@ -52,24 +54,27 @@ OneBridge/
 │   ├── main.py             # App entry point, lifespan, middleware
 │   ├── pairing.py          # Device registration and pairing flow
 │   ├── router.py           # Cross-device command routing
-│   ├── skills/             # 12+ skill modules (make_call, send_whatsapp, …)
-│   │   └── data/           # Declarative rule patterns (YAML, Hinglish + EN)
+│   ├── agent/              # Agent v2 planner, 3-tier risk policy, redacted traces, undo
+│   ├── mirror/             # View-only P2P LAN WebRTC screen mirroring signaling
+│   ├── transfer/           # Encrypted chunked file transfer + SHA-256 verification
+│   ├── skills/             # Skill modules (make_call, send_whatsapp, window/file controls, …)
+│   │   └── data/           # Declarative rule patterns (YAML, EN + Hinglish + Tenglish)
 │   ├── intent/             # Hybrid intent engine (rules + fuzzy + LLM)
 │   ├── voice/              # STT, TTS, VAD, full-duplex WebSocket
-│   ├── security/           # Auth, rate-limit, audit, revocation, tickets
+│   ├── security/           # Auth, rate-limit, audit, revocation, tickets, outbound redaction
 │   ├── personalization/    # Preference store, learner, routines
 │   ├── reliability/        # Circuit breaker, health checks, idempotency
 │   └── wake/               # Wake word arbitration
 ├── onebridge_mobile/       # Flutter Android client
-│   ├── lib/                # Dart source (onboarding, voice, skills bridge)
-│   └── android/            # Kotlin native bridge, permissions, manifest
+│   ├── lib/                # Dart source (home continuity, voice mode, QR pairing scanner)
+│   └── android/            # Kotlin native bridge, MediaProjection/WebRTC, permissions, manifest
 ├── onebridge_desktop/      # Electron Windows client
 │   ├── main.js             # Tray, IPC, power monitoring, draggable overlay
 │   ├── device_telemetry.js # Live phone battery/charging/Wi-Fi formatter
 │   ├── overlay_bounds.js   # Screen-clamped floating overlay bounds
 │   ├── skills/             # Desktop skill handlers (window controls, files, web, media)
 │   └── renderer/           # HTML/JS UI (dashboard, 3D stage, floating overlay)
-├── tests/                  # pytest suite (169 test cases across 25 Python files)
+├── tests/                  # pytest suite (192 test cases across 28 Python files)
 ├── migrations/             # Alembic DB migrations
 ├── deploy/                 # Dockerfile, docker-compose, Caddyfile
 ├── docs/                   # Architecture, setup, hardware verification checklist, specs
@@ -148,7 +153,7 @@ make verify
 Individual suite commands:
 
 ```bash
-# Hub (Python — 169 test cases)
+# Hub (Python — 192 test cases)
 python -m pytest tests/ -q
 
 # Desktop (Node)
@@ -177,7 +182,7 @@ See [`docs/SKILLS_REFERENCE.md`](docs/SKILLS_REFERENCE.md) for the full skill ca
 ```bash
 # Docker (Hub only)
 cd deploy
-cp .env.example .env     # fill in encryption keys and optional GEMINI_API_KEY / GROQ_API_KEY
+cp .env.example .env     # fill in encryption keys and optional ONEBRIDGE_GEMINI_API_KEY / ONEBRIDGE_GROQ_API_KEY (LLM fallback)
 docker compose up -d
 ```
 
@@ -189,8 +194,18 @@ HTTPS termination via Caddy is configured in `deploy/Caddyfile`. See [`docs/SETU
 
 - **No audio stored** — STT is streamed; raw audio is never written to disk
 - **No PII in logs** — phone numbers, message bodies, and contact names are always redacted in audit logs
+- **Outbound cloud redaction** — OTPs, card numbers, phone numbers, and secrets are scrubbed before outbound cloud LLM/STT calls
 - **Contact resolution is on-device** — phone numbers never leave your phone or reach the Hub
 - **LLM calls are opt-in** — the intent engine uses local rules first; LLM fallback requires an API key you provide
+
+---
+
+## Known Limitations & Advisories
+
+- **Hardware verification**: Full end-to-end physical Android + Windows hardware verification (`docs/HARDWARE_VERIFICATION.md`) is still pending formal sign-off prior to `v1.0.0`.
+- **Optional local voice ML dependencies**: `faster-whisper` and `silero-vad` are commented out in `requirements.txt` and recommended in a Python 3.11/3.12 virtual environment when using offline local STT/VAD.
+- **Release signing defaults**: CI release APKs fall back to debug signing unless `ANDROID_KEYSTORE_*` repository secrets are configured; Windows NSIS installers are unsigned unless `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` are set.
+- **Pillow dependency advisory (`CVE-2026-137940`)**: `requirements.txt` includes `qrcode[pil]>=7.4.2`, which pulls `pillow 13.0.0` (`CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`, `ImageMath` `INT32_MIN / -1` divide/modulo on mode-`I` TIFFs; no upstream patched version published yet). Not reachable in OneBridge because Hub only uses `qrcode.make(...)` (`hub/pairing.py`) to encode pairing PNGs and never decodes untrusted images or invokes `PIL.ImageMath`.
 
 ---
 
